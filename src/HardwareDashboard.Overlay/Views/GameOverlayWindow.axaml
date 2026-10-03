@@ -1,0 +1,19 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:HardwareDashboard.Overlay.Controls"
+        x:Class="HardwareDashboard.Overlay.Views.GameOverlayWindow"
+        x:CompileBindings="False"
+        Width="1320"
+        Height="40"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        WindowDecorations="None"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        CanResize="False"
+        ExtendClientAreaToDecorationsHint="True">
+  <Viewbox Stretch="Uniform" StretchDirection="Both">
+    <controls:GameHudView Width="{Binding HudDesignWidth}" Height="{Binding HudDesignHeight}" />
+  </Viewbox>
+</Window>

@@ -1,0 +1,85 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:HardwareDashboard.UI.Controls"
+             xmlns:vm="using:HardwareDashboard.UI.ViewModels"
+             x:Class="HardwareDashboard.UI.Views.Pages.SensorsPage"
+             x:Name="SensorPageRoot" x:CompileBindings="False"
+             x:DataType="vm:MainViewModel">
+    <Grid RowDefinitions="Auto,*" RowSpacing="12" MinHeight="600">
+        <!-- Fixed command bar: filters and search stay visible while the live table scrolls. -->
+        <Border Classes="panel" Padding="14,12" Background="{StaticResource PageAltBrush}">
+            <Grid ColumnDefinitions="*,300" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="14">
+                <WrapPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Text[SensorTypeFilter]}" Classes="mono muted" FontSize="10" Margin="0,7,9,7" />
+                    <Button Content="{Binding Text[SensorAll]}" Classes="profile" Margin="0,2,4,2" Classes.active="{Binding IsSensorTypeAll}" Command="{Binding SelectSensorTypeFilterCommand}" CommandParameter="All" />
+                    <Button Content="{Binding Text[SensorTemperature]}" Classes="profile" Margin="0,2,4,2" Classes.active="{Binding IsSensorTypeTemperature}" Command="{Binding SelectSensorTypeFilterCommand}" CommandParameter="Temperature" />
+                    <Button Content="{Binding Text[SensorLoad]}" Classes="profile" Margin="0,2,4,2" Classes.active="{Binding IsSensorTypeUtilization}" Command="{Binding SelectSensorTypeFilterCommand}" CommandParameter="Utilization" />
+                    <Button Content="{Binding Text[SensorFan]}" Classes="profile" Margin="0,2,4,2" Classes.active="{Binding IsSensorTypeFan}" Command="{Binding SelectSensorTypeFilterCommand}" CommandParameter="FanSpeed" />
+                    <Button Content="{Binding Text[SensorPower]}" Classes="profile" Margin="0,2,4,2" Classes.active="{Binding IsSensorTypePower}" Command="{Binding SelectSensorTypeFilterCommand}" CommandParameter="Power" />
+                    <TextBlock Text="{Binding Text[SensorDeviceFilter]}" Classes="mono muted" FontSize="10" Margin="13,7,9,7" />
+                    <Button Content="{Binding Text[SensorAll]}" Classes="profile" Margin="0,2,4,2" Classes.active="{Binding IsSensorDeviceAll}" Command="{Binding SelectSensorDeviceFilterCommand}" CommandParameter="All" />
+                    <Button Content="{Binding Text[SensorCpu]}" Classes="profile" Margin="0,2,4,2" Classes.active="{Binding IsSensorDeviceCpu}" Command="{Binding SelectSensorDeviceFilterCommand}" CommandParameter="CPU" />
+                    <Button Content="{Binding Text[SensorGpu]}" Classes="profile" Margin="0,2,4,2" Classes.active="{Binding IsSensorDeviceGpu}" Command="{Binding SelectSensorDeviceFilterCommand}" CommandParameter="GPU" />
+                    <Button Content="{Binding Text[SensorStorage]}" Classes="profile" Margin="0,2,4,2" Classes.active="{Binding IsSensorDeviceStorage}" Command="{Binding SelectSensorDeviceFilterCommand}" CommandParameter="STORAGE" />
+                    <Button Content="{Binding Text[SensorCooling]}" Classes="profile" Margin="0,2" Classes.active="{Binding IsSensorDeviceCooling}" Command="{Binding SelectSensorDeviceFilterCommand}" CommandParameter="COOLINGDEVICE" />
+                </WrapPanel>
+                <TextBox Grid.Column="1" Text="{Binding SensorSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         PlaceholderText="{Binding Text[SensorSearch]}" FontSize="11" Background="{StaticResource InputBrush}"
+                         BorderBrush="{StaticResource HairlineBrush}" VerticalAlignment="Center" />
+                <Grid Grid.Row="1" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="8"><TextBlock Text="{Binding Text[LiveSensorCatalogUserManaged]}" Classes="kicker" FontSize="10" /><TextBlock Text="{Binding VisibleSensorCountText}" Classes="mono muted" FontSize="10" /></StackPanel>
+                    <Button Grid.Column="1" Content="{Binding Text[SensorFavorites]}" Classes="profile" Classes.active="{Binding ShowFavoriteSensorsOnly}" Command="{Binding ToggleFavoriteSensorsOnlyCommand}" />
+                </Grid>
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SensorCatalogPersistenceText}" Classes="mono muted" FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Right" />
+            </Grid>
+        </Border>
+
+        <!-- Stack details below the table before fixed columns would squeeze readings. -->
+        <controls:ResponsiveOverviewPanel Grid.Row="1" SideWidth="300" Threshold="1320">
+            <Border Classes="panel" Padding="0" Background="{StaticResource PanelDeepBrush}">
+                <Grid RowDefinitions="Auto,*">
+                    <Grid Background="{StaticResource TableHeaderBrush}" ColumnDefinitions="34,112,1.16*,1*,140,88" Margin="14,10">
+                        <TextBlock Text="★" Classes="mono muted" FontSize="10" />
+                        <TextBlock Grid.Column="1" Text="{Binding Text[SensorDeviceColumn]}" Classes="mono muted" FontSize="10" />
+                        <TextBlock Grid.Column="2" Text="{Binding Text[SensorAliasColumn]}" Classes="mono muted" FontSize="10" />
+                        <TextBlock Grid.Column="3" Text="{Binding Text[SensorSourceIdColumn]}" Classes="mono muted" FontSize="10" />
+                        <TextBlock Grid.Column="4" Text="{Binding Text[SensorValueColumn]}" Classes="mono muted" FontSize="10" HorizontalAlignment="Right" />
+                        <TextBlock Grid.Column="5" Text="{Binding Text[SensorQualityColumn]}" Classes="mono muted" FontSize="10" HorizontalAlignment="Right" />
+                    </Grid>
+                    <ListBox Grid.Row="1" ItemsSource="{Binding VisibleSensorReadings}" IsVisible="{Binding HasVisibleSensors}"
+                             Background="Transparent" BorderThickness="0" MinHeight="320" VerticalAlignment="Stretch" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <ListBox.Styles>
+                            <Style Selector="ListBoxItem">
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            </Style>
+                        </ListBox.Styles>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SensorReadingItemViewModel">
+                                <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="14,6">
+                                    <Grid ColumnDefinitions="34,112,1.16*,1*,140,88" MinHeight="30">
+                                        <Button Content="★" Classes="profile compact" Classes.active="{Binding IsFavorite}" Width="28" Height="28" Padding="0"
+                                                ToolTip.Tip="{Binding #SensorPageRoot.DataContext.Text[SensorFavoriteTip]}"
+                                                Command="{Binding #SensorPageRoot.DataContext.ToggleSensorFavoriteCommand}" CommandParameter="{Binding}" />
+                                        <StackPanel Grid.Column="1" Spacing="2"><TextBlock Text="{Binding DeviceKind}" Classes="mono telemetry-kind" Classes.cpu="{Binding IsCpuDevice}" Classes.gpu="{Binding IsGpuDevice}" Classes.memory="{Binding IsMemoryDevice}" Classes.storage="{Binding IsStorageDevice}" Classes.network="{Binding IsNetworkDevice}" Classes.cooling="{Binding IsCoolingDevice}" Classes.power="{Binding IsPowerDevice}" FontSize="10" TextTrimming="CharacterEllipsis" LineHeight="14" /><TextBlock Text="{Binding DeviceName}" Classes="muted" FontSize="9" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DeviceName}" LineHeight="14" /></StackPanel>
+                                        <Grid Grid.Column="2" ColumnDefinitions="*,25"><StackPanel Spacing="2"><TextBlock Text="{Binding DisplayName}" FontSize="10" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DisplayName}" LineHeight="14" /><TextBlock Text="{Binding SensorSecondaryText}" Classes="mono dim" FontSize="9" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SensorSecondaryText}" LineHeight="14" /></StackPanel><Button Grid.Column="1" Content="✎" Classes="profile compact" Width="24" Height="24" Padding="0" ToolTip.Tip="{Binding #SensorPageRoot.DataContext.Text[SensorAlias]}" AutomationProperties.Name="{Binding #SensorPageRoot.DataContext.Text[SensorAlias]}" Command="{Binding #SensorPageRoot.DataContext.BeginSensorAliasEditCommand}" CommandParameter="{Binding}" /></Grid>
+                                        <StackPanel Grid.Column="3" Spacing="2"><TextBlock Text="{Binding Provider}" Classes="mono muted" FontSize="9" ToolTip.Tip="{Binding Provider}" TextWrapping="Wrap" LineHeight="14" /><TextBlock Text="{Binding Id}" Classes="mono dim" FontSize="8" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Id}" LineHeight="14" /></StackPanel>
+                                        <StackPanel Grid.Column="4" Spacing="2" HorizontalAlignment="Right" VerticalAlignment="Center"><TextBlock Text="{Binding ValueText}" Classes="mono" FontSize="9" FontWeight="SemiBold" LineHeight="14" /><TextBlock Text="{Binding UnitText}" Classes="mono muted" FontSize="8" LineHeight="14" /></StackPanel>
+                                        <TextBlock Grid.Column="5" Text="{Binding Quality}" Classes="mono provider-status" Classes.healthy="{Binding IsGood}" Classes.warning="{Binding IsEstimated}" Classes.error="{Binding IsProblem}" FontSize="8" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" LineHeight="14" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock Grid.Row="1" Text="{Binding Text[SensorEmpty]}" IsVisible="{Binding HasNoVisibleSensors}" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="30" />
+                </Grid>
+            </Border>
+
+            <StackPanel Grid.Column="1" Spacing="12">
+                <Border Classes="panel" Padding="16"><StackPanel Spacing="11"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[SensorFavoritesHeading]}" FontSize="16" FontWeight="SemiBold" /><TextBlock Grid.Column="1" Text="{Binding FavoriteSensorCountText}" Classes="mono muted" FontSize="10" /></Grid><ItemsControl ItemsSource="{Binding FavoriteSensorReadings}"><ItemsControl.ItemTemplate><DataTemplate x:DataType="vm:SensorReadingItemViewModel"><Grid ColumnDefinitions="*,Auto" Margin="0,4"><TextBlock Text="{Binding DisplayName}" FontSize="10" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DisplayName}" /><TextBlock Grid.Column="1" Text="{Binding ValueText}" Classes="mono" FontSize="10" /></Grid></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></StackPanel></Border>
+                <Border Classes="panel" Padding="16"><StackPanel Spacing="10"><TextBlock Text="{Binding Text[SensorAlias]}" Classes="kicker" /><TextBlock Text="{Binding SensorAliasTargetText}" FontSize="10" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SensorAliasTargetText}" /><TextBox Text="{Binding SensorAliasDraft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasSensorAliasTarget}" PlaceholderText="{Binding Text[SensorAliasPlaceholder]}" FontSize="10" Background="{StaticResource InputBrush}" BorderBrush="{StaticResource HairlineBrush}" /><StackPanel Orientation="Horizontal" Spacing="7"><Button Content="{Binding Text[SensorAliasSave]}" Classes="profile" IsEnabled="{Binding HasSensorAliasTarget}" Command="{Binding SaveSensorAliasCommand}" /><Button Content="{Binding Text[SensorAliasClear]}" Classes="profile" IsEnabled="{Binding HasSensorAliasTarget}" Command="{Binding ClearSensorAliasCommand}" /></StackPanel></StackPanel></Border>
+                <Border Classes="panel" Padding="16"><StackPanel Spacing="7"><TextBlock Text="{Binding Text[RuntimeTruth]}" Classes="kicker" /><TextBlock Text="{Binding ProviderDisplayName}" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap" /><TextBlock Text="{Binding TelemetryModeShortText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" /><TextBlock Text="{Binding SensorCatalogPersistenceText}" Classes="mono muted" FontSize="9" TextWrapping="Wrap" /></StackPanel></Border>
+            </StackPanel>
+        </controls:ResponsiveOverviewPanel>
+    </Grid>
+</UserControl>

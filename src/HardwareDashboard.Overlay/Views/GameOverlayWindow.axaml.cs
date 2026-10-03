@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Controls;
+using HardwareDashboard.Contracts;
+using HardwareDashboard.Overlay.Controls;
+using HardwareDashboard.Overlay.ViewModels;
+
+namespace HardwareDashboard.Overlay.Views;
+
+public partial class GameOverlayWindow : Window
+{
+    private const int GwlExStyle = -20;
+    private const long WsExTransparent = 0x00000020L;
+    private const long WsExToolWindow = 0x00000080L;
+    private const long WsExNoActivate = 0x08000000L;
+
+    public GameOverlayWindow()
+    {
+        InitializeComponent();
+        Opened += (_, _) => ApplyClickThroughStyle();
+        Closed += (_, _) => (DataContext as OverlayViewModel)?.Dispose();
+    }
+
+    public void ApplySnapshot(GameOverlaySnapshot snapshot)
+    {
+        var requestedScale = snapshot.Size switch
+        {
+            "Small" => 0.84,
+            "Large" => 1.18,
+            _ => 1.0,
+        };
+        var baseSize = GameHudLayoutSizing.ResolveDesignSize(snapshot);
+        var primaryArea = Screens.Primary?.Bounds ?? new PixelRect(0, 0, 1920, 1080);
+        var referencePoint = snapshot.TargetWidth > 0 && snapshot.TargetHeight > 0
+            ? new PixelPoint(
+                snapshot.TargetLeft + (snapshot.TargetWidth / 2),
+                snapshot.TargetTop + (snapshot.TargetHeight / 2))
+            : new PixelPoint(
+                primaryArea.X + (primaryArea.Width / 2),
+                primaryArea.Y + (primaryArea.Height / 2));
+        var screen = Screens.ScreenFromPoint(referencePoint) ?? Screens.Primary;
+        var screenBounds = screen?.Bounds ?? new PixelRect(0, 0, 1920, 1080);
+        var renderScale = screen?.Scaling ?? 1d;
+        var scale = requestedScale;
+        if (snapshot.AutoAdjust)
+        {
+            var availableWidth = Math.Max(320d, (screenBounds.Width / renderScale) - 32d);
+            scale = Math.Min(scale, availableWidth / baseSize.Width);
+        }
+
+        Width = Math.Max(300d, baseSize.Width * scale);
+        Height = Math.Max(32d, baseSize.Height * scale);
+        var physicalWidth = (int)Math.Ceiling(Width * renderScale);
+        var physicalHeight = (int)Math.Ceiling(Height * renderScale);
+        var margin = (int)Math.Round(16 * renderScale);
+        var x = snapshot.Position switch
+        {
+            "TopCenter" => screenBounds.X + ((screenBounds.Width - physicalWidth) / 2),
+            "TopRight" => screenBounds.Right - physicalWidth - margin,
+            _ => screenBounds.X + margin,
+        };
+        var y = screenBounds.Y + margin;
+        Position = new PixelPoint(
+            Math.Clamp(x, screenBounds.X, Math.Max(screenBounds.X, screenBounds.Right - physicalWidth)),
+            Math.Clamp(y, screenBounds.Y, Math.Max(screenBounds.Y, screenBounds.Bottom - physicalHeight)));
+
+        if (snapshot.Visible)
+        {
+            if (!IsVisible)
+            {
+                Show();
+                ApplyClickThroughStyle();
+            }
+        }
+        else if (IsVisible)
+        {
+            Hide();
+        }
+    }
+
+    private void ApplyClickThroughStyle()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var style = GetWindowLongPtr(handle, GwlExStyle).ToInt64();
+        _ = SetWindowLongPtr(
+            handle,
+            GwlExStyle,
+            new IntPtr(style | WsExTransparent | WsExToolWindow | WsExNoActivate));
+    }
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr newLong);
+}

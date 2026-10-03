@@ -1,0 +1,40 @@
+# Build outputs
+**/bin/
+**/obj/
+artifacts/
+
+# Local SDK and dependency caches
+work/
+.tooling/
+
+# Codex user-facing exports are mirrored into docs when they belong in source control
+outputs/
+.quarantine/
+
+# IDE and user state
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Runtime state
+*.db
+*.db-shm
+*.db-wal
+logs/
+diagnostics/
+
+# Packaging and platform artifacts
+*.appx
+*.msix
+*.dmg
+*.pkg
+*.deb
+*.rpm
+
+# Operating system files
+.DS_Store
+Thumbs.db

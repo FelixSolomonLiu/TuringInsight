@@ -1,0 +1,309 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:HardwareDashboard.UI.Controls"
+             xmlns:services="using:HardwareDashboard.UI.Services"
+             xmlns:vm="using:HardwareDashboard.UI.ViewModels"
+             x:Class="HardwareDashboard.UI.Views.Pages.OverviewPage"
+             x:DataType="vm:MainViewModel">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14" MinHeight="620">
+        <!-- Cards reflow before measurement labels or values run out of width. -->
+        <Border Classes="panel" Padding="0">
+            <controls:AdaptiveMetricsPanel x:Name="SummaryMetrics">
+                <Border Classes="summary-card" MinHeight="174" Padding="14,12"
+                        BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,1">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="CPU" Classes="summary-title" FontSize="14" FontWeight="SemiBold" />
+                        <Grid ColumnDefinitions="84,*" ColumnSpacing="10">
+                            <Grid Classes="metric-gauge" Width="{x:Static services:MetricGaugeGeometry.ViewportSize}" Height="{x:Static services:MetricGaugeGeometry.ViewportSize}" VerticalAlignment="Center">
+                                <Ellipse Width="{x:Static services:MetricGaugeGeometry.TrackSize}" Height="{x:Static services:MetricGaugeGeometry.TrackSize}" HorizontalAlignment="Center" VerticalAlignment="Center" Stroke="{StaticResource MetricTrackBrush}" StrokeThickness="5" />
+                                <Path Width="{x:Static services:MetricGaugeGeometry.ViewportSize}" Height="{x:Static services:MetricGaugeGeometry.ViewportSize}" Stretch="None" Data="{Binding CpuGaugeArc}" Stroke="{StaticResource CpuBrush}" StrokeThickness="5" StrokeLineCap="Round" />
+                                <Grid Width="60" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <StackPanel.RenderTransform><TranslateTransform X="-1" /></StackPanel.RenderTransform>
+                                        <TextBlock Text="{Binding CpuGaugeNumberText}" Classes="mono gauge-value" FontSize="17" LineHeight="22" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding CpuGaugeUnitText}" Classes="mono" FontSize="10" LineHeight="13" FontWeight="SemiBold" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                                    <TextBlock Text="{Binding Text[MetricTemperature]}" Classes="muted metric-label" FontSize="11" />
+                                    <controls:TemperatureMeter Grid.Column="1" Height="12" MinWidth="40" Value="{Binding DisplayCpuTemperature}" IsValueAvailable="{Binding IsCpuTemperatureAvailable}"
+                                                               TrackBrush="{StaticResource MetricTrackBrush}" NormalBrush="{StaticResource SuccessBrush}"
+                                                               WarningBrush="{StaticResource WarningBrush}" CriticalBrush="{StaticResource ErrorBrush}"
+                                                               MarkerBrush="{StaticResource TextBrush}" ToolTip.Tip="{Binding CpuTemperatureDiagnosticDetailText}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding CpuTemperatureText}" Classes="mono metric-reading" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" ToolTip.Tip="{Binding CpuClockTooltipText}">
+                                    <TextBlock Text="{Binding Text[MetricFrequency]}" Classes="muted metric-label" FontSize="11" />
+                                    <controls:MetricScaleMeter Grid.Column="1" Height="12" MinWidth="24" Value="{Binding DisplayCpuClockMegahertz}" Maximum="6000" IsValueAvailable="{Binding IsCpuClockAvailable}"
+                                                               TrackBrush="{StaticResource MetricTrackBrush}" FillBrush="{StaticResource CpuBrush}" MarkerBrush="{StaticResource TextBrush}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding CpuClockText}" Classes="mono metric-reading" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                    <TextBlock Text="{Binding Text[MetricPower]}" Classes="muted metric-label" FontSize="11" />
+                                    <TextBlock Grid.Column="1" Text="{Binding CpuPowerText}" Classes="mono metric-reading" Foreground="{StaticResource PowerBrush}" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" ToolTip.Tip="{Binding CpuCoolingFanTooltipText}">
+                                    <TextBlock Text="{Binding Text[MetricCoolingFan]}" Classes="muted metric-label" FontSize="11" />
+                                    <controls:MetricScaleMeter Grid.Column="1" Height="12" MinWidth="24" Value="{Binding DisplayFrontIntakeFanRpm}" Maximum="6000" IsValueAvailable="{Binding IsCpuCoolingFanRpmAvailable}"
+                                                               TrackBrush="{StaticResource MetricTrackBrush}" FillBrush="{StaticResource FanBrush}" MarkerBrush="{StaticResource TextBrush}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding CpuCoolingFanRpmText}" Classes="mono metric-reading" Foreground="{StaticResource FanBrush}" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <Border Classes="summary-card" MinHeight="174" Padding="14,12"
+                        BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,1">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="GPU" Classes="summary-title" FontSize="14" FontWeight="SemiBold" />
+                        <Grid ColumnDefinitions="84,*" ColumnSpacing="10">
+                            <Grid Classes="metric-gauge" Width="{x:Static services:MetricGaugeGeometry.ViewportSize}" Height="{x:Static services:MetricGaugeGeometry.ViewportSize}" VerticalAlignment="Center">
+                                <Ellipse Width="{x:Static services:MetricGaugeGeometry.TrackSize}" Height="{x:Static services:MetricGaugeGeometry.TrackSize}" HorizontalAlignment="Center" VerticalAlignment="Center" Stroke="{StaticResource MetricTrackBrush}" StrokeThickness="5" />
+                                <Path Width="{x:Static services:MetricGaugeGeometry.ViewportSize}" Height="{x:Static services:MetricGaugeGeometry.ViewportSize}" Stretch="None" Data="{Binding GpuGaugeArc}" Stroke="{StaticResource GpuBrush}" StrokeThickness="5" StrokeLineCap="Round" />
+                                <Grid Width="60" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <StackPanel.RenderTransform><TranslateTransform X="-1" /></StackPanel.RenderTransform>
+                                        <TextBlock Text="{Binding GpuGaugeNumberText}" Classes="mono gauge-value" FontSize="17" LineHeight="22" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding GpuGaugeUnitText}" Classes="mono" FontSize="10" LineHeight="13" FontWeight="SemiBold" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                                    <TextBlock Text="{Binding Text[MetricTemperature]}" Classes="muted metric-label" FontSize="11" />
+                                    <controls:TemperatureMeter Grid.Column="1" Height="12" MinWidth="40" Value="{Binding DisplayGpuTemperature}" IsValueAvailable="{Binding IsGpuTemperatureAvailable}"
+                                                               TrackBrush="{StaticResource MetricTrackBrush}" NormalBrush="{StaticResource SuccessBrush}"
+                                                               WarningBrush="{StaticResource WarningBrush}" CriticalBrush="{StaticResource ErrorBrush}"
+                                                               MarkerBrush="{StaticResource TextBrush}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding GpuTemperatureText}" Classes="mono metric-reading" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" ToolTip.Tip="{Binding GpuClockTooltipText}">
+                                    <TextBlock Text="{Binding Text[MetricFrequency]}" Classes="muted metric-label" FontSize="11" />
+                                    <controls:MetricScaleMeter Grid.Column="1" Height="12" MinWidth="24" Value="{Binding DisplayGpuClockMegahertz}" Maximum="3000" IsValueAvailable="{Binding IsGpuClockAvailable}"
+                                                               TrackBrush="{StaticResource MetricTrackBrush}" FillBrush="{StaticResource GpuBrush}" MarkerBrush="{StaticResource TextBrush}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding GpuClockText}" Classes="mono metric-reading" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                    <TextBlock Text="{Binding Text[MetricPower]}" Classes="muted metric-label" FontSize="11" />
+                                    <TextBlock Grid.Column="1" Text="{Binding GpuPowerText}" Classes="mono metric-reading" Foreground="{StaticResource PowerBrush}" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                    <TextBlock Text="{Binding Text[MetricVram]}" Classes="muted metric-label" FontSize="11" />
+                                    <TextBlock Grid.Column="1" Text="{Binding GpuMemoryCompactText}" Classes="mono metric-reading" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" ToolTip.Tip="{Binding GpuFanTooltipText}">
+                                    <TextBlock Text="{Binding Text[MetricCoolingFan]}" Classes="muted metric-label" FontSize="11" />
+                                    <controls:MetricScaleMeter Grid.Column="1" Height="12" MinWidth="24" Value="{Binding DisplayGpuFanRpm}" Maximum="6000" IsValueAvailable="{Binding IsGpuFanRpmAvailable}"
+                                                               TrackBrush="{StaticResource MetricTrackBrush}" FillBrush="{StaticResource FanBrush}" MarkerBrush="{StaticResource TextBrush}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding GpuFanRpmOnlyText}" Classes="mono metric-reading" Foreground="{StaticResource FanBrush}" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <Border Classes="summary-card" MinHeight="174" Padding="14,12"
+                        BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,1">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="{Binding Text[Memory]}" Classes="summary-title" FontSize="14" FontWeight="SemiBold" />
+                        <Grid ColumnDefinitions="84,*" ColumnSpacing="10">
+                            <Grid Classes="metric-gauge" Width="{x:Static services:MetricGaugeGeometry.ViewportSize}" Height="{x:Static services:MetricGaugeGeometry.ViewportSize}" VerticalAlignment="Center">
+                                <Ellipse Width="{x:Static services:MetricGaugeGeometry.TrackSize}" Height="{x:Static services:MetricGaugeGeometry.TrackSize}" HorizontalAlignment="Center" VerticalAlignment="Center" Stroke="{StaticResource MetricTrackBrush}" StrokeThickness="5" />
+                                <Path Width="{x:Static services:MetricGaugeGeometry.ViewportSize}" Height="{x:Static services:MetricGaugeGeometry.ViewportSize}" Stretch="None" Data="{Binding MemoryGaugeArc}" Stroke="{StaticResource MemoryBrush}" StrokeThickness="5" StrokeLineCap="Round" />
+                                <Grid Width="60" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <StackPanel.RenderTransform><TranslateTransform X="-1" /></StackPanel.RenderTransform>
+                                        <TextBlock Text="{Binding MemoryGaugeNumberText}" Classes="mono gauge-value" FontSize="17" LineHeight="22" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding MemoryGaugeUnitText}" Classes="mono" FontSize="10" LineHeight="13" FontWeight="SemiBold" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                    <TextBlock Text="{Binding Text[MetricUsed]}" Classes="muted metric-label" FontSize="11" />
+                                    <TextBlock Grid.Column="1" Text="{Binding MemoryUsedBytesText}" Classes="mono metric-reading" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                    <TextBlock Text="{Binding Text[MetricAvailable]}" Classes="muted metric-label" FontSize="11" />
+                                    <TextBlock Grid.Column="1" Text="{Binding MemoryAvailableBytesText}" Classes="mono metric-reading" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                    <TextBlock Text="{Binding Text[MetricTotal]}" Classes="muted metric-label" FontSize="11" />
+                                    <TextBlock Grid.Column="1" Text="{Binding MemoryCapacityText}" Classes="mono metric-reading" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" ToolTip.Tip="{Binding MemoryConfiguredDataRateTooltipText}">
+                                    <TextBlock Text="{Binding Text[MetricMemoryRate]}" Classes="muted metric-label" FontSize="11" />
+                                    <TextBlock Grid.Column="1" Text="{Binding MemoryConfiguredDataRateText}" Classes="mono metric-reading" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <Border Classes="summary-card" MinHeight="174" Padding="14,12"
+                        BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,1">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="{Binding Text[OverviewDiskActivity]}" Classes="summary-title" FontSize="14" FontWeight="SemiBold" />
+                        <Grid ColumnDefinitions="84,*" ColumnSpacing="10">
+                            <Grid Classes="metric-gauge" Width="{x:Static services:MetricGaugeGeometry.ViewportSize}" Height="{x:Static services:MetricGaugeGeometry.ViewportSize}" VerticalAlignment="Center">
+                                <Ellipse Width="{x:Static services:MetricGaugeGeometry.TrackSize}" Height="{x:Static services:MetricGaugeGeometry.TrackSize}" HorizontalAlignment="Center" VerticalAlignment="Center" Stroke="{StaticResource MetricTrackBrush}" StrokeThickness="5" />
+                                <Path Width="{x:Static services:MetricGaugeGeometry.ViewportSize}" Height="{x:Static services:MetricGaugeGeometry.ViewportSize}" Stretch="None" Data="{Binding StorageGaugeArc}" Stroke="{StaticResource DiskActivityBrush}" StrokeThickness="5" StrokeLineCap="Round" />
+                                <Grid Width="60" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <StackPanel.RenderTransform><TranslateTransform X="-1" /></StackPanel.RenderTransform>
+                                        <TextBlock Text="{Binding StorageGaugeNumberText}" Classes="mono gauge-value" FontSize="17" LineHeight="22" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding StorageGaugeUnitText}" Classes="mono" FontSize="10" LineHeight="13" FontWeight="SemiBold" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                    <TextBlock Text="{Binding Text[MetricRead]}" Classes="muted metric-label" FontSize="11" />
+                                    <TextBlock Grid.Column="1" Text="{Binding StorageReadText}" Classes="mono metric-reading" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                    <TextBlock Text="{Binding Text[MetricWrite]}" Classes="muted metric-label" FontSize="11" />
+                                    <TextBlock Grid.Column="1" Text="{Binding StorageWriteText}" Classes="mono metric-reading" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                                    <TextBlock Text="{Binding Text[MetricTemperature]}" Classes="muted metric-label" FontSize="11" />
+                                    <controls:TemperatureMeter Grid.Column="1" Height="12" MinWidth="40" Value="{Binding DisplayStorageTemperature}" IsValueAvailable="{Binding IsStorageTemperatureAvailable}"
+                                                               TrackBrush="{StaticResource MetricTrackBrush}" NormalBrush="{StaticResource SuccessBrush}"
+                                                               WarningBrush="{StaticResource WarningBrush}" CriticalBrush="{StaticResource ErrorBrush}"
+                                                               MarkerBrush="{StaticResource TextBrush}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding StorageTemperatureText}" Classes="mono metric-reading" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+                <Border Classes="summary-card" MinHeight="174" Padding="14,12"
+                        BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,1">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="{Binding Text[OverviewSystemDriveFree]}" Classes="summary-title" FontSize="14" FontWeight="SemiBold" />
+                        <Grid ColumnDefinitions="84,*" ColumnSpacing="10">
+                            <Grid Classes="metric-gauge" Width="{x:Static services:MetricGaugeGeometry.ViewportSize}" Height="{x:Static services:MetricGaugeGeometry.ViewportSize}" VerticalAlignment="Center">
+                                <Ellipse Width="{x:Static services:MetricGaugeGeometry.TrackSize}" Height="{x:Static services:MetricGaugeGeometry.TrackSize}" HorizontalAlignment="Center" VerticalAlignment="Center" Stroke="{StaticResource MetricTrackBrush}" StrokeThickness="5" />
+                                <Path Width="{x:Static services:MetricGaugeGeometry.ViewportSize}" Height="{x:Static services:MetricGaugeGeometry.ViewportSize}" Stretch="None" Data="{Binding SystemDriveGaugeArc}" Stroke="{StaticResource DiskActivityBrush}" StrokeThickness="5" StrokeLineCap="Round" />
+                                <Grid Width="60" Height="28" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <StackPanel.RenderTransform><TranslateTransform X="-1" /></StackPanel.RenderTransform>
+                                        <TextBlock Text="{Binding SystemDriveGaugeNumberText}" Classes="mono gauge-value" FontSize="17" LineHeight="22" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding SystemDriveGaugeUnitText}" Classes="mono" FontSize="10" LineHeight="13" FontWeight="SemiBold" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                    <TextBlock Text="{Binding Text[MetricActivity]}" Classes="muted metric-label" FontSize="11" />
+                                    <TextBlock Grid.Column="1" Text="{Binding StorageActiveText}" Classes="mono metric-reading" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                    <TextBlock Text="{Binding Text[MetricRead]}" Classes="muted metric-label" FontSize="11" />
+                                    <TextBlock Grid.Column="1" Text="{Binding StorageReadText}" Classes="mono metric-reading" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                    <TextBlock Text="{Binding Text[MetricWrite]}" Classes="muted metric-label" FontSize="11" />
+                                    <TextBlock Grid.Column="1" Text="{Binding StorageWriteText}" Classes="mono metric-reading" FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Right" />
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </controls:AdaptiveMetricsPanel>
+        </Border>
+
+        <controls:ResponsiveOverviewPanel Grid.Row="1" x:Name="OverviewBody">
+            <Grid x:Name="TrendRegion" RowDefinitions="2*,*" RowSpacing="14" MinHeight="434">
+                <Border x:Name="LiveLoadPanel" Classes="panel" Padding="18" MinHeight="280">
+                    <Grid RowDefinitions="Auto,*,Auto">
+                        <Grid RowDefinitions="Auto,Auto" RowSpacing="9">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Spacing="3"><TextBlock Text="{Binding Text[LiveLoad]}" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="{Binding LiveLoadRangeText}" Classes="muted" FontSize="10" /></StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                    <Button Content="{Binding Text[MinuteOne]}" Classes="time-range" Classes.active="{Binding IsLiveLoadOneMinute}" Command="{Binding SelectLiveLoadRangeCommand}" CommandParameter="1" />
+                                    <Button Content="{Binding Text[MinuteFive]}" Classes="time-range" Classes.active="{Binding IsLiveLoadFiveMinutes}" Command="{Binding SelectLiveLoadRangeCommand}" CommandParameter="5" />
+                                    <Button Content="{Binding Text[MinuteTen]}" Classes="time-range" Classes.active="{Binding IsLiveLoadTenMinutes}" Command="{Binding SelectLiveLoadRangeCommand}" CommandParameter="10" />
+                                    <Button Content="{Binding Text[MinuteThirty]}" Classes="time-range" Classes.active="{Binding IsLiveLoadThirtyMinutes}" Command="{Binding SelectLiveLoadRangeCommand}" CommandParameter="30" />
+                                    <Button Content="{Binding Text[RangeOneHour]}" Classes="time-range" Classes.active="{Binding IsLiveLoadOneHour}" Command="{Binding SelectLiveLoadRangeCommand}" CommandParameter="60" />
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="15">
+                                <StackPanel Orientation="Horizontal" Spacing="5"><Border Width="14" Height="2" Background="{StaticResource CpuBrush}" /><TextBlock Text="CPU" Classes="mono muted" FontSize="10" /></StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="5"><Border Width="14" Height="2" Background="{StaticResource GpuBrush}" /><TextBlock Text="GPU" Classes="mono muted" FontSize="10" /></StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="5"><Border Width="14" Height="2" Background="{StaticResource MemoryBrush}" /><TextBlock Text="{Binding Text[Memory]}" Classes="mono muted" FontSize="10" /></StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="5"><Border Width="14" Height="2" Background="{StaticResource DiskActivityBrush}" /><TextBlock Text="{Binding Text[DiskActivity]}" Classes="mono muted" FontSize="10" /></StackPanel>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Grid.Row="1" Margin="0,14,0,9" ColumnDefinitions="36,*">
+                            <Grid RowDefinitions="Auto,*,Auto,*,Auto" Margin="0,0,8,0"><TextBlock Text="100%" Classes="mono muted" FontSize="10" HorizontalAlignment="Right" /><TextBlock Grid.Row="2" Text="50%" Classes="mono muted" FontSize="10" HorizontalAlignment="Right" /><TextBlock Grid.Row="4" Text="0%" Classes="mono muted" FontSize="10" HorizontalAlignment="Right" /></Grid>
+                            <Grid Grid.Column="1">
+                                <Grid RowDefinitions="*,*,*,*"><Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" /><Border Grid.Row="1" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" /><Border Grid.Row="2" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" /><Border Grid.Row="3" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,1" /></Grid>
+                                <Viewbox Stretch="Fill" Margin="0,2"><Canvas x:Name="LiveLoadChart" Width="1000" Height="220" ClipToBounds="True" PointerMoved="OnLiveLoadChartPointerMoved" PointerPressed="OnLiveLoadChartPointerPressed" PointerExited="OnLiveLoadChartPointerExited"><Polyline Points="{Binding LiveCpuTrendPoints}" Stroke="{StaticResource CpuBrush}" StrokeThickness="2" Classes="glow-cpu" /><Polyline Points="{Binding LiveGpuTrendPoints}" Stroke="{StaticResource GpuBrush}" StrokeThickness="2" Classes="glow-gpu" /><Polyline Points="{Binding LiveMemoryTrendPoints}" Stroke="{StaticResource MemoryBrush}" StrokeThickness="1.5" Classes="glow-memory" /><Polyline Points="{Binding LiveStorageActivityTrendPoints}" Stroke="{StaticResource DiskActivityBrush}" StrokeThickness="1.5" Classes="glow-disk-activity" />
+                                    <Line IsVisible="{Binding IsLiveLoadHoverActive}" StartPoint="{Binding LiveLoadHoverHorizontalStart}" EndPoint="{Binding LiveLoadHoverHorizontalEnd}" Stroke="{StaticResource DimBrush}" StrokeThickness="1" Opacity="0.82" IsHitTestVisible="False" />
+                                    <Line IsVisible="{Binding IsLiveLoadHoverActive}" StartPoint="{Binding LiveLoadHoverVerticalStart}" EndPoint="{Binding LiveLoadHoverVerticalEnd}" Stroke="{StaticResource DimBrush}" StrokeThickness="1" Opacity="0.82" IsHitTestVisible="False" />
+                                    <Ellipse IsVisible="{Binding IsLiveLoadHoverActive}" Canvas.Left="{Binding LiveLoadHoverMarkerLeft}" Canvas.Top="{Binding LiveLoadHoverCpuMarkerTop}" Width="8" Height="8" Fill="{StaticResource PanelBrush}" Stroke="{StaticResource CpuBrush}" StrokeThickness="2" IsHitTestVisible="False" />
+                                    <Ellipse IsVisible="{Binding IsLiveLoadHoverActive}" Canvas.Left="{Binding LiveLoadHoverMarkerLeft}" Canvas.Top="{Binding LiveLoadHoverGpuMarkerTop}" Width="8" Height="8" Fill="{StaticResource PanelBrush}" Stroke="{StaticResource GpuBrush}" StrokeThickness="2" IsHitTestVisible="False" />
+                                    <Ellipse IsVisible="{Binding IsLiveLoadHoverActive}" Canvas.Left="{Binding LiveLoadHoverMarkerLeft}" Canvas.Top="{Binding LiveLoadHoverMemoryMarkerTop}" Width="8" Height="8" Fill="{StaticResource PanelBrush}" Stroke="{StaticResource MemoryBrush}" StrokeThickness="2" IsHitTestVisible="False" />
+                                    <Ellipse IsVisible="{Binding IsLiveLoadHoverActive}" Canvas.Left="{Binding LiveLoadHoverMarkerLeft}" Canvas.Top="{Binding LiveLoadHoverStorageMarkerTop}" Width="8" Height="8" Fill="{StaticResource PanelBrush}" Stroke="{StaticResource DiskActivityBrush}" StrokeThickness="2" IsHitTestVisible="False" />
+                                    <Border IsVisible="{Binding IsLiveLoadHoverActive}" Canvas.Left="{Binding LiveLoadHoverTooltipX}" Canvas.Top="{Binding LiveLoadHoverTooltipY}" Width="194" Padding="10,8" Background="{StaticResource PanelDeepBrush}" BorderBrush="{StaticResource DimBrush}" BorderThickness="1" CornerRadius="5" IsHitTestVisible="False">
+                                        <StackPanel Spacing="4">
+                                            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding LiveLoadHoverTimeText}" Classes="mono" FontSize="10" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverModeText}" Classes="mono muted" FontSize="9" /></Grid>
+                                            <Grid ColumnDefinitions="Auto,*,Auto"><Ellipse Width="6" Height="6" Fill="{StaticResource CpuBrush}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Margin="6,0" Text="CPU" Classes="mono muted" FontSize="10" /><TextBlock Grid.Column="2" Text="{Binding LiveLoadHoverCpuText}" Classes="mono" FontSize="10" /></Grid>
+                                            <Grid ColumnDefinitions="Auto,*,Auto"><Ellipse Width="6" Height="6" Fill="{StaticResource GpuBrush}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Margin="6,0" Text="GPU" Classes="mono muted" FontSize="10" /><TextBlock Grid.Column="2" Text="{Binding LiveLoadHoverGpuText}" Classes="mono" FontSize="10" /></Grid>
+                                            <Grid ColumnDefinitions="Auto,*,Auto"><Ellipse Width="6" Height="6" Fill="{StaticResource MemoryBrush}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Margin="6,0" Text="{Binding Text[Memory]}" Classes="mono muted" FontSize="10" /><TextBlock Grid.Column="2" Text="{Binding LiveLoadHoverMemoryText}" Classes="mono" FontSize="10" /></Grid>
+                                            <Grid ColumnDefinitions="Auto,*,Auto"><Ellipse Width="6" Height="6" Fill="{StaticResource DiskActivityBrush}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Margin="6,0" Text="{Binding Text[DiskActivity]}" Classes="mono muted" FontSize="10" /><TextBlock Grid.Column="2" Text="{Binding LiveLoadHoverStorageText}" Classes="mono" FontSize="10" /></Grid>
+                                            <Border Height="1" Background="{StaticResource HairlineBrush}" Margin="0,2" />
+                                            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[DiskRead]}" Classes="mono muted" FontSize="9" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverReadText}" Classes="mono" FontSize="9" /></Grid>
+                                            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[DiskWrite]}" Classes="mono muted" FontSize="9" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverWriteText}" Classes="mono" FontSize="9" /></Grid>
+                                            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[NetworkReceive]}" Classes="mono muted" FontSize="9" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverReceiveText}" Classes="mono" FontSize="9" /></Grid>
+                                            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[NetworkTransmit]}" Classes="mono muted" FontSize="9" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverTransmitText}" Classes="mono" FontSize="9" /></Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </Canvas></Viewbox>
+                            </Grid>
+                        </Grid>
+                        <Grid Grid.Row="2" ColumnDefinitions="*,Auto"><TextBlock Text="{Binding LiveLoadRangeText}" Classes="mono muted" FontSize="10" /><TextBlock Grid.Column="1" Text="{Binding Text[Now]}" Classes="mono muted" FontSize="10" /></Grid>
+                    </Grid>
+                </Border>
+                <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="14" MinHeight="140">
+                    <Border Classes="panel" Padding="16">
+                        <Grid RowDefinitions="Auto,*,Auto">
+                            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[DiskActivity]}" FontSize="15" FontWeight="SemiBold" /><StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7"><TextBlock Text="↓" Foreground="{StaticResource DiskReadBrush}" FontSize="10" /><TextBlock Text="{Binding StorageReadText}" Classes="mono muted" FontSize="10" /><TextBlock Text="↑" Foreground="{StaticResource DiskWriteBrush}" FontSize="10" /><TextBlock Text="{Binding StorageWriteText}" Classes="mono muted" FontSize="10" /></StackPanel></Grid>
+                            <Grid Grid.Row="1" Margin="0,10,0,5"><Grid RowDefinitions="*,*"><Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" /><Border Grid.Row="1" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,1" /></Grid><Viewbox Stretch="Fill"><Canvas Width="1000" Height="72"><Polyline Points="{Binding StorageReadTrendPoints}" Stroke="{StaticResource DiskReadBrush}" StrokeThickness="2" Classes="glow-disk-read" /><Polyline Points="{Binding StorageWriteTrendPoints}" Stroke="{StaticResource DiskWriteBrush}" StrokeThickness="2" StrokeDashArray="5,3" Classes="glow-disk-write" /></Canvas></Viewbox></Grid>
+                            <Grid Grid.Row="2" ColumnDefinitions="*,Auto"><TextBlock Text="{Binding HistoryStartLabelText}" Classes="mono muted" FontSize="9" /><TextBlock Grid.Column="1" Text="{Binding Text[Now]}" Classes="mono muted" FontSize="9" /></Grid>
+                        </Grid>
+                    </Border>
+                    <Border Grid.Column="1" Classes="panel" Padding="16">
+                        <Grid RowDefinitions="Auto,*,Auto">
+                            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[NetworkThroughput]}" Foreground="{StaticResource NetworkReceiveBrush}" FontSize="15" FontWeight="SemiBold" /><StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7"><TextBlock Text="↓" Foreground="{StaticResource NetworkReceiveBrush}" FontSize="10" /><TextBlock Text="{Binding NetworkReceiveText}" Classes="mono" Foreground="{StaticResource NetworkReceiveBrush}" FontSize="10" /><TextBlock Text="↑" Foreground="{StaticResource NetworkTransmitBrush}" FontSize="10" /><TextBlock Text="{Binding NetworkTransmitText}" Classes="mono" Foreground="{StaticResource NetworkTransmitBrush}" FontSize="10" /></StackPanel></Grid>
+                            <Grid Grid.Row="1" Margin="0,10,0,5"><Grid RowDefinitions="*,*"><Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" /><Border Grid.Row="1" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,1" /></Grid><Viewbox Stretch="Fill"><Canvas Width="1000" Height="72"><Polyline Points="{Binding NetworkReceiveTrendPoints}" Stroke="{StaticResource NetworkReceiveBrush}" StrokeThickness="2" Classes="glow-network-receive" /><Polyline Points="{Binding NetworkTransmitTrendPoints}" Stroke="{StaticResource NetworkTransmitBrush}" StrokeThickness="2" StrokeDashArray="2,3" Classes="glow-network-transmit" /></Canvas></Viewbox></Grid>
+                            <Grid Grid.Row="2" ColumnDefinitions="*,Auto"><TextBlock Text="{Binding HistoryStartLabelText}" Classes="mono muted" FontSize="9" /><TextBlock Grid.Column="1" Text="{Binding Text[Now]}" Classes="mono muted" FontSize="9" /></Grid>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+            <Border x:Name="KeyStatusPanel" Classes="panel" Padding="16" MinHeight="210">
+                <Grid RowDefinitions="Auto,*,Auto">
+                    <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[KeyStatus]}" FontSize="17" FontWeight="SemiBold" /><TextBlock Grid.Column="1" Text="{Binding ProviderHealthText}" Classes="mono provider-status" Classes.healthy="{Binding IsProviderHealthy}" Classes.warning="{Binding IsProviderWarning}" Classes.error="{Binding IsProviderError}" FontSize="10" /></Grid>
+                    <StackPanel Grid.Row="1" Margin="0,14,0,0" Spacing="12">
+                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[CpuPackage]}" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="{Binding CpuTemperatureText}" Classes="mono" FontSize="11" /></Grid>
+                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[GpuCore]}" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="{Binding GpuTemperatureText}" Classes="mono" FontSize="11" /></Grid>
+                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[Memory]}" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="{Binding MemoryUsageText}" Classes="mono" FontSize="11" /></Grid>
+                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[SystemDriveFree]}" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="{Binding SystemDriveFreeSpaceText}" Classes="mono" FontSize="11" /></Grid>
+                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[ChassisFanFastest]}" Classes="muted" FontSize="11" /><TextBlock Grid.Column="1" Text="{Binding FrontIntakeFanText}" Classes="mono" Foreground="{StaticResource FanBrush}" FontSize="11" /></Grid>
+                    </StackPanel>
+                    <TextBlock Grid.Row="2" Text="{Binding Text[TelemetryOnlyNoWritePath]}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="10" TextWrapping="Wrap" />
+                </Grid>
+            </Border>
+        </controls:ResponsiveOverviewPanel>
+        <Border Grid.Row="2" Classes="panel" Padding="14,11">
+            <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="16">
+                <StackPanel Spacing="3"><TextBlock Text="{Binding Text[NetworkDownLocal]}" Classes="muted" FontSize="10" /><TextBlock Text="{Binding NetworkReceiveText}" Classes="mono" Foreground="{StaticResource NetworkReceiveBrush}" FontSize="11" /></StackPanel>
+                <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="{Binding Text[NetworkUpLocal]}" Classes="muted" FontSize="10" /><TextBlock Text="{Binding NetworkTransmitText}" Classes="mono" Foreground="{StaticResource NetworkTransmitBrush}" FontSize="11" /></StackPanel>
+                <StackPanel Grid.Column="2" Spacing="3"><TextBlock Text="{Binding Text[SensorQuality]}" Classes="muted" FontSize="10" /><TextBlock Text="{Binding GoodSensorCountText}" Classes="mono" FontSize="11" /></StackPanel>
+                <StackPanel Grid.Column="3" Spacing="3"><TextBlock Text="{Binding Text[DeviceInventory]}" Classes="muted" FontSize="10" /><TextBlock Text="{Binding DeviceCountText}" Classes="mono" FontSize="11" /></StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

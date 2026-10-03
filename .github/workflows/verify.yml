@@ -1,0 +1,26 @@
+name: Verify TuringInsight
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-layout:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Restore locked dependencies
+        run: dotnet restore HardwareDashboard.sln --locked-mode
+      - name: Build release binaries
+        run: dotnet build HardwareDashboard.sln -c Release --no-restore
+      - name: Run unit tests
+        run: dotnet test HardwareDashboard.sln -c Release --no-build --no-restore
+      - name: Run Avalonia layout regression gate
+        shell: pwsh
+        run: ./scripts/verify-ui-layout.ps1 -Revision r77

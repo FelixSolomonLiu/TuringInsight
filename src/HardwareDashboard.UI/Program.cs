@@ -1,0 +1,40 @@
+using System;
+using Avalonia;
+using HardwareDashboard.UI.Services;
+
+namespace HardwareDashboard.UI;
+
+sealed class Program
+{
+    internal static DesktopSingleInstanceCoordinator? SingleInstanceCoordinator { get; private set; }
+
+    // Initialization code. Don't use any Avalonia, third-party APIs or any
+    // SynchronizationContext-reliant code before AppMain is called: things aren't initialized
+    // yet and stuff might break.
+    [STAThread]
+    public static void Main(string[] args)
+    {
+        using var coordinator = DesktopSingleInstanceCoordinator.AcquireOrActivateExisting();
+        if (!coordinator.IsPrimaryInstance)
+        {
+            return;
+        }
+
+        SingleInstanceCoordinator = coordinator;
+        try
+        {
+            BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        }
+        finally
+        {
+            SingleInstanceCoordinator = null;
+        }
+    }
+
+    // Avalonia configuration, don't remove; also used by visual designer.
+    public static AppBuilder BuildAvaloniaApp()
+        => AppBuilder.Configure<App>()
+            .UsePlatformDetect()
+            .WithInterFont()
+            .LogToTrace();
+}

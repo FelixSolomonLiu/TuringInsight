@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <title>图灵洞见 Trace</title>
+  <desc>A deterministic state trace enters a measured frame and resolves into an insight node.</desc>
+  <path d="M42 82V55h60" stroke="#153841" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M154 55h60v62" stroke="#153841" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M214 174v27h-60" stroke="#153841" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M102 201H42v-62" stroke="#153841" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M35 128h44l18-24 24 36 25-54 22 42h53" stroke="#44D8F5" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M128 137v39" stroke="#44D8F5" stroke-width="13" stroke-linecap="round"/>
+  <path d="m128 177 20 20-20 20-20-20 20-20Z" fill="#44D8F5"/>
+  <circle cx="79" cy="128" r="7" fill="#8098FF"/>
+  <circle cx="168" cy="128" r="7" fill="#8098FF"/>
+  <path d="M190 112h15" stroke="#FFBC57" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="216" cy="112" r="9" fill="#FFBC57"/>
+</svg>

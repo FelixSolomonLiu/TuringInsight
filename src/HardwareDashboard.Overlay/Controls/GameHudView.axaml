@@ -1,0 +1,107 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="HardwareDashboard.Overlay.Controls.GameHudView"
+             x:CompileBindings="False">
+  <UserControl.Resources>
+    <FontFamily x:Key="HudUiFont">avares://HardwareDashboard.Overlay/Assets/Fonts#IBM Plex Sans,Microsoft YaHei UI,Segoe UI,sans-serif</FontFamily>
+    <FontFamily x:Key="HudMetricFont">avares://HardwareDashboard.Overlay/Assets/Fonts#IBM Plex Mono,Microsoft YaHei UI,Consolas,monospace</FontFamily>
+    <SolidColorBrush x:Key="HudText" Color="#F4F7FB" />
+    <SolidColorBrush x:Key="HudMuted" Color="#718590" />
+    <SolidColorBrush x:Key="HudLine" Color="#344650" />
+    <SolidColorBrush x:Key="HudCpu" Color="#00D9FF" />
+    <SolidColorBrush x:Key="HudGpu" Color="#B66CFF" />
+    <SolidColorBrush x:Key="HudMemory" Color="#7CFF6B" />
+    <SolidColorBrush x:Key="HudFan" Color="#FF4FA3" />
+    <SolidColorBrush x:Key="HudPower" Color="#FFE066" />
+    <SolidColorBrush x:Key="HudWarning" Color="#FFB020" />
+    <DropShadowEffect x:Key="HudTextShadow" Color="#000000" BlurRadius="2" OffsetX="0" OffsetY="1" Opacity="0.9" />
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource HudUiFont}" />
+      <Setter Property="Foreground" Value="{StaticResource HudText}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Effect" Value="{StaticResource HudTextShadow}" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="Foreground" Value="{StaticResource HudMuted}" />
+      <Setter Property="FontSize" Value="10" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.value">
+      <Setter Property="FontFamily" Value="{StaticResource HudMetricFont}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="Border.segment">
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid HorizontalAlignment="Left" VerticalAlignment="Top">
+      <Grid HorizontalAlignment="Left" VerticalAlignment="Top"
+            IsVisible="{Binding IsGameHudHorizontal}">
+        <Border Background="#080D11" Opacity="{Binding HudBackdropOpacity}" CornerRadius="5" />
+        <StackPanel Orientation="Horizontal" Height="38" VerticalAlignment="Center" Margin="10,0" Spacing="18">
+          <Border Classes="segment" IsVisible="{Binding ShowGameHudClock}">
+            <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding HudClockText}" Classes="value" /></StackPanel>
+          </Border>
+          <Border Classes="segment" IsVisible="{Binding ShowGameHudFps}">
+            <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="FPS" Classes="label" /><TextBlock Text="{Binding HudFpsText}" Classes="value" /></StackPanel>
+          </Border>
+          <Border Classes="segment" IsVisible="{Binding ShowGameHudOnePercentLow}">
+            <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="1%L" Classes="label" /><TextBlock Text="{Binding HudOnePercentLowText}" Classes="value" /></StackPanel>
+          </Border>
+          <Border Classes="segment" IsVisible="{Binding ShowGameHudFrameTime}">
+            <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="FT" Classes="label" /><TextBlock Text="{Binding HudFrameTimeText}" Classes="value" /></StackPanel>
+          </Border>
+          <Border Classes="segment" IsVisible="{Binding ShowGameHudCpu}">
+            <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="CPU" Classes="label" Foreground="{StaticResource HudCpu}" /><TextBlock Classes="value"><Run Text="{Binding HudCpuUtilizationPartText}" /><Run Text="{Binding HudCpuTemperaturePartText}" Foreground="{Binding HudCpuTemperatureBrush}" /><Run Text="{Binding HudCpuFrequencyPartText}" /><Run Text="{Binding HudCpuPowerPartText}" Foreground="{StaticResource HudPower}" /><Run Text="{Binding HudCpuFanPartText}" Foreground="{StaticResource HudFan}" /></TextBlock></StackPanel>
+          </Border>
+          <Border Classes="segment" IsVisible="{Binding ShowGameHudGpu}">
+            <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="GPU" Classes="label" Foreground="{StaticResource HudGpu}" /><TextBlock Classes="value"><Run Text="{Binding HudGpuUtilizationPartText}" /><Run Text="{Binding HudGpuTemperaturePartText}" Foreground="{Binding HudGpuTemperatureBrush}" /><Run Text="{Binding HudGpuFrequencyPartText}" /><Run Text="{Binding HudGpuPowerPartText}" Foreground="{StaticResource HudPower}" /><Run Text="{Binding HudGpuFanPartText}" Foreground="{StaticResource HudFan}" /></TextBlock></StackPanel>
+          </Border>
+          <Border Classes="segment" IsVisible="{Binding ShowGameHudMemory}">
+            <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="RAM" Classes="label" Foreground="{StaticResource HudMemory}" /><TextBlock Classes="value"><Run Text="{Binding HudMemoryUtilizationPartText}" Foreground="{Binding HudMemoryUtilizationBrush}" /><Run Text="{Binding HudMemoryDetailsPartText}" /><Run Text="{Binding HudMemoryDataRatePartText}" /></TextBlock></StackPanel>
+          </Border>
+        </StackPanel>
+      </Grid>
+
+      <Grid HorizontalAlignment="Left" VerticalAlignment="Top"
+            IsVisible="{Binding IsGameHudVertical}">
+        <Border Background="#080D11" Opacity="{Binding HudBackdropOpacity}" CornerRadius="5" />
+        <Grid Margin="12,10" ColumnDefinitions="Auto,Auto" ColumnSpacing="18">
+          <StackPanel Spacing="7">
+            <TextBlock Text="FPS / FRAME" Classes="label" />
+            <TextBlock Text="CPU" Classes="label" Foreground="{StaticResource HudCpu}" />
+            <TextBlock Text="GPU" Classes="label" Foreground="{StaticResource HudGpu}" />
+            <TextBlock Text="RAM" Classes="label" Foreground="{StaticResource HudMemory}" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="7">
+            <TextBlock Text="{Binding HudFrameSummaryText}" Classes="value" />
+            <TextBlock Classes="value"><Run Text="{Binding HudCpuUtilizationPartText}" /><Run Text="{Binding HudCpuTemperaturePartText}" Foreground="{Binding HudCpuTemperatureBrush}" /><Run Text="{Binding HudCpuFrequencyPartText}" /><Run Text="{Binding HudCpuPowerPartText}" Foreground="{StaticResource HudPower}" /><Run Text="{Binding HudCpuFanPartText}" Foreground="{StaticResource HudFan}" /></TextBlock>
+            <TextBlock Classes="value"><Run Text="{Binding HudGpuUtilizationPartText}" /><Run Text="{Binding HudGpuTemperaturePartText}" Foreground="{Binding HudGpuTemperatureBrush}" /><Run Text="{Binding HudGpuFrequencyPartText}" /><Run Text="{Binding HudGpuPowerPartText}" Foreground="{StaticResource HudPower}" /><Run Text="{Binding HudGpuFanPartText}" Foreground="{StaticResource HudFan}" /></TextBlock>
+            <TextBlock Classes="value"><Run Text="{Binding HudMemoryUtilizationPartText}" Foreground="{Binding HudMemoryUtilizationBrush}" /><Run Text="{Binding HudMemoryDetailsPartText}" /><Run Text="{Binding HudMemoryDataRatePartText}" /></TextBlock>
+          </StackPanel>
+        </Grid>
+      </Grid>
+
+      <Grid HorizontalAlignment="Left" VerticalAlignment="Top"
+            IsVisible="{Binding IsGameHudDiagnostic}">
+        <Border Background="#080D11" Opacity="{Binding HudBackdropOpacity}" CornerRadius="5" />
+        <StackPanel Margin="12,10" Spacing="8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{Binding HudProcessText}" Classes="label" />
+            <TextBlock Grid.Column="1" Text="{Binding HudRuntimeStateText}" Classes="label" Foreground="{StaticResource HudWarning}" />
+          </Grid>
+          <Border Height="1" Background="{StaticResource HudLine}" />
+          <TextBlock Text="{Binding HudFrameSummaryText}" Classes="value" />
+          <TextBlock Classes="value"><Run Text="CPU " Foreground="{StaticResource HudCpu}" /><Run Text="{Binding HudCpuUtilizationPartText}" /><Run Text="{Binding HudCpuTemperaturePartText}" Foreground="{Binding HudCpuTemperatureBrush}" /><Run Text="{Binding HudCpuFrequencyPartText}" /><Run Text="{Binding HudCpuPowerPartText}" Foreground="{StaticResource HudPower}" /><Run Text="{Binding HudCpuFanPartText}" Foreground="{StaticResource HudFan}" /></TextBlock>
+          <TextBlock Classes="value"><Run Text="GPU " Foreground="{StaticResource HudGpu}" /><Run Text="{Binding HudGpuUtilizationPartText}" /><Run Text="{Binding HudGpuTemperaturePartText}" Foreground="{Binding HudGpuTemperatureBrush}" /><Run Text="{Binding HudGpuFrequencyPartText}" /><Run Text="{Binding HudGpuPowerPartText}" Foreground="{StaticResource HudPower}" /><Run Text="{Binding HudGpuFanPartText}" Foreground="{StaticResource HudFan}" /></TextBlock>
+          <TextBlock Classes="value"><Run Text="RAM " Foreground="{StaticResource HudMemory}" /><Run Text="{Binding HudMemoryUtilizationPartText}" Foreground="{Binding HudMemoryUtilizationBrush}" /><Run Text="{Binding HudMemoryDetailsPartText}" /><Run Text="{Binding HudMemoryDataRatePartText}" /></TextBlock>
+        </StackPanel>
+      </Grid>
+  </Grid>
+</UserControl>

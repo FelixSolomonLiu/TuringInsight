@@ -1,0 +1,187 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:HardwareDashboard.UI.Controls"
+             xmlns:overlay="clr-namespace:HardwareDashboard.Overlay.Controls;assembly=TuringInsight.Overlay"
+             xmlns:vm="using:HardwareDashboard.UI.ViewModels"
+             x:Class="HardwareDashboard.UI.Views.Pages.SettingsPage"
+             x:DataType="vm:MainViewModel">
+    <StackPanel Spacing="12" MinHeight="760">
+        <!-- Management bands preserve every existing command while matching the approved
+             settings information hierarchy: category at left, actionable rows at right. -->
+        <Border Classes="panel" Padding="16" Background="{StaticResource PageAltBrush}">
+            <controls:ResponsiveOverviewPanel SideFirst="True" SideWidth="250" Threshold="1180">
+                <StackPanel Spacing="7"><TextBlock Text="{Binding Text[LanguageKicker]}" Classes="kicker" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[Language]}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[LanguageDescription]}" Classes="muted" FontSize="10" TextWrapping="Wrap" /></StackPanel>
+                <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10">
+                    <controls:SettingsRowPanel><TextBlock Text="{Binding Text[Language]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding Text[LanguageDescription]}" Classes="muted" FontSize="10" TextWrapping="Wrap" /><WrapPanel Grid.Column="2"><Button Content="{Binding Text[Chinese]}" Classes="profile" Classes.active="{Binding IsChineseLanguage}" Command="{Binding SelectLanguageCommand}" CommandParameter="Chinese" Margin="0,0,7,4" /><Button Content="{Binding Text[English]}" Classes="profile" Classes.active="{Binding IsEnglishLanguage}" Command="{Binding SelectLanguageCommand}" CommandParameter="English" Margin="0,0,7,4" /></WrapPanel></controls:SettingsRowPanel>
+                    <controls:SettingsRowPanel Grid.Row="1"><TextBlock Text="{Binding Text[MinimizeToTray]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding Text[MinimizeToTrayDescription]}" Classes="muted" FontSize="10" TextWrapping="Wrap" /><Button Grid.Column="2" Content="{Binding MinimizeToTrayToggleText}" Classes="profile" Command="{Binding ToggleMinimizeToTrayCommand}" Margin="0,0,7,4" /></controls:SettingsRowPanel>
+                    <controls:SettingsRowPanel Grid.Row="2"><TextBlock Text="{Binding Text[Theme]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding Text[ThemeDescription]}" Classes="muted" FontSize="10" TextWrapping="Wrap" /><WrapPanel Grid.Column="2"><Button Content="{Binding Text[ThemeCyan]}" Classes="profile" Classes.active="{Binding IsCyanTheme}" Command="{Binding SelectThemeCommand}" CommandParameter="Cyan" Margin="0,0,7,4" /><Button Content="{Binding Text[ThemeMidnight]}" Classes="profile" Classes.active="{Binding IsMidnightTheme}" Command="{Binding SelectThemeCommand}" CommandParameter="Midnight" Margin="0,0,7,4" /><Button Content="{Binding Text[ThemeViolet]}" Classes="profile" Classes.active="{Binding IsVioletTheme}" Command="{Binding SelectThemeCommand}" CommandParameter="Violet" Margin="0,0,7,4" /></WrapPanel></controls:SettingsRowPanel>
+                    <controls:SettingsRowPanel Grid.Row="3"><TextBlock Text="{Binding Text[MetricMotion]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding Text[MetricMotionDescription]}" Classes="muted" FontSize="10" TextWrapping="Wrap" /><WrapPanel Grid.Column="2"><Button Content="{Binding Text[MotionOff]}" Classes="profile" Classes.active="{Binding IsMetricPresentationReadable}" Command="{Binding SelectMetricMotionProfileCommand}" CommandParameter="Readable" Margin="0,0,7,4" /><Button Content="{Binding Text[MotionGentle]}" Classes="profile" Classes.active="{Binding IsMetricPresentationBalanced}" Command="{Binding SelectMetricMotionProfileCommand}" CommandParameter="Balanced" Margin="0,0,7,4" /><Button Content="{Binding Text[MotionSmooth]}" Classes="profile" Classes.active="{Binding IsMetricPresentationRealtime}" Command="{Binding SelectMetricMotionProfileCommand}" CommandParameter="Realtime" Margin="0,0,7,4" /></WrapPanel></controls:SettingsRowPanel>
+                </Grid>
+            </controls:ResponsiveOverviewPanel>
+        </Border>
+
+        <Border Classes="panel" Padding="16">
+            <controls:ResponsiveOverviewPanel SideFirst="True" SideWidth="250" Threshold="1180">
+                <StackPanel Spacing="7">
+                    <TextBlock Text="{Binding Text[GameHudKicker]}" Classes="kicker" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Text[GameHud]}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Text[GameHudDescription]}" Classes="muted" FontSize="10" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Text[GameHudHotkey]}" Classes="mono dim" FontSize="9" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="12">
+                    <controls:SettingsRowPanel>
+                        <TextBlock Text="{Binding Text[GameHudEnable]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <StackPanel Grid.Column="1" Spacing="3">
+                            <TextBlock Text="{Binding Text[GameHudEnableDescription]}" Classes="muted" FontSize="10" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding GameHudRuntimeStatusText}" Classes="mono" FontSize="9" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <WrapPanel Grid.Column="2">
+                            <Button Content="{Binding Text[GameHudShowNow]}" Classes="profile" Classes.active="{Binding GameHudEnabled}" Command="{Binding ShowGameHudCommand}" Margin="0,0,7,4" />
+                            <Button Content="{Binding Text[GameHudHideNow]}" Classes="profile" Classes.active="{Binding IsGameHudManuallyHidden}" Command="{Binding HideGameHudCommand}" Margin="0,0,7,4" />
+                            <Button Content="{Binding Text[GameHudPreview]}" Classes="profile" Command="{Binding PreviewGameHudCommand}" Margin="0,0,7,4" />
+                            <Button Content="{Binding Text[GameHudGrantAccess]}" ToolTip.Tip="{Binding Text[GameHudGrantAccessTip]}" Classes="profile" Command="{Binding RequestPresentMonAccessCommand}" Margin="0,0,7,4" />
+                        </WrapPanel>
+                    </controls:SettingsRowPanel>
+
+                    <controls:SettingsRowPanel>
+                        <TextBlock Text="{Binding Text[GameHudAutoStart]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="1" Text="{Binding Text[GameHudAutoStartDescription]}" Classes="muted" FontSize="10" TextWrapping="Wrap" />
+                        <Button Grid.Column="2" Content="{Binding GameHudAutoStartText}" Classes="profile" Classes.active="{Binding GameHudAutoStartWithGame}" Command="{Binding ToggleGameHudAutoStartCommand}" Margin="0,0,7,4" />
+                    </controls:SettingsRowPanel>
+
+                    <controls:SettingsRowPanel>
+                        <TextBlock Text="{Binding Text[GameHudLayout]}" FontSize="11" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding SelectedGameHudLayout}" Classes="mono muted" FontSize="10" />
+                        <WrapPanel Grid.Column="2">
+                            <Button Content="{Binding Text[GameHudHorizontal]}" Classes="profile" Classes.active="{Binding IsGameHudHorizontal}" Command="{Binding SelectGameHudLayoutCommand}" CommandParameter="Horizontal" Margin="0,0,7,4" />
+                            <Button Content="{Binding Text[GameHudVertical]}" Classes="profile" Classes.active="{Binding IsGameHudVertical}" Command="{Binding SelectGameHudLayoutCommand}" CommandParameter="Vertical" Margin="0,0,7,4" />
+                            <Button Content="{Binding Text[GameHudDiagnostic]}" Classes="profile" Classes.active="{Binding IsGameHudDiagnostic}" Command="{Binding SelectGameHudLayoutCommand}" CommandParameter="Diagnostic" Margin="0,0,7,4" />
+                        </WrapPanel>
+                    </controls:SettingsRowPanel>
+
+                    <controls:SettingsRowPanel>
+                        <TextBlock Text="{Binding Text[GameHudSize]}" FontSize="11" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Spacing="3">
+                            <CheckBox Content="{Binding Text[GameHudAutoAdjust]}" IsChecked="{Binding GameHudAutoAdjust}" />
+                            <TextBlock Text="{Binding Text[GameHudAutoAdjustDescription]}" Classes="muted" FontSize="9" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <WrapPanel Grid.Column="2">
+                            <Button Content="{Binding Text[GameHudSmall]}" Classes="profile" Classes.active="{Binding IsGameHudSmall}" Command="{Binding SelectGameHudSizeCommand}" CommandParameter="Small" Margin="0,0,7,4" />
+                            <Button Content="{Binding Text[GameHudStandard]}" Classes="profile" Classes.active="{Binding IsGameHudStandard}" Command="{Binding SelectGameHudSizeCommand}" CommandParameter="Standard" Margin="0,0,7,4" />
+                            <Button Content="{Binding Text[GameHudLarge]}" Classes="profile" Classes.active="{Binding IsGameHudLarge}" Command="{Binding SelectGameHudSizeCommand}" CommandParameter="Large" Margin="0,0,7,4" />
+                        </WrapPanel>
+                    </controls:SettingsRowPanel>
+
+                    <controls:SettingsRowPanel>
+                        <TextBlock Text="{Binding Text[GameHudPosition]}" FontSize="11" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Text[GameHudPositionDescription]}" Classes="muted" FontSize="9" TextWrapping="Wrap" />
+                        <WrapPanel Grid.Column="2">
+                            <Button Content="{Binding Text[GameHudTopLeft]}" Classes="profile" Classes.active="{Binding IsGameHudTopLeft}" Command="{Binding SelectGameHudPositionCommand}" CommandParameter="TopLeft" Margin="0,0,7,4" />
+                            <Button Content="{Binding Text[GameHudTopCenter]}" Classes="profile" Classes.active="{Binding IsGameHudTopCenter}" Command="{Binding SelectGameHudPositionCommand}" CommandParameter="TopCenter" Margin="0,0,7,4" />
+                            <Button Content="{Binding Text[GameHudTopRight]}" Classes="profile" Classes.active="{Binding IsGameHudTopRight}" Command="{Binding SelectGameHudPositionCommand}" CommandParameter="TopRight" Margin="0,0,7,4" />
+                        </WrapPanel>
+                    </controls:SettingsRowPanel>
+
+                    <controls:SettingsRowPanel>
+                        <TextBlock Text="{Binding Text[GameHudOpacity]}" FontSize="11" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding GameHudOpacityPercent, StringFormat={}{0}%}" Classes="mono muted" FontSize="10" />
+                        <WrapPanel Grid.Column="2">
+                            <Button Content="55%" Classes="profile" Command="{Binding SetGameHudOpacityCommand}" CommandParameter="55" Margin="0,0,7,4" />
+                            <Button Content="78%" Classes="profile" Command="{Binding SetGameHudOpacityCommand}" CommandParameter="78" Margin="0,0,7,4" />
+                            <Button Content="90%" Classes="profile" Command="{Binding SetGameHudOpacityCommand}" CommandParameter="90" Margin="0,0,7,4" />
+                        </WrapPanel>
+                    </controls:SettingsRowPanel>
+
+                    <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="7" Padding="12" Background="{StaticResource InputBrush}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="18">
+                            <StackPanel Spacing="7">
+                                <TextBlock Text="{Binding Text[GameHudFrameMetrics]}" Classes="kicker" FontSize="10" />
+                                <WrapPanel MaxWidth="430">
+                                    <CheckBox Content="FPS" IsChecked="{Binding ShowGameHudFps}" Margin="0,0,16,6" />
+                                    <CheckBox Content="{Binding Text[GameHudOnePercentLow]}" IsChecked="{Binding ShowGameHudOnePercentLow}" Margin="0,0,16,6" />
+                                    <CheckBox Content="{Binding Text[GameHudFrameTime]}" IsChecked="{Binding ShowGameHudFrameTime}" Margin="0,0,16,6" />
+                                    <CheckBox Content="{Binding Text[GameHudClock]}" IsChecked="{Binding ShowGameHudClock}" Margin="0,0,16,6" />
+                                </WrapPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="7">
+                                <TextBlock Text="{Binding Text[GameHudHardwareMetrics]}" Classes="kicker" FontSize="10" />
+                                <WrapPanel MaxWidth="560">
+                                    <CheckBox Content="CPU" IsChecked="{Binding ShowGameHudCpu}" Margin="0,0,16,6" />
+                                    <CheckBox Content="GPU" IsChecked="{Binding ShowGameHudGpu}" Margin="0,0,16,6" />
+                                    <CheckBox Content="RAM" IsChecked="{Binding ShowGameHudMemory}" Margin="0,0,16,6" />
+                                    <CheckBox Content="{Binding Text[GameHudUtilization]}" IsChecked="{Binding ShowGameHudUtilization}" Margin="0,0,16,6" />
+                                    <CheckBox Content="{Binding Text[GameHudTemperature]}" IsChecked="{Binding ShowGameHudTemperature}" Margin="0,0,16,6" />
+                                    <CheckBox Content="{Binding Text[GameHudFrequency]}" IsChecked="{Binding ShowGameHudFrequency}" Margin="0,0,16,6" />
+                                    <CheckBox Content="{Binding Text[GameHudPower]}" IsChecked="{Binding ShowGameHudPower}" Margin="0,0,16,6" />
+                                    <CheckBox Content="{Binding Text[GameHudFans]}" IsChecked="{Binding ShowGameHudFans}" Margin="0,0,16,6" />
+                                    <CheckBox Content="{Binding Text[GameHudMemoryDetails]}" IsChecked="{Binding ShowGameHudMemoryDetails}" Margin="0,0,16,6" />
+                                    <CheckBox Content="{Binding Text[GameHudMemoryDataRate]}" IsChecked="{Binding ShowGameHudMemoryDataRate}" Margin="0,0,16,6" />
+                                    <CheckBox Content="{Binding Text[GameHudAutoHideUnavailable]}" IsChecked="{Binding GameHudAutoHideUnavailable}" Margin="0,0,16,6" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="8" Background="#10161C" Padding="12">
+                        <Grid RowDefinitions="Auto,110">
+                            <TextBlock Text="{Binding Text[GameHudPreviewCanvas]}" Classes="mono muted" FontSize="9" />
+                            <Border Grid.Row="1" Margin="0,10,0,0" Background="#111A21" BorderBrush="#253640" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
+                                <Grid Margin="12">
+                                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Top" MaxWidth="1320" MaxHeight="80">
+                                        <overlay:GameHudView Width="{Binding HudPreviewDesignWidth}" Height="{Binding HudPreviewDesignHeight}" />
+                                    </Viewbox>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </controls:ResponsiveOverviewPanel>
+        </Border>
+
+        <Border Classes="panel" Padding="16">
+            <controls:ResponsiveOverviewPanel SideFirst="True" SideWidth="250" Threshold="1180">
+                <StackPanel Spacing="7"><TextBlock Text="{Binding Text[SamplingIntervalKicker]}" Classes="kicker" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[SamplingInterval]}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" /><TextBlock Text="{Binding SamplingIntervalStatusText}" Classes="muted" FontSize="10" TextWrapping="Wrap" /></StackPanel>
+                <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto" RowSpacing="10">
+                    <controls:SettingsRowPanel><TextBlock Text="{Binding Text[SamplingInterval]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding SamplingIntervalStatusText}" Classes="muted" FontSize="10" TextWrapping="Wrap" /><WrapPanel Grid.Column="2"><Button Content="{Binding Text[SecondQuarter]}" Classes="profile" Classes.active="{Binding IsSamplingQuarterSecond}" Command="{Binding SelectSamplingIntervalCommand}" CommandParameter="0.25" Margin="0,0,7,4" /><Button Content="{Binding Text[SecondHalf]}" Classes="profile" Classes.active="{Binding IsSamplingHalfSecond}" Command="{Binding SelectSamplingIntervalCommand}" CommandParameter="0.5" Margin="0,0,7,4" /><Button Content="{Binding Text[SecondOne]}" Classes="profile" Classes.active="{Binding IsSamplingOneSecond}" Command="{Binding SelectSamplingIntervalCommand}" CommandParameter="1.0" Margin="0,0,7,4" /><Button Content="{Binding Text[SecondTwo]}" Classes="profile" Classes.active="{Binding IsSamplingTwoSeconds}" Command="{Binding SelectSamplingIntervalCommand}" CommandParameter="2.0" Margin="0,0,7,4" /></WrapPanel></controls:SettingsRowPanel>
+                    <controls:SettingsRowPanel Grid.Row="1"><TextBlock Text="{Binding Text[HistoryWindow]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding HistoryCapacityRuntimeText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" /><WrapPanel Grid.Column="2"><Button Content="{Binding Text[MinuteOne]}" Classes="profile" Classes.active="{Binding IsHistoryOneMinute}" Command="{Binding SelectHistoryWindowCommand}" CommandParameter="1" Margin="0,0,7,4" /><Button Content="{Binding Text[MinuteFive]}" Classes="profile" Classes.active="{Binding IsHistoryFiveMinutes}" Command="{Binding SelectHistoryWindowCommand}" CommandParameter="5" Margin="0,0,7,4" /><Button Content="{Binding Text[MinuteTen]}" Classes="profile" Classes.active="{Binding IsHistoryTenMinutes}" Command="{Binding SelectHistoryWindowCommand}" CommandParameter="10" Margin="0,0,7,4" /><Button Content="{Binding Text[MinuteThirty]}" Classes="profile" Classes.active="{Binding IsHistoryThirtyMinutes}" Command="{Binding SelectHistoryWindowCommand}" CommandParameter="30" Margin="0,0,7,4" /><Button Content="{Binding Text[RangeOneHour]}" Classes="profile" Classes.active="{Binding IsHistoryOneHour}" Command="{Binding SelectHistoryWindowCommand}" CommandParameter="60" Margin="0,0,7,4" /></WrapPanel></controls:SettingsRowPanel>
+                    <controls:SettingsRowPanel Grid.Row="2"><TextBlock Text="{Binding Text[TelemetryContinuity]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding TelemetryContinuityStatusText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" /></controls:SettingsRowPanel>
+                </Grid>
+            </controls:ResponsiveOverviewPanel>
+        </Border>
+
+        <Border Classes="panel" Padding="16" Background="{StaticResource PageAltBrush}">
+            <controls:ResponsiveOverviewPanel SideFirst="True" SideWidth="250" Threshold="1180">
+                <StackPanel Spacing="7"><TextBlock Text="{Binding Text[DesktopIntegrationKicker]}" Classes="kicker" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[DesktopIntegration]}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[DesktopIntegrationDescription]}" Classes="muted" FontSize="10" TextWrapping="Wrap" /></StackPanel>
+                <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10">
+                    <controls:SettingsRowPanel><TextBlock Text="{Binding Text[StartWithWindows]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding Text[StartWithWindowsDescription]}" Classes="muted" FontSize="10" TextWrapping="Wrap" /><Button Grid.Column="2" Content="{Binding StartWithWindowsToggleText}" Classes="profile" IsEnabled="{Binding IsWindowsStartupSupported}" Command="{Binding ToggleStartWithWindowsCommand}" Margin="0,0,7,4" /></controls:SettingsRowPanel>
+                    <controls:SettingsRowPanel Grid.Row="1"><TextBlock Text="{Binding Text[DesktopNotifications]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding Text[DesktopNotificationsDescription]}" Classes="muted" FontSize="10" TextWrapping="Wrap" /><WrapPanel Grid.Column="2"><Button Content="{Binding DesktopNotificationsToggleText}" Classes="profile" Command="{Binding ToggleDesktopNotificationsCommand}" Margin="0,0,7,4" /><Button Content="{Binding NotificationPauseToggleText}" Classes="profile" IsEnabled="{Binding DesktopNotificationsEnabled}" Command="{Binding ToggleNotificationPauseCommand}" Margin="0,0,7,4" /></WrapPanel></controls:SettingsRowPanel>
+                    <controls:SettingsRowPanel Grid.Row="2"><TextBlock Text="{Binding Text[LocalAgent]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" /><StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="{Binding AgentIpcStatusText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" /><TextBlock Text="{Binding CpuTemperatureAvailabilityText}" ToolTip.Tip="{Binding CpuTemperatureDiagnosticDetailText}" Classes="mono dim" FontSize="8" TextWrapping="Wrap" /></StackPanel><Button Grid.Column="2" Content="{Binding AgentIpcToggleText}" Classes="profile" IsEnabled="{Binding IsAgentIpcSupported}" Command="{Binding ToggleAgentIpcCommand}" Margin="0,0,7,4" /></controls:SettingsRowPanel>
+                </Grid>
+            </controls:ResponsiveOverviewPanel>
+        </Border>
+
+        <Border Classes="panel" Padding="16">
+            <controls:ResponsiveOverviewPanel SideFirst="True" SideWidth="250" Threshold="1180">
+                <StackPanel Spacing="7"><TextBlock Text="{Binding Text[DiagnosticReportKicker]}" Classes="kicker" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[DiagnosticReport]}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[DiagnosticReportDescription]}" Classes="muted" FontSize="10" TextWrapping="Wrap" /></StackPanel>
+                <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+                    <controls:SettingsRowPanel><TextBlock Text="{Binding Text[TelemetryMode]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding TelemetryModeStatusText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" /><WrapPanel Grid.Column="2"><Button Content="{Binding Text[RealOnly]}" Classes="profile" Classes.active="{Binding IsRealOnlyMode}" Command="{Binding SelectTelemetryModeCommand}" CommandParameter="RealOnly" Margin="0,0,7,4" /><Button Content="{Binding Text[MixedDemo]}" Classes="profile" Classes.active="{Binding IsMixedDemoMode}" Command="{Binding SelectTelemetryModeCommand}" CommandParameter="MixedDemo" Margin="0,0,7,4" /></WrapPanel></controls:SettingsRowPanel>
+                    <controls:SettingsRowPanel Grid.Row="1"><TextBlock Text="{Binding Text[DiagnosticReport]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding DiagnosticReportStatusText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" /><Button Grid.Column="2" Content="{Binding Text[ExportDiagnosticReport]}" Classes="profile" Command="{Binding ExportDiagnosticReportCommand}" Margin="0,0,7,4" /></controls:SettingsRowPanel>
+                    <controls:SettingsRowPanel Grid.Row="2"><TextBlock Text="{Binding Text[ComparisonCapture]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding ComparisonCaptureStatusText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" ToolTip.Tip="{Binding ComparisonCaptureDetailText}" /><WrapPanel Grid.Column="2"><Button Content="{Binding Text[ExportComparisonCapture]}" Classes="profile" Command="{Binding ExportComparisonCaptureCommand}" Margin="0,0,7,4" /><Button Content="{Binding Text[ImportComparisonReference]}" Classes="profile" Click="OnImportComparisonReferenceClick" Margin="0,0,7,4" /></WrapPanel></controls:SettingsRowPanel>
+                    <controls:SettingsRowPanel Grid.Row="3"><TextBlock Text="{Binding Text[HistoryMaintenance]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding HistoryMaintenanceStatusText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" /><WrapPanel Grid.Column="2" IsEnabled="{Binding IsHistoryMaintenanceAvailable}"><Button Content="{Binding Text[HistoryCheckRepair]}" Classes="profile" Command="{Binding CheckAndRepairHistoryDatabaseCommand}" Margin="0,0,7,4" /><Button Content="{Binding Text[HistoryBackup]}" Classes="profile" Command="{Binding BackupHistoryDatabaseCommand}" Margin="0,0,7,4" /></WrapPanel></controls:SettingsRowPanel>
+                    <controls:SettingsRowPanel Grid.Row="4"><TextBlock Text="{Binding Text[ConfigurationBackup]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding ConfigurationBackupStatusText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" /><WrapPanel Grid.Column="2" IsEnabled="{Binding IsConfigurationBackupAvailable}"><Button Content="{Binding Text[ConfigurationBackupCreate]}" Classes="profile" Command="{Binding CreateConfigurationBackupCommand}" Margin="0,0,7,4" /><Button Content="{Binding Text[ConfigurationBackupRestore]}" Classes="profile" Command="{Binding RestoreLatestConfigurationBackupCommand}" Margin="0,0,7,4" /><Button Content="{Binding Text[ConfigurationBackupImport]}" Classes="profile" Click="OnImportConfigurationBackupClick" Margin="0,0,7,4" /><Button Content="{Binding Text[ConfigurationSafeDefaults]}" Classes="profile" Command="{Binding RestoreSafeConfigurationDefaultsCommand}" Margin="0,0,7,4" /></WrapPanel></controls:SettingsRowPanel>
+                </Grid>
+            </controls:ResponsiveOverviewPanel>
+        </Border>
+
+        <Border Classes="panel" Padding="16" Background="{StaticResource PageAltBrush}">
+            <controls:ResponsiveOverviewPanel SideFirst="True" SideWidth="250" Threshold="1180">
+                <StackPanel Spacing="7"><TextBlock Text="{Binding Text[RuntimeTruth]}" Classes="kicker" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[SafetyBoundary]}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[ThermalPreviewDescription]}" Classes="muted" FontSize="10" TextWrapping="Wrap" /></StackPanel>
+                <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto" RowSpacing="10">
+                    <controls:SettingsRowPanel><TextBlock Text="{Binding Text[SimulationScenario]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding SimulationScenarioText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" /><WrapPanel Grid.Column="2" IsEnabled="{Binding IsSimulationFallbackEnabled}"><Button Content="{Binding Text[Baseline]}" Classes="profile" Classes.active="{Binding IsNormalScenario}" Command="{Binding SelectSimulationScenarioCommand}" CommandParameter="Normal" Margin="0,0,7,4" /><Button Content="{Binding Text[SensorStale]}" Classes="profile" Classes.active="{Binding IsSensorStaleScenario}" Command="{Binding SelectSimulationScenarioCommand}" CommandParameter="SensorStale" Margin="0,0,7,4" /><Button Content="{Binding Text[FanDisconnected]}" Classes="profile" Classes.active="{Binding IsFanDisconnectedScenario}" Command="{Binding SelectSimulationScenarioCommand}" CommandParameter="FanDisconnected" Margin="0,0,7,4" /></WrapPanel></controls:SettingsRowPanel>
+                    <controls:SettingsRowPanel Grid.Row="1"><TextBlock Text="{Binding Text[HardwareWrites]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding Text[TelemetryOnlyNoWritePath]}" Classes="muted" FontSize="10" TextWrapping="Wrap" /><TextBlock Grid.Column="2" Text="{Binding Text[Locked]}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="10" TextWrapping="Wrap" /></controls:SettingsRowPanel>
+                    <controls:SettingsRowPanel Grid.Row="2"><TextBlock Text="{Binding Text[PreviewOnly]}" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding PreviewProfileDescription}" Classes="muted" FontSize="10" TextWrapping="Wrap" /><WrapPanel Grid.Column="2"><Button Content="{Binding Text[ProfileQuietDisplay]}" ToolTip.Tip="{Binding Text[PreviewOnlyTooltip]}" Classes="profile" Classes.active="{Binding IsQuietPreview}" Command="{Binding SelectPreviewProfileCommand}" CommandParameter="Quiet" Margin="0,0,7,4" /><Button Content="{Binding Text[ProfileBalancedDisplay]}" ToolTip.Tip="{Binding Text[PreviewOnlyTooltip]}" Classes="profile" Classes.active="{Binding IsBalancedPreview}" Command="{Binding SelectPreviewProfileCommand}" CommandParameter="Balanced" Margin="0,0,7,4" /><Button Content="{Binding Text[ProfilePerformanceDisplay]}" ToolTip.Tip="{Binding Text[PreviewOnlyTooltip]}" Classes="profile" Classes.active="{Binding IsPerformancePreview}" Command="{Binding SelectPreviewProfileCommand}" CommandParameter="Performance" Margin="0,0,7,4" /></WrapPanel></controls:SettingsRowPanel>
+                </Grid>
+            </controls:ResponsiveOverviewPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

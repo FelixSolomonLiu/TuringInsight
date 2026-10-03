@@ -1,0 +1,516 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+
+namespace HardwareDashboard.UI.Services;
+
+public sealed record PresentMonMetrics(
+    double? Fps,
+    double? OnePercentLowFps,
+    double? FrameTimeMilliseconds,
+    DateTimeOffset? FirstFrameAt,
+    DateTimeOffset? LastFrameAt,
+    int FrameCount,
+    string State,
+    string Diagnostic);
+
+/// <summary>
+/// Runs the audited standalone PresentMon console binary for one process and
+/// aggregates its real CSV frame events in memory. No value is synthesized
+/// while the ETW stream is absent or stale.
+/// </summary>
+public sealed class PresentMonFrameMonitor : IDisposable
+{
+    private const int MaximumBufferedFrames = 24_000;
+    internal const string CaptureSessionName = "TuringInsight-FrameCapture";
+    private static readonly TimeSpan Retention = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(5);
+    private readonly object _gate = new();
+    private readonly Queue<FrameSample> _samples = new();
+    private Process? _process;
+    private CancellationTokenSource? _captureCancellation;
+    private Task? _readerTask;
+    private string _state = "IDLE";
+    private string _diagnostic = string.Empty;
+    private int _targetProcessId;
+    private int _legacyCleanupAttempted;
+    private DateTimeOffset _lastStartAttempt = DateTimeOffset.MinValue;
+
+    public string? ExecutablePath { get; } = ResolveExecutablePath();
+
+    public bool IsAvailable => ExecutablePath is not null;
+
+    public int TargetProcessId
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _targetProcessId;
+            }
+        }
+    }
+
+    public void Start(int processId)
+    {
+        if (processId <= 0)
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        lock (_gate)
+        {
+            if (processId == _targetProcessId && IsProcessRunningUnsafe())
+            {
+                return;
+            }
+
+            if (processId == _targetProcessId && now - _lastStartAttempt < RetryDelay)
+            {
+                return;
+            }
+
+            _lastStartAttempt = now;
+        }
+
+        Stop();
+        CleanupLegacyTraceSessionsOnce();
+        lock (_gate)
+        {
+            _samples.Clear();
+            _targetProcessId = processId;
+            _state = IsAvailable ? "STARTING" : "DEPENDENCY_MISSING";
+            _diagnostic = IsAvailable ? string.Empty : "PresentMon executable was not found.";
+        }
+
+        if (ExecutablePath is null)
+        {
+            return;
+        }
+
+        var cancellation = new CancellationTokenSource();
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = ExecutablePath,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+        startInfo.ArgumentList.Add("--process_id");
+        startInfo.ArgumentList.Add(processId.ToString(CultureInfo.InvariantCulture));
+        startInfo.ArgumentList.Add("--output_stdout");
+        startInfo.ArgumentList.Add("--no_console_stats");
+        startInfo.ArgumentList.Add("--exclude_dropped");
+        startInfo.ArgumentList.Add("--v1_metrics");
+        // The HUD only consumes MsBetweenPresents. Disabling the unused GPU,
+        // input and display pipelines prevents high-event-rate machines from
+        // overflowing the ETW consumer before a frame row reaches stdout.
+        startInfo.ArgumentList.Add("--no_track_gpu");
+        startInfo.ArgumentList.Add("--no_track_input");
+        startInfo.ArgumentList.Add("--no_track_display");
+        startInfo.ArgumentList.Add("--set_circular_buffer_size");
+        startInfo.ArgumentList.Add("32768");
+        startInfo.ArgumentList.Add("--terminate_on_proc_exit");
+        startInfo.ArgumentList.Add("--session_name");
+        startInfo.ArgumentList.Add(CaptureSessionName);
+        startInfo.ArgumentList.Add("--stop_existing_session");
+
+        try
+        {
+            var process = Process.Start(startInfo);
+            if (process is null)
+            {
+                SetFailure("ERROR", "PresentMon process could not be created.");
+                cancellation.Dispose();
+                return;
+            }
+
+            _process = process;
+            _captureCancellation = cancellation;
+            _readerTask = Task.Run(() => ReadAsync(process, cancellation.Token));
+        }
+        catch (Exception exception) when (exception is InvalidOperationException
+            or System.ComponentModel.Win32Exception)
+        {
+            SetFailure(
+                exception is System.ComponentModel.Win32Exception { NativeErrorCode: 5 }
+                    ? "PERMISSION_REQUIRED"
+                    : "ERROR",
+                exception.Message);
+            cancellation.Dispose();
+        }
+    }
+
+    public PresentMonMetrics GetMetrics(DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            TrimUnsafe(now);
+            var samples = _samples.ToArray();
+            var recent = samples
+                .Where(sample => now - sample.CapturedAt <= TimeSpan.FromSeconds(1))
+                .Select(static sample => sample.FrameTimeMilliseconds)
+                .Where(static value => value > 0.05 && value < 1000)
+                .ToArray();
+            var all = samples
+                .Select(static sample => sample.FrameTimeMilliseconds)
+                .Where(static value => value > 0.05 && value < 1000)
+                .ToArray();
+            double? fps = recent.Length == 0 ? null : 1000d / recent.Average();
+            double? frameTime = recent.Length == 0 ? null : recent.Average();
+            double? onePercentLow = null;
+            if (all.Length >= 30)
+            {
+                Array.Sort(all);
+                var worstCount = Math.Max(1, (int)Math.Ceiling(all.Length * 0.01));
+                var worstAverage = all.Skip(all.Length - worstCount).Average();
+                onePercentLow = worstAverage > 0 ? 1000d / worstAverage : null;
+            }
+
+            return new PresentMonMetrics(
+                fps,
+                onePercentLow,
+                frameTime,
+                samples.FirstOrDefault()?.CapturedAt,
+                samples.LastOrDefault()?.CapturedAt,
+                samples.Length,
+                _state,
+                _diagnostic);
+        }
+    }
+
+    public void Stop()
+    {
+        var cancellation = Interlocked.Exchange(ref _captureCancellation, null);
+        cancellation?.Cancel();
+        var process = Interlocked.Exchange(ref _process, null);
+        if (process is not null)
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                    process.WaitForExit(1500);
+                }
+            }
+            catch (Exception exception) when (exception is InvalidOperationException
+                or System.ComponentModel.Win32Exception
+                or NotSupportedException)
+            {
+                // The capture is already stopping; cleanup must not crash the dashboard.
+            }
+            finally
+            {
+                process.Dispose();
+            }
+        }
+
+        cancellation?.Dispose();
+        lock (_gate)
+        {
+            _targetProcessId = 0;
+            _samples.Clear();
+            if (_state is not "DEPENDENCY_MISSING")
+            {
+                _state = "IDLE";
+            }
+        }
+    }
+
+    private async Task ReadAsync(Process process, CancellationToken cancellationToken)
+    {
+        var errorTask = ReadErrorsAsync(process.StandardError, cancellationToken);
+        Dictionary<string, int>? columns = null;
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                var line = await process.StandardOutput.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                if (line is null)
+                {
+                    break;
+                }
+
+                var values = ParseCsvLine(line);
+                if (columns is null)
+                {
+                    if (!values.Contains("ProcessID", StringComparer.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    columns = values
+                        .Select((value, index) => (value, index))
+                        .GroupBy(static pair => pair.value, StringComparer.OrdinalIgnoreCase)
+                        .ToDictionary(static group => group.Key, static group => group.First().index, StringComparer.OrdinalIgnoreCase);
+                    lock (_gate)
+                    {
+                        _state = "CAPTURING";
+                    }
+                    continue;
+                }
+
+                if (!TryReadFrameTime(columns, values, out var frameTime))
+                {
+                    continue;
+                }
+
+                var now = DateTimeOffset.UtcNow;
+                lock (_gate)
+                {
+                    _samples.Enqueue(new FrameSample(now, frameTime));
+                    TrimUnsafe(now);
+                    _state = "CAPTURING";
+                }
+            }
+
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            await errorTask.ConfigureAwait(false);
+            if (!cancellationToken.IsCancellationRequested && process.ExitCode != 0)
+            {
+                var state = process.ExitCode == 5 || _diagnostic.Contains("access denied", StringComparison.OrdinalIgnoreCase)
+                    ? "PERMISSION_REQUIRED"
+                    : _diagnostic.Contains("1450", StringComparison.OrdinalIgnoreCase)
+                        ? "TRACE_SESSION_CONFLICT"
+                        : "ERROR";
+                lock (_gate)
+                {
+                    _state = state;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        {
+            SetFailure("ERROR", exception.Message);
+        }
+    }
+
+    private async Task ReadErrorsAsync(StreamReader reader, CancellationToken cancellationToken)
+    {
+        var diagnostic = new StringBuilder();
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                var line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+                if (line is null)
+                {
+                    break;
+                }
+
+                if (diagnostic.Length < 4096)
+                {
+                    diagnostic.AppendLine(line);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+
+        if (diagnostic.Length > 0)
+        {
+            lock (_gate)
+            {
+                _diagnostic = diagnostic.ToString().Trim();
+            }
+        }
+    }
+
+    private void TrimUnsafe(DateTimeOffset now)
+    {
+        while (_samples.Count > 0 &&
+               (_samples.Count > MaximumBufferedFrames || now - _samples.Peek().CapturedAt > Retention))
+        {
+            _samples.Dequeue();
+        }
+    }
+
+    private void SetFailure(string state, string diagnostic)
+    {
+        lock (_gate)
+        {
+            _state = state;
+            _diagnostic = diagnostic;
+        }
+    }
+
+    private bool IsProcessRunningUnsafe()
+    {
+        try
+        {
+            return _process is { HasExited: false };
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private void CleanupLegacyTraceSessionsOnce()
+    {
+        if (!OperatingSystem.IsWindows() || Interlocked.Exchange(ref _legacyCleanupAttempted, 1) != 0)
+        {
+            return;
+        }
+
+        var logman = Path.Combine(Environment.SystemDirectory, "logman.exe");
+        if (!File.Exists(logman))
+        {
+            return;
+        }
+
+        try
+        {
+            var queryInfo = new ProcessStartInfo
+            {
+                FileName = logman,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            queryInfo.ArgumentList.Add("query");
+            queryInfo.ArgumentList.Add("-ets");
+            using var query = Process.Start(queryInfo);
+            if (query is null)
+            {
+                return;
+            }
+
+            var output = query.StandardOutput.ReadToEnd();
+            if (!query.WaitForExit(2000) || query.ExitCode != 0)
+            {
+                return;
+            }
+
+            var legacySessions = output
+                .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(static line => line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault())
+                .Where(static name => name is not null &&
+                    name.StartsWith("TuringInsight-", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(name, CaptureSessionName, StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            foreach (var sessionName in legacySessions)
+            {
+                StopTraceSession(ExecutablePath!, sessionName!);
+            }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException
+            or System.ComponentModel.Win32Exception
+            or IOException
+            or UnauthorizedAccessException)
+        {
+            // The stable session name and retry path still work even when a
+            // legacy elevated trace cannot be cleaned from this user session.
+        }
+    }
+
+    private static void StopTraceSession(string presentMon, string sessionName)
+    {
+        var stopInfo = new ProcessStartInfo
+        {
+            FileName = presentMon,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        stopInfo.ArgumentList.Add("--session_name");
+        stopInfo.ArgumentList.Add(sessionName);
+        stopInfo.ArgumentList.Add("--terminate_existing_session");
+        using var stop = Process.Start(stopInfo);
+        if (stop is null)
+        {
+            return;
+        }
+
+        _ = stop.StandardOutput.ReadToEnd();
+        _ = stop.StandardError.ReadToEnd();
+        _ = stop.WaitForExit(2000);
+    }
+
+    private static bool TryReadFrameTime(
+        IReadOnlyDictionary<string, int> columns,
+        IReadOnlyList<string> values,
+        out double frameTime)
+    {
+        foreach (var name in new[] { "MsBetweenPresents", "msBetweenPresents", "MsBetweenDisplayChange" })
+        {
+            if (columns.TryGetValue(name, out var index) && index < values.Count &&
+                double.TryParse(values[index], NumberStyles.Float, CultureInfo.InvariantCulture, out frameTime) &&
+                double.IsFinite(frameTime) && frameTime > 0)
+            {
+                return true;
+            }
+        }
+
+        frameTime = 0;
+        return false;
+    }
+
+    internal static IReadOnlyList<string> ParseCsvLine(string line)
+    {
+        var values = new List<string>();
+        var builder = new StringBuilder();
+        var quoted = false;
+        for (var index = 0; index < line.Length; index++)
+        {
+            var character = line[index];
+            if (character == '"')
+            {
+                if (quoted && index + 1 < line.Length && line[index + 1] == '"')
+                {
+                    builder.Append('"');
+                    index++;
+                }
+                else
+                {
+                    quoted = !quoted;
+                }
+            }
+            else if (character == ',' && !quoted)
+            {
+                values.Add(builder.ToString());
+                builder.Clear();
+            }
+            else
+            {
+                builder.Append(character);
+            }
+        }
+
+        values.Add(builder.ToString());
+        return values;
+    }
+
+    private static string? ResolveExecutablePath()
+    {
+        var candidates = new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "Tools", "PresentMon", "PresentMon-2.6.0-x64.exe"),
+            Path.Combine(AppContext.BaseDirectory, "PresentMon-2.6.0-x64.exe"),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "tools", "PresentMon", "PresentMon-2.6.0-x64.exe")),
+        };
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        _readerTask = null;
+    }
+
+    private sealed record FrameSample(DateTimeOffset CapturedAt, double FrameTimeMilliseconds);
+}

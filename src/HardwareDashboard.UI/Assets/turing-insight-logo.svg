@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <title>图灵洞见 / TuringInsight logo</title>
+  <desc>图灵洞见 telemetry node with a three-blade cooling fan.</desc>
+  <path d="M128 12 232 72v112l-104 60L24 184V72L128 12Z" stroke="#50DDF8" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M128 40 207 86v84l-79 46-79-46V86l79-46Z" stroke="#153841" stroke-width="5" stroke-linejoin="round"/>
+  <circle cx="128" cy="128" r="27" fill="#50DDF8"/>
+  <path d="M128 101c17 0 27 8 34 20-12 7-25 9-38 3-9-4-14-11-16-18 6-3 12-5 20-5Z" fill="#071116"/>
+  <path d="M151 142c-8 15-19 22-33 24-2-14 1-27 12-36 8-7 17-9 25-7 0 7-1 13-4 19Z" fill="#071116"/>
+  <path d="M105 143c-9-14-9-27-3-40 14 6 23 16 25 29 1 10-2 18-8 24-6-3-10-7-14-13Z" fill="#071116"/>
+  <circle cx="128" cy="128" r="8" fill="#8098FF"/>
+  <path d="M128 69v18M128 169v18M69 128h18M169 128h18" stroke="#8098FF" stroke-width="6" stroke-linecap="round"/>
+</svg>

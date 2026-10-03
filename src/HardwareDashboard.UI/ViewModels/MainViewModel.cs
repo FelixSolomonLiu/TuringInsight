@@ -1,0 +1,5074 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+using Avalonia;
+using Avalonia.Media;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using HardwareDashboard.Application;
+using HardwareDashboard.Domain;
+using HardwareDashboard.UI.Services;
+
+namespace HardwareDashboard.UI.ViewModels;
+
+public partial class MainViewModel : ViewModelBase, IDisposable
+{
+    private const int RecentEventCapacity = 40;
+    // Full hardware snapshots contain every sensor/device object and are retained only for
+    // diagnostics/export. Trend charts use compact numeric samples, so retaining thousands of
+    // full snapshots caused unnecessary long-session memory growth.
+    private const int MaximumRetainedSnapshots = 600;
+    // A chart only has a finite number of horizontal pixels.  Rendering every
+    // high-frequency sample produces a noisy, visually solid line without
+    // adding information, so cap the presentation layer while retaining the
+    // first, last, minimum, and maximum reading for each time bucket.
+    private const int MaximumRenderedTrendPoints = 180;
+    // Sampling may run at 250 ms, but redraw large charts and sensor rows at a
+    // stable 500 ms cadence so the UI stays readable and responsive.
+    private static readonly TimeSpan MinimumVisualRefreshInterval = TimeSpan.FromMilliseconds(500);
+    private const string CpuTemperatureSensorId = "simulated/cpu/0/temperature/package";
+    private const string CpuUtilizationSensorId = RuntimeSystemTelemetryProvider.CpuUtilizationSensorId;
+    private const string CpuPowerSensorId = "simulated/cpu/0/power/package";
+    private const string CpuClockSensorId = RuntimeProcessorClockTelemetryProvider.CpuClockSensorId;
+    private const string GpuTemperatureSensorId = RuntimeGpuTelemetryProvider.GpuTemperatureSensorId;
+    private const string GpuUtilizationSensorId = RuntimeGpuTelemetryProvider.GpuUtilizationSensorId;
+    private const string GpuDedicatedMemoryUsageSensorId =
+        RuntimeGpuTelemetryProvider.DedicatedMemoryUsageSensorId;
+    private const string GpuDedicatedMemoryCapacitySensorId =
+        RuntimeGpuTelemetryProvider.DedicatedMemoryCapacitySensorId;
+    private const string GpuPowerSensorId = RuntimeGpuTelemetryProvider.GpuPowerSensorId;
+    private const string GpuFanPercentSensorId = RuntimeGpuTelemetryProvider.GpuFanPercentSensorId;
+    private const string GpuFanRpmSensorId = RuntimeGpuTelemetryProvider.GpuFanRpmSensorId;
+    private const string GpuClockSensorId = RuntimeGpuTelemetryProvider.GpuClockSensorId;
+    private const string MemoryUtilizationSensorId = RuntimeSystemTelemetryProvider.MemoryUtilizationSensorId;
+    private const string MemoryUsedBytesSensorId = RuntimeSystemTelemetryProvider.MemoryUsedBytesSensorId;
+    private const string MemoryAvailableBytesSensorId = RuntimeSystemTelemetryProvider.MemoryAvailableBytesSensorId;
+    private const string MemoryTotalBytesSensorId = RuntimeSystemTelemetryProvider.MemoryTotalBytesSensorId;
+    private const string MemoryConfiguredDataRateSensorId =
+        RuntimeMemoryModuleTelemetryProvider.ConfiguredDataRateSensorId;
+    private const string StorageTemperatureSensorId = "simulated/storage/0/temperature/controller";
+    private const string StorageActiveSensorId = RuntimeStorageTelemetryProvider.ActivitySensorId;
+    private const string StorageReadSensorId = RuntimeStorageTelemetryProvider.ReadRateSensorId;
+    private const string StorageWriteSensorId = RuntimeStorageTelemetryProvider.WriteRateSensorId;
+    private const string NetworkReceiveSensorId = RuntimeSystemTelemetryProvider.NetworkReceiveRateSensorId;
+    private const string NetworkTransmitSensorId = RuntimeSystemTelemetryProvider.NetworkTransmitRateSensorId;
+    private const string SystemDriveFreeSpaceSensorId = RuntimeSystemTelemetryProvider.SystemDriveFreeSpaceSensorId;
+    private const string FrontIntakeFanSensorId = "simulated/cooling/0/fan/0";
+
+    private string _activeCpuTemperatureSensorId = CpuTemperatureSensorId;
+    private string _activeCpuPowerSensorId = CpuPowerSensorId;
+    private string _activeCpuClockSensorId = CpuClockSensorId;
+    private string _activeGpuTemperatureSensorId = GpuTemperatureSensorId;
+    private string _activeGpuFanRpmSensorId = GpuFanRpmSensorId;
+    private string _activeStorageTemperatureSensorId = StorageTemperatureSensorId;
+    private string _activeChassisFanSensorId = FrontIntakeFanSensorId;
+
+    private readonly CancellationTokenSource _samplingCancellation = new();
+    private readonly InMemoryTelemetrySettings _runtimeSettings;
+    private readonly DashboardUserPreferencesStore _preferencesStore;
+    private readonly SensorCatalogPreferencesStore _sensorCatalogPreferencesStore;
+    private readonly TelemetryHistoryExporter _historyExporter;
+    private readonly DiagnosticReportExporter _diagnosticReportExporter = new();
+    private readonly TelemetryComparisonExporter _telemetryComparisonExporter = new();
+    private readonly TelemetryReferenceComparisonService _telemetryReferenceComparisonService = new();
+    private readonly TelemetryHistoryStore _persistentHistoryStore;
+    private readonly SensorAlertRuleStore _alertRuleStore;
+    private readonly ConfigurationBackupService _configurationBackupService;
+    private readonly TelemetryContinuityTracker _telemetryContinuityTracker = new();
+    private readonly AgentReconnectBackoff _agentReconnectBackoff = new();
+    private readonly IStartupRegistrationService _startupRegistrationService =
+        new StartupRegistrationService();
+    private readonly SensorAlertEvaluator _sensorAlertEvaluator = new();
+    private readonly SamplingCoordinator _samplingCoordinator;
+    private readonly SemaphoreSlim _agentLifecycleGate = new(1, 1);
+    private LocalAgentProcessHost? _localAgentHost;
+    private LocalAgentPipeClient? _localAgentPipeClient;
+    private int _agentGeneration;
+    private readonly SimulatedHardwareProvider _simulatedProvider;
+    private readonly RuntimeGpuTelemetryProvider? _gpuProvider;
+    private readonly RuntimeProcessorClockTelemetryProvider? _processorClockProvider;
+    private readonly RuntimeStorageTelemetryProvider? _storageProvider;
+    private readonly RuntimeLibreHardwareMonitorProvider? _runtimeLhmProvider;
+    private readonly LibreHardwareMonitorLoopbackProvider? _lhmProvider;
+    private readonly LocalSensorAccessReadiness _localSensorAccessReadiness =
+        LocalSensorAccessReadinessProbe.Inspect();
+    private readonly Queue<double> _cpuHistory = new();
+    private readonly Queue<double> _gpuHistory = new();
+    private readonly Queue<double> _cpuTemperatureHistory = new();
+    private readonly Queue<double> _gpuTemperatureHistory = new();
+    private readonly Queue<double> _memoryHistory = new();
+    private readonly Queue<double> _storageActivityHistory = new();
+    private readonly Queue<double> _storageReadHistory = new();
+    private readonly Queue<double> _storageWriteHistory = new();
+    private readonly Queue<double> _networkReceiveHistory = new();
+    private readonly Queue<double> _networkTransmitHistory = new();
+    private readonly Queue<HistorySample> _historySamples = new();
+    private readonly Queue<HardwareSnapshot> _snapshotHistory = new();
+    private readonly Queue<AlertEventItemViewModel> _recentAlertEvents = new();
+    private readonly Dictionary<string, SensorQuality> _readingQualities =
+        new(StringComparer.Ordinal);
+    private readonly HashSet<string> _favoriteSensorIds = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _sensorAliases = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SensorAlertRule> _alertRules = new(StringComparer.Ordinal);
+    private readonly Task _samplingTask;
+    private readonly Task _inventoryTask;
+    private readonly Task _lifetimeTask;
+    private int _disposeState;
+    private int _historyWriteInProgress;
+    private int _historyViewRefreshInProgress;
+    private int _persistentAlertEventsLoadState;
+    private DateTimeOffset _lastHistoryCatalogRefresh = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastVisualSnapshotAt = DateTimeOffset.MinValue;
+    private string? _lastAlertSignature;
+    private string? _lastBuiltInAlertSignature;
+    private string? _agentLogPath;
+    private int _lastUnavailableReadingCount;
+    private IReadOnlyList<SensorActiveAlert> _lastCustomActiveAlerts = Array.Empty<SensorActiveAlert>();
+    private IReadOnlyList<BuiltInAlert> _lastBuiltInAlerts = Array.Empty<BuiltInAlert>();
+
+    public UiTextCatalog Text { get; }
+
+    public event EventHandler<DesktopAlertNotification>? AlertNotificationRequested;
+
+    [ObservableProperty]
+    private string _selectedPreviewProfile = "Balanced";
+
+    [ObservableProperty]
+    private string _selectedPage = "Overview";
+
+    [ObservableProperty]
+    private double _cpuUsage;
+
+    [ObservableProperty]
+    private int _cpuTemperature;
+
+    [ObservableProperty]
+    private string _cpuTemperatureDiagnosticState = "WAITING";
+
+    [ObservableProperty]
+    private string _cpuTemperatureDiagnosticDetailText = "Waiting for the first local sensor snapshot.";
+
+    [ObservableProperty]
+    private int _cpuPower;
+
+    [ObservableProperty]
+    private double _cpuClockMegahertz;
+
+    [ObservableProperty]
+    private double _gpuUsage;
+
+    [ObservableProperty]
+    private int _gpuTemperature;
+
+    [ObservableProperty]
+    private int _gpuPower;
+
+    [ObservableProperty]
+    private double _gpuClockMegahertz;
+
+    [ObservableProperty]
+    private int _gpuFanRpm;
+
+    [ObservableProperty]
+    private int _gpuFanPercent;
+
+    [ObservableProperty]
+    private double _gpuDedicatedMemoryUsageBytes;
+
+    [ObservableProperty]
+    private double _gpuDedicatedMemoryCapacityBytes;
+
+    [ObservableProperty]
+    private int _memoryUsage;
+
+    [ObservableProperty]
+    private double _memoryUsedBytes;
+
+    [ObservableProperty]
+    private double _memoryAvailableBytes;
+
+    [ObservableProperty]
+    private double _memoryTotalBytes;
+
+    [ObservableProperty]
+    private double _memoryConfiguredDataRate;
+
+    [ObservableProperty]
+    private int _storageTemperature;
+
+    [ObservableProperty]
+    private int _storageActive;
+
+    [ObservableProperty]
+    private double _storageReadBytesPerSecond;
+
+    [ObservableProperty]
+    private double _storageWriteBytesPerSecond;
+
+    [ObservableProperty]
+    private double _networkReceiveBytesPerSecond;
+
+    [ObservableProperty]
+    private double _networkTransmitBytesPerSecond;
+
+    [ObservableProperty]
+    private int _systemDriveFreeSpacePercent;
+
+    [ObservableProperty]
+    private int _frontIntakeFanRpm;
+
+    [ObservableProperty]
+    private int _frontIntakeFanPercent;
+
+    [ObservableProperty]
+    private string _providerHealthText = "CONNECTING";
+
+    [ObservableProperty]
+    private string _providerDisplayName = "Runtime system + simulator";
+
+    [ObservableProperty]
+    private bool _agentIpcEnabled;
+
+    [ObservableProperty]
+    private string _agentConnectionState = "IN-PROCESS";
+
+    [ObservableProperty]
+    private string _diagnosticReportStatusText = "READY";
+
+    [ObservableProperty]
+    private string _diagnosticReportDetailText = string.Empty;
+
+    [ObservableProperty]
+    private string _comparisonCaptureStatusText = "READY";
+
+    [ObservableProperty]
+    private string _comparisonCaptureDetailText = string.Empty;
+
+    [ObservableProperty]
+    private string _sampleSequenceText = "SEQ ------";
+
+    [ObservableProperty]
+    private string _lastSampleText = "WAITING";
+
+    [ObservableProperty]
+    private string _sensorCountText = "0 SENSORS";
+
+    [ObservableProperty]
+    private string _deviceCountText = "0 DEVICES";
+
+    [ObservableProperty]
+    private string _goodSensorCountText = "0 / 0 GOOD";
+
+    [ObservableProperty]
+    private string _fanControlCapabilityText = "LOCKED / 0 DEVICES";
+
+    [ObservableProperty]
+    private string _gpuTelemetryCapabilityText = OperatingSystem.IsWindows()
+        ? "CHECKING"
+        : "NOT AVAILABLE / THIS OS";
+
+    [ObservableProperty]
+    private string _storageTelemetryCapabilityText = OperatingSystem.IsWindows()
+        ? "CHECKING"
+        : "NOT AVAILABLE / THIS OS";
+
+    [ObservableProperty]
+    private string _lhmTelemetryCapabilityText = OperatingSystem.IsWindows()
+        ? "CHECKING LOOPBACK"
+        : "NOT AVAILABLE / THIS OS";
+
+    [ObservableProperty]
+    private IReadOnlyList<HardwareDeviceItemViewModel> _hardwareDevices =
+        Array.Empty<HardwareDeviceItemViewModel>();
+
+    [ObservableProperty]
+    private IReadOnlyList<SensorReadingItemViewModel> _allSensorReadings =
+        Array.Empty<SensorReadingItemViewModel>();
+
+    [ObservableProperty]
+    private IReadOnlyList<SensorReadingItemViewModel> _visibleSensorReadings =
+        Array.Empty<SensorReadingItemViewModel>();
+
+    [ObservableProperty]
+    private string _sensorSearchText = string.Empty;
+
+    [ObservableProperty]
+    private string _selectedSensorTypeFilter = "All";
+
+    [ObservableProperty]
+    private string _selectedSensorDeviceFilter = "All";
+
+    [ObservableProperty]
+    private bool _showFavoriteSensorsOnly;
+
+    [ObservableProperty]
+    private string _sensorAliasTargetId = string.Empty;
+
+    [ObservableProperty]
+    private string _sensorAliasTargetText = "NO SENSOR SELECTED";
+
+    [ObservableProperty]
+    private string _sensorAliasDraft = string.Empty;
+
+    [ObservableProperty]
+    private string _sensorCatalogPersistenceState = "DEFAULT";
+
+    [ObservableProperty]
+    private string _persistentHistoryState = "INITIALIZING";
+
+    [ObservableProperty]
+    private IReadOnlyList<PersistentHistorySensorItemViewModel> _persistentHistorySensors =
+        Array.Empty<PersistentHistorySensorItemViewModel>();
+
+    [ObservableProperty]
+    private PersistentHistorySensorItemViewModel? _selectedPersistentHistorySensor;
+
+    [ObservableProperty]
+    private string _selectedPersistentHistoryRange = "1H";
+
+    [ObservableProperty]
+    private IList<Point> _persistentHistoryTrendPoints = Array.Empty<Point>();
+
+    [ObservableProperty]
+    private string _persistentHistorySeriesStatus = "WAITING";
+
+    [ObservableProperty]
+    private string _persistentHistoryPointCountText = "0 POINTS";
+
+    [ObservableProperty]
+    private string _persistentHistoryMinimumText = "--";
+
+    [ObservableProperty]
+    private string _persistentHistoryMaximumText = "--";
+
+    [ObservableProperty]
+    private string _persistentHistoryStartText = "-1H";
+
+    [ObservableProperty]
+    private string _persistentHistoryEndText = "NOW";
+
+    [ObservableProperty]
+    private string _persistentHistoryExportText = "NOT EXPORTED";
+
+    [ObservableProperty]
+    private bool _historyMaintenanceBusy;
+
+    [ObservableProperty]
+    private string _historyMaintenanceState = "READY";
+
+    [ObservableProperty]
+    private string _historyMaintenanceDetail = string.Empty;
+
+    [ObservableProperty]
+    private string _alertRuleDirection = "Above";
+
+    [ObservableProperty]
+    private string _alertRuleWarningThreshold = "80";
+
+    [ObservableProperty]
+    private string _alertRuleCriticalThreshold = "90";
+
+    [ObservableProperty]
+    private string _alertRuleDurationSeconds = "5";
+
+    [ObservableProperty]
+    private string _alertRuleRecoveryHysteresis = "2";
+
+    [ObservableProperty]
+    private bool _alertRuleEnabled = true;
+
+    [ObservableProperty]
+    private string _alertRuleEditorState = "NO SENSOR";
+
+    [ObservableProperty]
+    private string _alertRulesPersistenceState = "DEFAULT";
+
+    [ObservableProperty]
+    private string _localInventoryStatusText = "LOADING";
+
+    [ObservableProperty]
+    private string _localInventoryCapturedText = "WAITING";
+
+    [ObservableProperty]
+    private string _localOperatingSystemText = "--";
+
+    [ObservableProperty]
+    private string _localArchitectureText = "--";
+
+    [ObservableProperty]
+    private string _localMachineText = "--";
+
+    [ObservableProperty]
+    private string _localProcessorText = "--";
+
+    [ObservableProperty]
+    private string _localMemoryText = "--";
+
+    [ObservableProperty]
+    private IReadOnlyList<SystemDriveItemViewModel> _localFixedDrives =
+        Array.Empty<SystemDriveItemViewModel>();
+
+    [ObservableProperty]
+    private IReadOnlyList<SystemNetworkItemViewModel> _localNetworkAdapters =
+        Array.Empty<SystemNetworkItemViewModel>();
+
+    [ObservableProperty]
+    private IList<Point> _cpuTrendPoints = Array.Empty<Point>();
+
+    [ObservableProperty]
+    private IList<Point> _gpuTrendPoints = Array.Empty<Point>();
+
+    [ObservableProperty]
+    private IList<Point> _cpuTemperatureTrendPoints = Array.Empty<Point>();
+
+    [ObservableProperty]
+    private IList<Point> _gpuTemperatureTrendPoints = Array.Empty<Point>();
+
+    [ObservableProperty]
+    private IList<Point> _memoryTrendPoints = Array.Empty<Point>();
+
+    [ObservableProperty]
+    private IList<Point> _storageActivityTrendPoints = Array.Empty<Point>();
+
+    [ObservableProperty]
+    private IList<Point> _storageReadTrendPoints = Array.Empty<Point>();
+
+    [ObservableProperty]
+    private IList<Point> _storageWriteTrendPoints = Array.Empty<Point>();
+
+    [ObservableProperty]
+    private IList<Point> _networkReceiveTrendPoints = Array.Empty<Point>();
+
+    [ObservableProperty]
+    private IList<Point> _networkTransmitTrendPoints = Array.Empty<Point>();
+
+    [ObservableProperty]
+    private string _storageTrendScaleText = "AUTO SCALE / PEAK --";
+
+    [ObservableProperty]
+    private string _networkTrendScaleText = "AUTO SCALE / --";
+
+    [ObservableProperty]
+    private IReadOnlyList<AlertEventItemViewModel> _recentAlertEventsView =
+        Array.Empty<AlertEventItemViewModel>();
+
+    [ObservableProperty]
+    private string _currentAlertState = "WAITING";
+
+    [ObservableProperty]
+    private string _currentAlertSummary = "等待首个只读遥测快照。";
+
+    [ObservableProperty]
+    private string _currentAlertCountText = "0 ACTIVE";
+
+    [ObservableProperty]
+    private string _historySampleCountText = "0 / 300 POINTS";
+
+    [ObservableProperty]
+    private string _historySpanText = "WAITING FOR DATA";
+
+    [ObservableProperty]
+    private string _csvPreviewText =
+        "captured_at,cpu_utilization_percent,gpu_utilization_percent\n";
+
+    [ObservableProperty]
+    private string _csvPreviewStatusText = "NOT PREPARED";
+
+    [ObservableProperty]
+    private string _settingsPersistenceState = "DEFAULT";
+
+    [ObservableProperty]
+    private string _telemetryContinuityState = "WAITING";
+
+    [ObservableProperty]
+    private TimeSpan _lastTelemetryGap = TimeSpan.Zero;
+
+    [ObservableProperty]
+    private bool _configurationBackupBusy;
+
+    [ObservableProperty]
+    private string _configurationBackupState = "READY";
+
+    [ObservableProperty]
+    private string _configurationBackupDetail = string.Empty;
+
+    [ObservableProperty]
+    private bool _minimizeToTrayEnabled = true;
+
+    [ObservableProperty]
+    private bool _minimizeToTrayDecisionRemembered;
+
+    [ObservableProperty]
+    private bool _desktopNotificationsEnabled = true;
+
+    [ObservableProperty]
+    private bool _desktopNotificationsPaused;
+
+    [ObservableProperty]
+    private bool _startWithWindowsEnabled;
+
+    [ObservableProperty]
+    private string _desktopIntegrationState = "READY";
+
+    [ObservableProperty]
+    private string _selectedSamplingInterval = "1.0";
+
+    [ObservableProperty]
+    private string _selectedHistoryWindow = "5";
+
+    [ObservableProperty]
+    private string _selectedLiveLoadRange = "5";
+
+    [ObservableProperty]
+    private IList<Point> _liveCpuTrendPoints = Array.Empty<Point>();
+
+    [ObservableProperty]
+    private IList<Point> _liveGpuTrendPoints = Array.Empty<Point>();
+
+    [ObservableProperty]
+    private IList<Point> _liveMemoryTrendPoints = Array.Empty<Point>();
+
+    [ObservableProperty]
+    private IList<Point> _liveStorageActivityTrendPoints = Array.Empty<Point>();
+
+    [ObservableProperty]
+    private bool _isLiveLoadHoverActive;
+
+    [ObservableProperty]
+    private bool _isLiveLoadHoverLocked;
+
+    private int _liveLoadHoverColumn = -1;
+
+    private IReadOnlyList<int> _liveLoadRenderIndices = Array.Empty<int>();
+
+    [ObservableProperty]
+    private double _liveLoadHoverX;
+
+    [ObservableProperty]
+    private double _liveLoadHoverY;
+
+    [ObservableProperty]
+    private double _liveLoadHoverCpuY;
+
+    [ObservableProperty]
+    private double _liveLoadHoverGpuY;
+
+    [ObservableProperty]
+    private double _liveLoadHoverMemoryY;
+
+    [ObservableProperty]
+    private double _liveLoadHoverStorageY;
+
+    [ObservableProperty]
+    private string _liveLoadHoverTimeText = "--:--:--";
+
+    [ObservableProperty]
+    private string _liveLoadHoverValueText = "--";
+
+    [ObservableProperty]
+    private string _liveLoadHoverCpuText = "--";
+
+    [ObservableProperty]
+    private string _liveLoadHoverGpuText = "--";
+
+    [ObservableProperty]
+    private string _liveLoadHoverMemoryText = "--";
+
+    [ObservableProperty]
+    private string _liveLoadHoverStorageText = "--";
+
+    [ObservableProperty]
+    private string _liveLoadHoverReadText = "--";
+
+    [ObservableProperty]
+    private string _liveLoadHoverWriteText = "--";
+
+    [ObservableProperty]
+    private string _liveLoadHoverReceiveText = "--";
+
+    [ObservableProperty]
+    private string _liveLoadHoverTransmitText = "--";
+
+    [ObservableProperty]
+    private string _selectedTheme = "Cyan";
+
+    [ObservableProperty]
+    private string _selectedMetricMotionProfile = "Balanced";
+
+    [ObservableProperty]
+    private string _selectedSimulationScenario = "Normal";
+
+    [ObservableProperty]
+    private string _selectedTelemetryMode = "RealOnly";
+
+    public MainViewModel()
+        : this(
+            new DashboardUserPreferencesStore(),
+            new TelemetryHistoryExporter(),
+            new SensorCatalogPreferencesStore(),
+            new TelemetryHistoryStore(),
+            new SensorAlertRuleStore())
+    {
+    }
+
+    public MainViewModel(
+        DashboardUserPreferencesStore preferencesStore,
+        TelemetryHistoryExporter historyExporter)
+        : this(
+            preferencesStore,
+            historyExporter,
+            new SensorCatalogPreferencesStore(),
+            new TelemetryHistoryStore(),
+            new SensorAlertRuleStore())
+    {
+    }
+
+    public MainViewModel(
+        DashboardUserPreferencesStore preferencesStore,
+        TelemetryHistoryExporter historyExporter,
+        SensorCatalogPreferencesStore sensorCatalogPreferencesStore)
+        : this(
+            preferencesStore,
+            historyExporter,
+            sensorCatalogPreferencesStore,
+            new TelemetryHistoryStore(),
+            new SensorAlertRuleStore())
+    {
+    }
+
+    public MainViewModel(
+        DashboardUserPreferencesStore preferencesStore,
+        TelemetryHistoryExporter historyExporter,
+        SensorCatalogPreferencesStore sensorCatalogPreferencesStore,
+        TelemetryHistoryStore persistentHistoryStore)
+        : this(
+            preferencesStore,
+            historyExporter,
+            sensorCatalogPreferencesStore,
+            persistentHistoryStore,
+            new SensorAlertRuleStore())
+    {
+    }
+
+    public MainViewModel(
+        DashboardUserPreferencesStore preferencesStore,
+        TelemetryHistoryExporter historyExporter,
+        SensorCatalogPreferencesStore sensorCatalogPreferencesStore,
+        TelemetryHistoryStore persistentHistoryStore,
+        SensorAlertRuleStore alertRuleStore,
+        ConfigurationBackupService? configurationBackupService = null)
+    {
+        _preferencesStore = preferencesStore ?? throw new ArgumentNullException(nameof(preferencesStore));
+        _historyExporter = historyExporter ?? throw new ArgumentNullException(nameof(historyExporter));
+        _sensorCatalogPreferencesStore = sensorCatalogPreferencesStore ??
+            throw new ArgumentNullException(nameof(sensorCatalogPreferencesStore));
+        _persistentHistoryStore = persistentHistoryStore ??
+            throw new ArgumentNullException(nameof(persistentHistoryStore));
+        _alertRuleStore = alertRuleStore ?? throw new ArgumentNullException(nameof(alertRuleStore));
+        _configurationBackupService = configurationBackupService ?? new ConfigurationBackupService();
+        HistoryMaintenanceDetail = _persistentHistoryStore.FilePath;
+
+        var loadedPreferences = _preferencesStore.Load();
+        var preferences = loadedPreferences.Preferences;
+        _runtimeSettings = new InMemoryTelemetrySettings(
+            TimeSpan.FromSeconds(preferences.SamplingIntervalSeconds),
+            TimeSpan.FromMinutes(preferences.HistoryWindowMinutes));
+        SelectedSamplingInterval = preferences.SamplingIntervalSeconds.ToString(
+            "0.##",
+            CultureInfo.InvariantCulture);
+        SelectedHistoryWindow = preferences.HistoryWindowMinutes.ToString(
+            CultureInfo.InvariantCulture);
+        SelectedLiveLoadRange = preferences.LiveLoadRangeMinutes.ToString(
+            CultureInfo.InvariantCulture);
+        Text = new UiTextCatalog();
+        Text.SetLanguage(string.Equals(preferences.Language, "English", StringComparison.Ordinal)
+            ? UiLanguage.English
+            : UiLanguage.Chinese);
+        SelectedTheme = preferences.Theme;
+        SelectedMetricMotionProfile = preferences.MetricMotionProfile;
+        SelectedTelemetryMode = preferences.SimulationFallbackEnabled
+            ? "MixedDemo"
+            : "RealOnly";
+        MinimizeToTrayEnabled = preferences.MinimizeToTrayEnabled;
+        MinimizeToTrayDecisionRemembered = preferences.MinimizeToTrayDecisionRemembered;
+        DesktopNotificationsEnabled = preferences.DesktopNotificationsEnabled;
+        StartWithWindowsEnabled = preferences.StartWithWindowsEnabled &&
+            _startupRegistrationService.IsEnabled();
+        InitializeGameHud(preferences.GameOverlay);
+        var commandLineAgentEnabled = Environment.GetCommandLineArgs().Any(static argument =>
+            string.Equals(argument, "--agent", StringComparison.OrdinalIgnoreCase));
+        AgentIpcEnabled = (preferences.AgentIpcEnabled || commandLineAgentEnabled) && OperatingSystem.IsWindows();
+        if ((preferences.AgentIpcEnabled || commandLineAgentEnabled) && !OperatingSystem.IsWindows())
+        {
+            AgentConnectionState = "UNSUPPORTED";
+        }
+        SettingsPersistenceState = loadedPreferences.LoadedFromDisk
+            ? "LOADED"
+            : loadedPreferences.Diagnostic is null ? "DEFAULT" : "RECOVERED";
+        var loadedSensorPreferences = _sensorCatalogPreferencesStore.Load();
+        foreach (var id in loadedSensorPreferences.Preferences.FavoriteSensorIds)
+        {
+            _favoriteSensorIds.Add(id);
+        }
+
+        foreach (var (id, alias) in loadedSensorPreferences.Preferences.SensorAliases)
+        {
+            _sensorAliases[id] = alias;
+        }
+
+        SensorCatalogPersistenceState = loadedSensorPreferences.LoadedFromDisk
+            ? "LOADED"
+            : loadedSensorPreferences.Diagnostic is null ? "DEFAULT" : "RECOVERED";
+        var loadedAlertRules = _alertRuleStore.Load();
+        foreach (var rule in loadedAlertRules.RuleSet.Rules)
+        {
+            _alertRules[rule.SensorId] = rule;
+        }
+
+        AlertRulesPersistenceState = loadedAlertRules.LoadedFromDisk
+            ? "LOADED"
+            : loadedAlertRules.Diagnostic is null ? "DEFAULT" : "RECOVERED";
+
+        _simulatedProvider = new SimulatedHardwareProvider(
+            seed: 42,
+            scope: SimulatedHardwareScope.UnsupportedFallbacksOnly);
+        _simulatedProvider.SetEnabled(preferences.SimulationFallbackEnabled);
+        _gpuProvider = OperatingSystem.IsWindows()
+            ? new RuntimeGpuTelemetryProvider()
+            : null;
+        _processorClockProvider = OperatingSystem.IsWindows()
+            ? new RuntimeProcessorClockTelemetryProvider()
+            : null;
+        _storageProvider = OperatingSystem.IsWindows()
+            ? new RuntimeStorageTelemetryProvider()
+            : null;
+        _runtimeLhmProvider = OperatingSystem.IsWindows()
+            ? new RuntimeLibreHardwareMonitorProvider()
+            : null;
+        _lhmProvider = OperatingSystem.IsWindows()
+            ? new LibreHardwareMonitorLoopbackProvider()
+            : null;
+        var providers = new List<IHardwareProvider>
+        {
+            new RuntimeSystemTelemetryProvider(),
+            _simulatedProvider,
+        };
+        if (_gpuProvider is not null)
+        {
+            providers.Add(_gpuProvider);
+            providers.Add(new RuntimeMemoryModuleTelemetryProvider());
+        }
+
+        if (_processorClockProvider is not null)
+        {
+            providers.Add(_processorClockProvider);
+            providers.Add(new RuntimeLenovoLegionTelemetryProvider());
+        }
+
+        if (_storageProvider is not null)
+        {
+            providers.Add(_storageProvider);
+            providers.Add(new RuntimeStorageHealthTelemetryProvider());
+        }
+
+        if (_runtimeLhmProvider is not null)
+        {
+            providers.Add(_runtimeLhmProvider);
+        }
+
+        if (_lhmProvider is not null)
+        {
+            providers.Add(_lhmProvider);
+        }
+
+        _samplingCoordinator = new SamplingCoordinator(
+            providers,
+            samplingInterval: TimeSpan.FromSeconds(1));
+
+        if (AgentIpcEnabled)
+        {
+            StartLocalAgent();
+        }
+
+        InitializeMetricMotion();
+        _samplingTask = Task.Run(() => RunSamplingAsync(_samplingCancellation.Token));
+        var inventoryService = new SystemInventoryService();
+        _inventoryTask = Task.Run(
+            () => RunSystemInventoryAsync(inventoryService, _samplingCancellation.Token));
+        _lifetimeTask = Task.WhenAll(_samplingTask, _inventoryTask);
+        _ = _lifetimeTask.ContinueWith(
+            static task => _ = task.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
+
+    public string CpuUsageText => FormatDecimalReading(CpuUtilizationSensorId, ReadoutCpuUsage, "%");
+
+    public string CpuGaugeValueText => FormatGaugePercentage(CpuUtilizationSensorId, ReadoutCpuUsage);
+
+    public string CpuGaugeNumberText => FormatGaugeNumber(CpuUtilizationSensorId, ReadoutCpuUsage);
+
+    public string CpuGaugeUnitText => FormatGaugeUnit(CpuUtilizationSensorId);
+
+    public string CpuUsageValueText => FormatDecimalReading(CpuUtilizationSensorId, ReadoutCpuUsage, string.Empty);
+
+    public string CpuUsageUnitText => IsCurrentReading(CpuUtilizationSensorId) ? "%" : string.Empty;
+
+    public string CpuUsageSourceText => IsCurrentReading(CpuUtilizationSensorId)
+        ? IsEnglishLanguage
+            ? $"WIN PROC TIME / {_runtimeSettings.SamplingInterval.TotalSeconds:0.##} S"
+            : $"WIN 处理器时间 / {_runtimeSettings.SamplingInterval.TotalSeconds:0.##} 秒"
+        : IsEnglishLanguage ? "WIN PROC TIME / --" : "WIN 处理器时间 / --";
+
+    public string CpuTemperatureText => FormatIntegerReading(
+        _activeCpuTemperatureSensorId,
+        RoundedDisplay(ReadoutCpuTemperature),
+        "°C");
+
+    public bool IsCpuTemperatureAvailable => IsCurrentReading(_activeCpuTemperatureSensorId);
+
+    public string CpuPowerText => FormatIntegerReading(_activeCpuPowerSensorId, RoundedDisplay(ReadoutCpuPower), " W");
+
+    public string CpuClockText => FormatClockReading(_activeCpuClockSensorId, ReadoutCpuClockMegahertz);
+
+    public bool IsCpuClockAvailable => IsCurrentReading(_activeCpuClockSensorId);
+
+    public string CpuClockSourceText => IsCurrentReading(RuntimeProcessorClockTelemetryProvider.CpuClockSensorId)
+        ? "WINDOWS PDH / EFFECTIVE CLOCK"
+        : IsCurrentReading(RuntimeLibreHardwareMonitorProvider.CpuClockSensorId)
+        ? "LHM / CORES AVERAGE"
+        : "CPU CLOCK NOT EXPOSED";
+
+    public string CpuClockTooltipText => CpuClockSourceText;
+
+    public string CpuCoolingFanRpmText => IsCurrentReading(_activeChassisFanSensorId)
+        ? $"{RoundedDisplay(ReadoutFrontIntakeFanRpm)} RPM"
+        : "-- RPM";
+
+    public bool IsCpuCoolingFanRpmAvailable => IsCurrentReading(_activeChassisFanSensorId);
+
+    public string CpuCoolingFanTooltipText => ChassisFanSourceText;
+
+    public string CpuTemperatureSourceText =>
+        IsCurrentReading(RuntimeLenovoLegionTelemetryProvider.CpuTemperatureSensorId)
+            ? "LENOVO FIRMWARE / READ ONLY"
+            : IsCurrentReading(RuntimeLibreHardwareMonitorProvider.CpuTemperatureSensorId)
+            ? "LOCAL LHM / DIRECT READ"
+            : IsCurrentReading(LibreHardwareMonitorLoopbackProvider.CpuTemperatureSensorId)
+            ? "LOCAL LHM / LOOPBACK GET"
+            : IsCurrentReading(CpuTemperatureSensorId)
+                ? "SIMULATED SENSOR / DEMO MODE"
+                : "UNAVAILABLE / REAL DATA ONLY";
+
+    public string CpuTemperatureDiagnosticText => CpuTemperatureDiagnosticState switch
+    {
+        "DIRECT" => Text.Get("CpuTemperatureDirectRead"),
+        "LOOPBACK" => Text.Get("CpuTemperatureLoopbackRead"),
+        "SIMULATED" => Text.Get("CpuTemperatureSimulationRead"),
+        "DRIVER_MISSING" => Text.Get("CpuTemperatureDriverMissing"),
+        "AGENT_DISABLED" => Text.Get("CpuTemperatureAgentDisabled"),
+        "FIRMWARE_UNAVAILABLE" => Text.Get("CpuTemperatureFirmwareUnavailable"),
+        _ => Text.Get("CpuTemperatureWaiting"),
+    };
+
+    public string CpuTemperatureAvailabilityText => CpuTemperatureDiagnosticText;
+
+    public string LocalSensorAccessStatusText => _localSensorAccessReadiness.IsHardwareAccessDriverDetected
+        ? Text.Get("HardwareAccessDriverDetected")
+        : Text.Get("HardwareAccessDriverMissing");
+
+    public string LocalSensorAccessDetailText => _localSensorAccessReadiness.IsHardwareAccessDriverDetected
+        ? Text.Get("HardwareAccessDriverDetectedDescription")
+        : Text.Get("HardwareAccessDriverMissingDescription");
+
+    public string CpuTemperatureSourceValueText =>
+        IsCurrentReading(RuntimeLenovoLegionTelemetryProvider.CpuTemperatureSensorId)
+            ? $"LENOVO {CpuTemperatureText}"
+            : IsCurrentReading(RuntimeLibreHardwareMonitorProvider.CpuTemperatureSensorId)
+            ? $"LHM {CpuTemperatureText}"
+            : IsCurrentReading(LibreHardwareMonitorLoopbackProvider.CpuTemperatureSensorId)
+            ? $"LHM {CpuTemperatureText}"
+            : IsCurrentReading(CpuTemperatureSensorId)
+                ? $"SIM {CpuTemperatureText}"
+                : "REAL --";
+
+    public string CpuPowerSourceValueText =>
+        IsCurrentReading(RuntimeLibreHardwareMonitorProvider.CpuPowerSensorId)
+            ? $"LHM / {CpuPowerText}"
+            : IsCurrentReading(LibreHardwareMonitorLoopbackProvider.CpuPowerSensorId)
+            ? $"LHM / {CpuPowerText}"
+            : IsCurrentReading(CpuPowerSensorId)
+                ? $"SIMULATED POWER / {CpuPowerText}"
+                : "REAL POWER / --";
+
+    public string GpuUsageText => FormatDecimalReading(GpuUtilizationSensorId, ReadoutGpuUsage, "%");
+
+    public string GpuGaugeValueText => FormatGaugePercentage(GpuUtilizationSensorId, ReadoutGpuUsage);
+
+    public string GpuGaugeNumberText => FormatGaugeNumber(GpuUtilizationSensorId, ReadoutGpuUsage);
+
+    public string GpuGaugeUnitText => FormatGaugeUnit(GpuUtilizationSensorId);
+
+    public string GpuUsageValueText => FormatDecimalReading(GpuUtilizationSensorId, ReadoutGpuUsage, string.Empty);
+
+    public string GpuUsageUnitText => IsCurrentReading(GpuUtilizationSensorId) ? "%" : string.Empty;
+
+    public string GpuUsageSourceText => IsEnglishLanguage
+        ? "GPU / WDDM ENGINE / EST"
+        : "GPU / WDDM 引擎 / 估算";
+
+    public string GpuTemperatureText => FormatIntegerReading(
+        _activeGpuTemperatureSensorId,
+        RoundedDisplay(ReadoutGpuTemperature),
+        "°C");
+
+    public bool IsGpuTemperatureAvailable => IsCurrentReading(_activeGpuTemperatureSensorId);
+
+    public string GpuPowerText => FormatIntegerReading(GpuPowerSensorId, RoundedDisplay(ReadoutGpuPower), " W");
+
+    public string GpuClockText => FormatClockReading(GpuClockSensorId, ReadoutGpuClockMegahertz);
+
+    public bool IsGpuClockAvailable => IsCurrentReading(GpuClockSensorId);
+
+    public string GpuClockSourceText => IsCurrentReading(GpuClockSensorId)
+        ? "NVIDIA NVML / GRAPHICS CLOCK"
+        : "GPU CLOCK NOT EXPOSED";
+
+    public string GpuClockTooltipText => GpuClockSourceText;
+
+    public string GpuFanRpmOnlyText => IsCurrentReading(_activeGpuFanRpmSensorId)
+        ? $"{RoundedDisplay(ReadoutGpuFanRpm)} RPM"
+        : "-- RPM";
+
+    public bool IsGpuFanRpmAvailable => IsCurrentReading(_activeGpuFanRpmSensorId);
+
+    public string GpuFanTooltipText => GpuFanSourceText;
+
+    public string GpuFanText => IsCurrentReading(_activeGpuFanRpmSensorId)
+        ? $"{RoundedDisplay(ReadoutGpuFanRpm)} RPM"
+        : IsCurrentReading(GpuFanPercentSensorId)
+            ? $"{GpuFanPercent}%"
+            : "--";
+
+    public string GpuSensorSourceText =>
+        IsCurrentReading(GpuTemperatureSensorId) || IsCurrentReading(GpuPowerSensorId)
+            ? "LOCAL NVML"
+            : IsCurrentReading(RuntimeLenovoLegionTelemetryProvider.GpuTemperatureSensorId)
+                ? "LENOVO FIRMWARE / READ ONLY"
+            : "UNAVAILABLE";
+
+    public string GpuFanSourceText =>
+        IsCurrentReading(GpuFanRpmSensorId) || IsCurrentReading(GpuFanPercentSensorId)
+            ? "LOCAL NVML / READ ONLY"
+            : IsCurrentReading(RuntimeLenovoLegionTelemetryProvider.GpuFanRpmSensorId)
+                ? "LENOVO FIRMWARE / READ ONLY"
+            : "NOT EXPOSED BY DRIVER";
+
+    public bool IsGpuFanPercentAvailable => IsCurrentReading(GpuFanPercentSensorId);
+
+    public string GpuFanDutyText => IsGpuFanPercentAvailable
+        ? $"DRIVER DUTY / {GpuFanPercent}%"
+        : "RPM ONLY / DUTY --";
+
+    public string GpuMemoryUsageText =>
+        IsCurrentReading(GpuDedicatedMemoryUsageSensorId) &&
+        IsCurrentReading(GpuDedicatedMemoryCapacitySensorId)
+            ? $"{FormatBytes(ToByteCount(ReadoutGpuDedicatedMemoryUsageBytes))} / " +
+              FormatBytes(ToByteCount(GpuDedicatedMemoryCapacityBytes))
+            : "--";
+
+    public string GpuMemoryCompactText =>
+        IsCurrentReading(GpuDedicatedMemoryUsageSensorId) &&
+        IsCurrentReading(GpuDedicatedMemoryCapacitySensorId)
+            ? string.Format(CultureInfo.CurrentCulture, "{0:0.0} / {1:0.0} GiB",
+                ReadoutGpuDedicatedMemoryUsageBytes / (1024d * 1024d * 1024d),
+                GpuDedicatedMemoryCapacityBytes / (1024d * 1024d * 1024d))
+            : "--";
+
+    public string GpuMemorySourceText => IsEnglishLanguage
+        ? "WDDM VRAM / ESTIMATED"
+        : "WDDM 显存 / 估算";
+
+    public string MemoryUsageText => FormatIntegerReading(
+        MemoryUtilizationSensorId,
+        RoundedDisplay(ReadoutMemoryUsage),
+        "%");
+
+    public string MemoryUsageValueText => FormatIntegerReading(
+        MemoryUtilizationSensorId,
+        RoundedDisplay(ReadoutMemoryUsage),
+        string.Empty);
+
+    public string MemoryGaugeNumberText => FormatGaugeNumber(MemoryUtilizationSensorId, ReadoutMemoryUsage);
+
+    public string MemoryGaugeUnitText => FormatGaugeUnit(MemoryUtilizationSensorId);
+
+    public string MemoryUsageUnitText => IsCurrentReading(MemoryUtilizationSensorId) ? "%" : string.Empty;
+
+    public string MemoryUsageSourceText => IsEnglishLanguage
+        ? "WIN MEMORY STATUS / DIRECT"
+        : "WIN 内存状态 / 直接读取";
+
+    public string MemoryUsedBytesText => FormatByteReading(MemoryUsedBytesSensorId, ReadoutMemoryUsedBytes);
+
+    public string MemoryAvailableBytesText => FormatByteReading(MemoryAvailableBytesSensorId, ReadoutMemoryAvailableBytes);
+
+    public string MemoryCapacityText => FormatByteReading(MemoryTotalBytesSensorId, MemoryTotalBytes);
+
+    public string MemoryConfiguredDataRateText =>
+        IsCurrentReading(MemoryConfiguredDataRateSensorId)
+            ? MemoryConfiguredDataRate >= 1_000
+                ? $"{(MemoryConfiguredDataRate / 1_000d).ToString("0.0", CultureInfo.InvariantCulture)} GT/s"
+                : $"{MemoryConfiguredDataRate.ToString("0", CultureInfo.InvariantCulture)} MT/s"
+            : "-- GT/s";
+
+    public string MemoryConfiguredDataRateSourceText =>
+        IsCurrentReading(MemoryConfiguredDataRateSensorId)
+            ? "WIN32_PHYSICALMEMORY / SMBIOS"
+            : "DRAM RATE NOT EXPOSED";
+
+    public string MemoryConfiguredDataRateTooltipText => MemoryConfiguredDataRateSourceText;
+
+    public string StorageSummaryText =>
+        $"{FormatIntegerReading(_activeStorageTemperatureSensorId, RoundedDisplay(ReadoutStorageTemperature), "°C")} / " +
+        $"{FormatIntegerReading(StorageActiveSensorId, RoundedDisplay(ReadoutStorageActive), "%")} ACTIVE";
+
+    public string StorageTemperatureText =>
+        FormatIntegerReading(_activeStorageTemperatureSensorId, RoundedDisplay(ReadoutStorageTemperature), "°C");
+
+    public bool IsStorageTemperatureAvailable => IsCurrentReading(_activeStorageTemperatureSensorId);
+
+    public string StorageSensorSourceText =>
+        IsCurrentReading(RuntimeStorageHealthTelemetryProvider.TemperatureSensorId)
+            ? "SYSTEM DISK / WINDOWS HEALTH · ACT LOCAL"
+            : IsCurrentReading(RuntimeLibreHardwareMonitorProvider.StorageTemperatureSensorId)
+            ? "SYSTEM DISK / TEMP LHM DIRECT · ACT LOCAL"
+            : IsCurrentReading(LibreHardwareMonitorLoopbackProvider.StorageTemperatureSensorId)
+            ? "SYSTEM DISK / TEMP LHM · ACT LOCAL"
+            : IsCurrentReading(StorageTemperatureSensorId)
+                ? "SYSTEM DISK / TEMP SIM · ACT LOCAL"
+                : "SYSTEM DISK / TEMP -- · ACT LOCAL";
+
+    public string StorageActiveText => FormatIntegerReading(
+        StorageActiveSensorId,
+        RoundedDisplay(ReadoutStorageActive),
+        "%");
+
+    public string StorageGaugeNumberText => FormatGaugeNumber(StorageActiveSensorId, ReadoutStorageActive);
+
+    public string StorageGaugeUnitText => FormatGaugeUnit(StorageActiveSensorId);
+
+    public string StorageReadText => IsCurrentReading(StorageReadSensorId)
+        ? FormatDataRate(ReadoutStorageReadBytesPerSecond)
+        : "--";
+
+    public string StorageWriteText => IsCurrentReading(StorageWriteSensorId)
+        ? FormatDataRate(ReadoutStorageWriteBytesPerSecond)
+        : "--";
+
+    public string NetworkReceiveText => IsCurrentReading(NetworkReceiveSensorId)
+        ? FormatDataRate(ReadoutNetworkReceiveBytesPerSecond)
+        : "--";
+
+    public string NetworkTransmitText => IsCurrentReading(NetworkTransmitSensorId)
+        ? FormatDataRate(ReadoutNetworkTransmitBytesPerSecond)
+        : "--";
+
+    public string SystemDriveFreeSpaceText =>
+        FormatIntegerReading(
+            SystemDriveFreeSpaceSensorId,
+            RoundedDisplay(ReadoutSystemDriveFreeSpacePercent),
+            "% FREE");
+
+    public string SystemDriveFreeSpaceValueText =>
+        FormatIntegerReading(
+            SystemDriveFreeSpaceSensorId,
+            RoundedDisplay(ReadoutSystemDriveFreeSpacePercent),
+            "%");
+
+    public string SystemDriveGaugeNumberText =>
+        FormatGaugeNumber(SystemDriveFreeSpaceSensorId, ReadoutSystemDriveFreeSpacePercent);
+
+    public string SystemDriveGaugeUnitText => FormatGaugeUnit(SystemDriveFreeSpaceSensorId);
+
+    public string FrontIntakeFanText =>
+        FormatIntegerReading(
+            _activeChassisFanSensorId,
+            RoundedDisplay(ReadoutFrontIntakeFanRpm),
+            " RPM");
+
+    public string ChassisFanSourceText =>
+        IsCurrentReading(RuntimeLenovoLegionTelemetryProvider.CpuFanRpmSensorId)
+            ? "LENOVO CPU FAN · FIRMWARE READ ONLY"
+            : IsCurrentReading(RuntimeLibreHardwareMonitorProvider.ChassisFanSensorId)
+            ? "FASTEST NON-GPU FAN · LHM DIRECT READ ONLY"
+            : IsCurrentReading(LibreHardwareMonitorLoopbackProvider.ChassisFanSensorId)
+            ? "FASTEST NON-GPU FAN · LHM READ ONLY"
+            : IsCurrentReading(FrontIntakeFanSensorId)
+                ? "SIMULATED RPM · DEMO MODE"
+                : "NOT EXPOSED / REAL DATA ONLY";
+
+    public string ChassisFanDutyText => "RPM ONLY / DUTY --";
+
+    public string CombinedPowerText => IsCurrentReading(_activeCpuPowerSensorId) && IsCurrentReading(GpuPowerSensorId)
+        ? $"{RoundedDisplay(ReadoutCpuPower + ReadoutGpuPower)} W"
+        : "--";
+
+    public string CombinedPowerSourceText => IsCurrentReading(_activeCpuPowerSensorId) && IsCurrentReading(GpuPowerSensorId)
+        ? $"CPU {CpuPowerSourceValueText} · GPU NVML"
+        : IsEnglishLanguage ? "BOTH POWER READINGS REQUIRED" : "需要 CPU 与 GPU 的有效功耗读数";
+
+    public string CpuThermalMarginText => IsCurrentReading(_activeCpuTemperatureSensorId)
+        ? IsEnglishLanguage
+            ? $"VISUAL SCALE · {TelemetryVisualScales.TemperatureCelsiusMaximum:0}°C MAX"
+            : $"可视刻度 · 最高 {TelemetryVisualScales.TemperatureCelsiusMaximum:0}°C"
+        : "-- / DATA NOT CURRENT";
+
+    public string GpuThermalMarginText => IsCurrentReading(_activeGpuTemperatureSensorId)
+        ? IsEnglishLanguage
+            ? $"VISUAL SCALE · {TelemetryVisualScales.TemperatureCelsiusMaximum:0}°C MAX"
+            : $"可视刻度 · 最高 {TelemetryVisualScales.TemperatureCelsiusMaximum:0}°C"
+        : "-- / DATA NOT CURRENT";
+
+    public string ThermalStateText =>
+        !IsCurrentReading(_activeCpuTemperatureSensorId) || !IsCurrentReading(_activeGpuTemperatureSensorId)
+            ? "DATA --"
+            : CpuTemperature >= 85 || GpuTemperature >= 85
+                ? "ELEVATED"
+                : "NORMAL";
+
+    public string OperatingSystemText => RuntimeInformation.OSDescription;
+
+    public bool IsThermalNormal => ThermalStateText == "NORMAL";
+    public bool IsThermalElevated => ThermalStateText == "ELEVATED";
+    public bool IsThermalDataMissing => ThermalStateText == "DATA --";
+
+    public string ArchitectureText => RuntimeInformation.OSArchitecture.ToString().ToUpperInvariant();
+
+    public string FrameworkText => RuntimeInformation.FrameworkDescription;
+
+    public bool IsProviderHealthy => ProviderHealthText == "HEALTHY";
+
+    public bool IsProviderWarning => ProviderHealthText is "CONNECTING" or "DEGRADED";
+
+    public bool IsProviderError => ProviderHealthText is "UNAVAILABLE" or "STREAM ERROR";
+
+    public bool IsQuietPreview => SelectedPreviewProfile == "Quiet";
+
+    public bool IsBalancedPreview => SelectedPreviewProfile == "Balanced";
+
+    public bool IsPerformancePreview => SelectedPreviewProfile == "Performance";
+
+    public string SelectedPreviewProfileDisplay => SelectedPreviewProfile switch
+    {
+        "Quiet" => Text.Get("ProfileQuietDisplay"),
+        "Performance" => Text.Get("ProfilePerformanceDisplay"),
+        _ => Text.Get("ProfileBalancedDisplay"),
+    };
+
+    public string PreviewProfileDescription => SelectedPreviewProfile switch
+    {
+        "Quiet" => Text.Get("ProfileQuietDescription"),
+        "Performance" => Text.Get("ProfilePerformanceDescription"),
+        _ => Text.Get("ProfileBalancedDescription"),
+    };
+
+    public string PreviewProfilePolicyText => SelectedPreviewProfile switch
+    {
+        "Quiet" => "40°C · 20%   /   60°C · 35%   /   80°C · 65%",
+        "Performance" => "35°C · 45%   /   55°C · 70%   /   75°C · 100%",
+        _ => "40°C · 30%   /   60°C · 50%   /   80°C · 80%",
+    };
+
+    public IList<Point> PreviewProfileCurvePoints => SelectedPreviewProfile switch
+    {
+        "Quiet" => [new(0, 52), new(75, 47), new(150, 34), new(225, 13)],
+        "Performance" => [new(0, 39), new(75, 25), new(150, 8), new(225, 4)],
+        _ => [new(0, 47), new(75, 38), new(150, 24), new(225, 8)],
+    };
+
+    public bool IsOverviewPage => SelectedPage == "Overview";
+
+    public bool HasPageHeaderMetadata => !IsOverviewPage;
+
+    public bool IsPerformancePage => SelectedPage == "Performance";
+
+    public bool IsThermalPage => SelectedPage == "Thermal";
+
+    public bool IsHardwarePage => SelectedPage == "Hardware";
+
+    public bool IsSensorsPage => SelectedPage == "Sensors";
+
+    public bool IsCapabilitiesPage => SelectedPage == "Capabilities";
+
+    public bool IsHistoryPage => SelectedPage == "History";
+
+    public bool IsSettingsPage => SelectedPage == "Settings";
+
+    public string VisibleSensorCountText =>
+        $"{VisibleSensorReadings.Count} / {AllSensorReadings.Count} SENSORS";
+
+    public bool HasVisibleSensors => VisibleSensorReadings.Count > 0;
+
+    public bool HasNoVisibleSensors => !HasVisibleSensors;
+
+    public string LhmCatalogCountText =>
+        $"{AllSensorReadings.Count(sensor => string.Equals(sensor.Provider, "LHM-LOOPBACK", StringComparison.Ordinal))} LHM RAW";
+
+    public string FavoriteSensorCountText => $"{_favoriteSensorIds.Count} FAVORITES";
+
+    public IReadOnlyList<SensorReadingItemViewModel> FavoriteSensorReadings =>
+        AllSensorReadings.Where(static sensor => sensor.IsFavorite).Take(6).ToArray();
+
+    public string SensorCatalogPersistenceText => SensorCatalogPersistenceState switch
+    {
+        "LOADED" => IsEnglishLanguage ? "CATALOG LOADED" : "目录配置已加载",
+        "SAVED" => IsEnglishLanguage ? "CATALOG SAVED" : "目录配置已保存",
+        "RECOVERED" => IsEnglishLanguage ? "INVALID CATALOG · SAFE DEFAULTS" : "目录配置异常 · 已恢复默认值",
+        "ERROR" => IsEnglishLanguage ? "CATALOG SAVE FAILED" : "目录配置保存失败",
+        _ => IsEnglishLanguage ? "CATALOG DEFAULTS" : "目录使用默认配置",
+    };
+
+    public string PersistentHistoryStatusText => PersistentHistoryState switch
+    {
+        "ACTIVE" => IsEnglishLanguage
+            ? "SQLITE ACTIVE · 10 SEC · 30 DAYS · MAX 64 MiB"
+            : "SQLite 已启用 · 10 秒写入 · 保留 30 天 · 上限 64 MiB",
+        "SKIPPED" => IsEnglishLanguage ? "SQLITE ACTIVE · WAITING FOR INTERVAL" : "SQLite 已启用 · 等待写入间隔",
+        "NO DATA" => IsEnglishLanguage ? "SQLITE ACTIVE · NO NUMERIC DATA" : "SQLite 已启用 · 暂无数值数据",
+        "RECOVERED" => IsEnglishLanguage ? "SQLITE RECOVERED · NEW DATABASE ACTIVE" : "SQLite 已恢复 · 新数据库运行中",
+        "ERROR" => IsEnglishLanguage ? "SQLITE HISTORY ERROR · LIVE DATA UNAFFECTED" : "SQLite 历史异常 · 实时数据不受影响",
+        _ => IsEnglishLanguage ? "SQLITE HISTORY INITIALIZING" : "SQLite 历史正在初始化",
+    };
+
+    public bool IsHistoryMaintenanceAvailable => !HistoryMaintenanceBusy;
+
+    public string HistoryMaintenanceStatusText => HistoryMaintenanceState switch
+    {
+        "CHECKING" => IsEnglishLanguage ? "CHECKING SQLITE INTEGRITY..." : "正在检查 SQLite 完整性…",
+        "HEALTHY" => IsEnglishLanguage ? "INTEGRITY CHECK PASSED" : "数据库完整性检查通过",
+        "RECOVERED" => IsEnglishLanguage ? "CORRUPT DATABASE ISOLATED · NEW DATABASE ACTIVE" : "损坏数据库已隔离 · 新数据库运行中",
+        "BACKING UP" => IsEnglishLanguage ? "CREATING CONSISTENT BACKUP..." : "正在创建一致性备份…",
+        "BACKED UP" => IsEnglishLanguage ? "BACKUP CREATED" : "数据库备份已创建",
+        "ERROR" => IsEnglishLanguage ? "DATABASE MAINTENANCE FAILED" : "数据库维护失败",
+        _ => IsEnglishLanguage ? "READY · ORIGINAL FILES ARE NEVER DELETED" : "就绪 · 原始文件不会被删除",
+    };
+
+    public bool IsPersistentHistoryOneHour => SelectedPersistentHistoryRange == "1H";
+    public bool IsPersistentHistoryOneDay => SelectedPersistentHistoryRange == "24H";
+    public bool IsPersistentHistorySevenDays => SelectedPersistentHistoryRange == "7D";
+    public bool IsPersistentHistoryThirtyDays => SelectedPersistentHistoryRange == "30D";
+
+    public string PersistentHistorySelectedSensorText => SelectedPersistentHistorySensor is null
+        ? Text.Get("PersistentHistoryNoSensor")
+        : SelectedPersistentHistorySensor.SelectorText;
+
+    public bool HasAlertRuleTarget => SelectedPersistentHistorySensor is not null;
+    public bool IsAlertRuleAbove => AlertRuleDirection == "Above";
+    public bool IsAlertRuleBelow => AlertRuleDirection == "Below";
+    public string AlertRuleCountText => $"{_alertRules.Count} RULES";
+    public string ActiveCustomAlertCountText => $"{_lastCustomActiveAlerts.Count} CUSTOM ACTIVE";
+    public string AlertRuleTargetText => SelectedPersistentHistorySensor?.SelectorText ??
+        Text.Get("PersistentHistoryNoSensor");
+    public string AlertRuleUnitText => SelectedPersistentHistorySensor?.UnitText ?? "--";
+    public string AlertRuleMuteText
+    {
+        get
+        {
+            if (SelectedPersistentHistorySensor is null ||
+                !_alertRules.TryGetValue(SelectedPersistentHistorySensor.Id, out var rule) ||
+                rule.MutedUntil is null ||
+                rule.MutedUntil <= DateTimeOffset.UtcNow)
+            {
+                return Text.Get("AlertRuleNotMuted");
+            }
+
+            return IsEnglishLanguage
+                ? $"MUTED UNTIL {rule.MutedUntil.Value.ToLocalTime():HH:mm}"
+                : $"已静音至 {rule.MutedUntil.Value.ToLocalTime():HH:mm}";
+        }
+    }
+
+    public string AlertRulesPersistenceText => AlertRulesPersistenceState switch
+    {
+        "LOADED" => IsEnglishLanguage ? "RULES LOADED" : "规则已加载",
+        "SAVED" => IsEnglishLanguage ? "RULES SAVED" : "规则已保存",
+        "RECOVERED" => IsEnglishLanguage ? "INVALID RULE FILE · SAFE DEFAULTS" : "规则文件异常 · 已恢复默认值",
+        "ERROR" => IsEnglishLanguage ? "RULE SAVE FAILED" : "规则保存失败",
+        _ => IsEnglishLanguage ? "NO SAVED RULES" : "暂无已保存规则",
+    };
+
+    public string AlertRuleEditorStatusText => AlertRuleEditorState switch
+    {
+        "LOADED" => IsEnglishLanguage ? "EXISTING RULE" : "已加载现有规则",
+        "SAVED" => IsEnglishLanguage ? "RULE SAVED" : "规则已保存",
+        "DELETED" => IsEnglishLanguage ? "RULE DELETED" : "规则已删除",
+        "INVALID" => IsEnglishLanguage ? "INVALID VALUES OR THRESHOLD ORDER" : "数值或阈值顺序无效",
+        "MUTED" => IsEnglishLanguage ? "MUTED FOR 1 HOUR" : "已静音 1 小时",
+        "ACKNOWLEDGED" => IsEnglishLanguage ? "ACTIVE ALERTS ACKNOWLEDGED" : "已确认当前活动告警",
+        "READY" => IsEnglishLanguage ? "NEW RULE DEFAULTS" : "新规则默认值",
+        _ => IsEnglishLanguage ? "SELECT A STORED SENSOR" : "请选择已存储传感器",
+    };
+
+    public bool IsSensorTypeAll => SelectedSensorTypeFilter == "All";
+    public bool IsSensorTypeTemperature => SelectedSensorTypeFilter == "Temperature";
+    public bool IsSensorTypeUtilization => SelectedSensorTypeFilter == "Utilization";
+    public bool IsSensorTypeFan => SelectedSensorTypeFilter == "FanSpeed";
+    public bool IsSensorTypePower => SelectedSensorTypeFilter == "Power";
+
+    public bool IsSensorDeviceAll => SelectedSensorDeviceFilter == "All";
+    public bool IsSensorDeviceCpu => SelectedSensorDeviceFilter == "CPU";
+    public bool IsSensorDeviceGpu => SelectedSensorDeviceFilter == "GPU";
+    public bool IsSensorDeviceStorage => SelectedSensorDeviceFilter == "STORAGE";
+    public bool IsSensorDeviceCooling => SelectedSensorDeviceFilter == "COOLINGDEVICE";
+
+    public bool HasSensorAliasTarget => SensorAliasTargetId.Length > 0;
+
+    public bool IsAlertNormal => CurrentAlertState == "NORMAL";
+
+    public bool IsAlertWarning => CurrentAlertState is "WAITING" or "WARNING";
+
+    public bool IsAlertCritical => CurrentAlertState is "CRITICAL" or "ERROR";
+
+    public bool IsSamplingHalfSecond => SelectedSamplingInterval == "0.5";
+
+    public bool IsSamplingQuarterSecond => SelectedSamplingInterval == "0.25";
+
+    public bool IsSamplingOneSecond => SelectedSamplingInterval == "1.0";
+
+    public bool IsSamplingTwoSeconds => SelectedSamplingInterval == "2.0";
+
+    public bool IsHistoryFiveMinutes => SelectedHistoryWindow == "5";
+
+    public bool IsHistoryOneMinute => SelectedHistoryWindow == "1";
+
+    public bool IsHistoryTenMinutes => SelectedHistoryWindow == "10";
+
+    public bool IsHistoryThirtyMinutes => SelectedHistoryWindow == "30";
+
+    public bool IsHistoryOneHour => SelectedHistoryWindow == "60";
+
+    public bool IsConfigurationBackupAvailable => !ConfigurationBackupBusy;
+
+    public string ConfigurationBackupStatusText => ConfigurationBackupState switch
+    {
+        "SAVED" => IsEnglishLanguage ? "BACKUP SAVED LOCALLY" : "备份已保存到本机",
+        "RESTORED" => IsEnglishLanguage ? "LATEST BACKUP RESTORED" : "已恢复最新备份",
+        "IMPORTED" => IsEnglishLanguage ? "SELECTED BACKUP RESTORED" : "已恢复所选备份",
+        "RESET" => IsEnglishLanguage ? "SAFE DEFAULTS APPLIED" : "已应用安全默认设置",
+        "WORKING" => IsEnglishLanguage ? "WORKING..." : "正在处理…",
+        "ERROR" => IsEnglishLanguage ? "BACKUP OR RESTORE FAILED" : "备份或恢复失败",
+        _ => IsEnglishLanguage ? "LOCAL RECOVERY POINTS" : "本机恢复点",
+    };
+
+    public string TelemetryContinuityStatusText => TelemetryContinuityState switch
+    {
+        "CONTINUOUS" => IsEnglishLanguage ? "CONTINUOUS SAMPLING" : "采样连续",
+        "RESUMED" => IsEnglishLanguage
+            ? $"RESUMED AFTER {FormatTelemetryGap()} GAP"
+            : $"已从 {FormatTelemetryGap()} 数据间隙恢复",
+        "CLOCK RESET" => IsEnglishLanguage ? "SOURCE CLOCK RESET" : "来源时钟已重置",
+        _ => IsEnglishLanguage ? "WAITING FOR BASELINE" : "等待采样基线",
+    };
+
+    public bool IsLiveLoadOneMinute => SelectedLiveLoadRange == "1";
+
+    public bool IsLiveLoadFiveMinutes => SelectedLiveLoadRange == "5";
+
+    public bool IsLiveLoadTenMinutes => SelectedLiveLoadRange == "10";
+
+    public bool IsLiveLoadThirtyMinutes => SelectedLiveLoadRange == "30";
+
+    public bool IsLiveLoadOneHour => SelectedLiveLoadRange == "60";
+
+    public string LiveLoadRangeText => IsEnglishLanguage
+        ? $"{SelectedLiveLoadRange} min"
+        : SelectedLiveLoadRange == "60"
+            ? "1 小时"
+            : $"{SelectedLiveLoadRange} 分钟";
+
+    public double LiveLoadHoverMarkerLeft => Math.Clamp(LiveLoadHoverX - 4d, 0d, 992d);
+
+    public Point LiveLoadHoverHorizontalStart => new(0d, LiveLoadHoverY);
+
+    public Point LiveLoadHoverHorizontalEnd => new(1000d, LiveLoadHoverY);
+
+    public Point LiveLoadHoverVerticalStart => new(LiveLoadHoverX, 0d);
+
+    public Point LiveLoadHoverVerticalEnd => new(LiveLoadHoverX, 220d);
+
+    // The hover card remains anchored so a moving pointer never makes the
+    // values themselves jitter across the chart.
+    public double LiveLoadHoverTooltipX => 798d;
+
+    public double LiveLoadHoverTooltipY => 8d;
+
+    public string LiveLoadHoverModeText => IsEnglishLanguage
+        ? IsLiveLoadHoverLocked ? "LOCKED" : "HOVER"
+        : IsLiveLoadHoverLocked ? "已固定" : "悬停读取";
+
+    public double LiveLoadHoverCpuMarkerTop => MarkerTop(LiveLoadHoverCpuY);
+
+    public double LiveLoadHoverGpuMarkerTop => MarkerTop(LiveLoadHoverGpuY);
+
+    public double LiveLoadHoverMemoryMarkerTop => MarkerTop(LiveLoadHoverMemoryY);
+
+    public double LiveLoadHoverStorageMarkerTop => MarkerTop(LiveLoadHoverStorageY);
+
+    public Geometry CpuGaugeArc => CreateGaugeArc(DisplayCpuUsage);
+
+    public Geometry GpuGaugeArc => CreateGaugeArc(DisplayGpuUsage);
+
+    public Geometry MemoryGaugeArc => CreateGaugeArc(DisplayMemoryUsage);
+
+    public Geometry StorageGaugeArc => CreateGaugeArc(DisplayStorageActive);
+
+    public Geometry SystemDriveGaugeArc => CreateGaugeArc(DisplaySystemDriveFreeSpacePercent);
+
+    public bool IsNormalScenario => SelectedSimulationScenario == "Normal";
+
+    public bool IsSensorStaleScenario => SelectedSimulationScenario == "SensorStale";
+
+    public bool IsFanDisconnectedScenario => SelectedSimulationScenario == "FanDisconnected";
+
+    public bool IsRealOnlyMode => SelectedTelemetryMode == "RealOnly";
+
+    public bool IsMixedDemoMode => SelectedTelemetryMode == "MixedDemo";
+
+    public bool IsSimulationFallbackEnabled => IsMixedDemoMode;
+
+    public bool IsChineseLanguage => Text.Language == UiLanguage.Chinese;
+
+    public bool IsEnglishLanguage => Text.Language == UiLanguage.English;
+
+    public bool IsCyanTheme => SelectedTheme == "Cyan";
+
+    public bool IsMidnightTheme => SelectedTheme == "Midnight";
+
+    public bool IsVioletTheme => SelectedTheme == "Violet";
+
+    public bool IsMetricPresentationReadable => SelectedMetricMotionProfile == "Readable";
+
+    public bool IsMetricPresentationBalanced => SelectedMetricMotionProfile == "Balanced";
+
+    public bool IsMetricPresentationRealtime => SelectedMetricMotionProfile == "Realtime";
+
+    public bool IsWindowsStartupSupported => _startupRegistrationService.IsSupported;
+
+    public bool IsAgentIpcSupported => OperatingSystem.IsWindows();
+
+    public string AgentIpcToggleText => AgentIpcEnabled
+        ? Text.Get("Enabled")
+        : Text.Get("Disabled");
+
+    public string AgentIpcStatusText => AgentConnectionState switch
+    {
+        "CONNECTED" => IsEnglishLanguage ? "CONNECTED · ELEVATED READ ONLY · REAL SENSORS" : "已连接 · 管理员只读 · 真实传感器",
+        "STARTING" or "RUNNING" => IsEnglishLanguage ? "WAITING FOR UAC-APPROVED READ-ONLY AGENT..." : "等待 UAC 授权的只读 Agent…",
+        "RECONNECTING" => IsEnglishLanguage ? "RECONNECTING · LOCAL FALLBACK IS NOT USED" : "正在重连 · 不回退到本机采样",
+        "FALLBACK" => IsEnglishLanguage ? "AGENT NOT PACKAGED · IN-PROCESS FALLBACK ACTIVE" : "未找到 Agent · 已使用进程内回退",
+        "RESTART REQUIRED" => IsEnglishLanguage ? "SAVED · RESTART, THEN APPROVE UAC FOR REAL SENSORS" : "已保存 · 重启后请授权 UAC 读取真实传感器",
+        "START FAILED" => IsEnglishLanguage ? "AGENT START FAILED · SEE DIAGNOSTIC REPORT" : "Agent 启动失败 · 请查看诊断报告",
+        "UNSUPPORTED" => IsEnglishLanguage ? "WINDOWS NAMED PIPE NOT AVAILABLE" : "当前系统不支持 Windows 命名管道",
+        _ => IsEnglishLanguage ? "IN-PROCESS READ-ONLY SAMPLING" : "进程内只读采样",
+    };
+
+    public string MinimizeToTrayToggleText => MinimizeToTrayEnabled
+        ? Text.Get("Enabled")
+        : Text.Get("Disabled");
+
+    public string DesktopNotificationsToggleText => DesktopNotificationsEnabled
+        ? Text.Get("Enabled")
+        : Text.Get("Disabled");
+
+    public string NotificationPauseToggleText => DesktopNotificationsPaused
+        ? Text.Get("ResumeNotifications")
+        : Text.Get("PauseNotifications");
+
+    public string StartWithWindowsToggleText => StartWithWindowsEnabled
+        ? Text.Get("Enabled")
+        : Text.Get("Disabled");
+
+    public string DesktopIntegrationStatusText => DesktopIntegrationState switch
+    {
+        "SAVED" => IsEnglishLanguage ? "SAVED · CURRENT USER" : "已保存 · 当前用户",
+        "ERROR" => IsEnglishLanguage ? "STARTUP UPDATE FAILED" : "开机启动更新失败",
+        "UNSUPPORTED" => IsEnglishLanguage ? "NOT AVAILABLE ON THIS OS" : "当前系统不支持",
+        _ => IsEnglishLanguage ? "TRAY ACTIVE · HARDWARE READ ONLY" : "托盘已启用 · 硬件只读",
+    };
+
+    public string SamplingIntervalStatusText => IsEnglishLanguage
+        ? IsSamplingQuarterSecond
+            ? "Sample every 0.25 sec · UI redraw every 0.5 sec · SAVED"
+            : $"Current {SelectedSamplingInterval} sec · SAVED · effective next sample"
+        : IsSamplingQuarterSecond
+            ? "每 0.25 秒采样 · 界面每 0.5 秒稳定刷新 · 已保存"
+            : $"当前 {SelectedSamplingInterval} 秒 · 已保存 · 下一个采样周期生效";
+
+    public string HistoryWindowStatusText => IsEnglishLanguage
+        ? $"Current {SelectedHistoryWindow} min · SAVED · up to {_runtimeSettings.HistoryCapacity} points"
+        : $"当前 {SelectedHistoryWindow} 分钟 · 已保存 · 最多 {_runtimeSettings.HistoryCapacity} 点";
+
+    public string SettingsPersistenceStatusText => SettingsPersistenceState switch
+    {
+        "LOADED" => IsEnglishLanguage ? "LOADED FROM DISK" : "已从磁盘加载",
+        "SAVED" => IsEnglishLanguage ? "SAVED TO DISK" : "已保存到磁盘",
+        "RECOVERED" => IsEnglishLanguage ? "INVALID FILE · SAFE DEFAULTS" : "配置异常 · 已使用安全默认值",
+        "ERROR" => IsEnglishLanguage ? "SAVE FAILED · SESSION ACTIVE" : "保存失败 · 当前会话仍有效",
+        _ => IsEnglishLanguage ? "DEFAULTS · SAVE ON CHANGE" : "默认设置 · 修改后保存",
+    };
+
+    public string SamplingIntervalRuntimeText =>
+        $"{_runtimeSettings.SamplingInterval.TotalSeconds:0.##} S";
+
+    public string SamplingHeaderText =>
+        IsSimulationFallbackEnabled
+            ? $"LOCAL CPU + GPU + DISK / MIXED DEMO / {SamplingIntervalRuntimeText}"
+            : $"LOCAL CPU + GPU + DISK / REAL ONLY / {SamplingIntervalRuntimeText}";
+
+    public string TelemetryModeStatusText => IsSimulationFallbackEnabled
+        ? Text.Get("MixedDemoStatus")
+        : Text.Get("RealOnlyStatus");
+
+    public string TelemetryModeHeaderText => IsSimulationFallbackEnabled
+        ? "READ ONLY · MIXED DEMO"
+        : "READ ONLY · REAL DATA";
+
+    public string TelemetryModeShortText => IsSimulationFallbackEnabled
+        ? "MIXED SOURCES / SIM LABELED"
+        : "REAL SOURCES ONLY / READ ONLY";
+
+    public string TelemetryDetailHeaderText => IsSimulationFallbackEnabled
+        ? "LOCAL METRICS / MIXED DEMO"
+        : "LOCAL METRICS / REAL SENSORS";
+
+    public string DeviceInventorySourceText => IsSimulationFallbackEnabled
+        ? "LOCAL SYSTEM + GPU + SIMULATED"
+        : "LOCAL SYSTEM + GPU / READ ONLY";
+
+    public string SimulationCapabilityText => IsSimulationFallbackEnabled
+        ? "ENABLED / DEMO ONLY"
+        : "DISABLED / REAL ONLY";
+
+    public string HistoryCapacityRuntimeText =>
+        $"{_runtimeSettings.HistoryCapacity} POINTS";
+
+    public string HistoryMaximumClockText =>
+        $"{(int)_runtimeSettings.HistoryWindow.TotalMinutes:00}:00";
+
+    public string OverviewHistoryKickerText =>
+        string.Format(CultureInfo.CurrentCulture, Text.Get("LocalCpuGpuHistory"), HistoryMaximumClockText);
+
+    public string PerformanceHistoryKickerText =>
+        string.Format(CultureInfo.CurrentCulture, Text.Get("WorkloadHistory"), HistoryMaximumClockText);
+
+    public string HistoryPageKickerText =>
+        string.Format(CultureInfo.CurrentCulture, Text.Get("RollingHistoryMax"), HistoryMaximumClockText);
+
+    public string HistoryStartLabelText =>
+        string.Format(CultureInfo.CurrentCulture, Text.Get("HistoryMaxLabel"), HistoryMaximumClockText);
+
+    public string SimulationScenarioText => SelectedSimulationScenario switch
+    {
+        "SensorStale" => IsEnglishLanguage
+            ? "Temperature sensor stale · APPLIED IN MEMORY / READ ONLY"
+            : "温度传感器过期 · APPLIED IN MEMORY / READ ONLY",
+        "FanDisconnected" => IsEnglishLanguage
+            ? "Chassis fan disconnected · APPLIED IN MEMORY / READ ONLY"
+            : "机箱风扇断连 · APPLIED IN MEMORY / READ ONLY",
+        _ => IsEnglishLanguage
+            ? "Normal deterministic scenario · APPLIED IN MEMORY / READ ONLY"
+            : "正常确定性场景 · APPLIED IN MEMORY / READ ONLY",
+    };
+
+    public string CurrentPageKicker => SelectedPage switch
+    {
+        "Performance" => Text.Get("KickerPerformance"),
+        "Thermal" => Text.Get("KickerThermal"),
+        "Hardware" => Text.Get("KickerHardware"),
+        "Sensors" => Text.Get("KickerSensors"),
+        "Capabilities" => Text.Get("KickerCapabilities"),
+        "History" => Text.Get("KickerHistory"),
+        "Settings" => Text.Get("KickerSettings"),
+        _ => IsSimulationFallbackEnabled
+            ? Text.Get("KickerOverviewMixed")
+            : Text.Get("KickerOverviewReal"),
+    };
+
+    public string CurrentPageTitle => SelectedPage switch
+    {
+        "Performance" => Text.Get("PagePerformanceTitle"),
+        "Thermal" => Text.Get("PageThermalTitle"),
+        "Hardware" => Text.Get("PageHardwareTitle"),
+        "Sensors" => Text.Get("PageSensorsTitle"),
+        "Capabilities" => Text.Get("PageCapabilitiesTitle"),
+        "History" => Text.Get("PageHistoryTitle"),
+        "Settings" => Text.Get("PageSettingsTitle"),
+        _ => Text.Get("PageOverviewTitle"),
+    };
+
+    public string CurrentPageDescription => SelectedPage switch
+    {
+        "Performance" => Text.Get("PagePerformanceDescription"),
+        "Thermal" => Text.Get("PageThermalDescription"),
+        "Hardware" => Text.Get("PageHardwareDescription"),
+        "Sensors" => Text.Get("PageSensorsDescription"),
+        "Capabilities" => Text.Get("PageCapabilitiesDescription"),
+        "History" => Text.Get("PageHistoryDescription"),
+        "Settings" => Text.Get("PageSettingsDescription"),
+        _ => Text.Get("PageOverviewDescription"),
+    };
+
+    partial void OnSelectedPreviewProfileChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsQuietPreview));
+        OnPropertyChanged(nameof(IsBalancedPreview));
+        OnPropertyChanged(nameof(IsPerformancePreview));
+        OnPropertyChanged(nameof(SelectedPreviewProfileDisplay));
+        OnPropertyChanged(nameof(PreviewProfileDescription));
+        OnPropertyChanged(nameof(PreviewProfilePolicyText));
+        OnPropertyChanged(nameof(PreviewProfileCurvePoints));
+    }
+
+    partial void OnSelectedPageChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsOverviewPage));
+        OnPropertyChanged(nameof(IsPerformancePage));
+        OnPropertyChanged(nameof(IsThermalPage));
+        OnPropertyChanged(nameof(IsHardwarePage));
+        OnPropertyChanged(nameof(IsSensorsPage));
+        OnPropertyChanged(nameof(IsCapabilitiesPage));
+        OnPropertyChanged(nameof(IsHistoryPage));
+        OnPropertyChanged(nameof(IsSettingsPage));
+        OnPropertyChanged(nameof(CurrentPageKicker));
+        OnPropertyChanged(nameof(CurrentPageTitle));
+        OnPropertyChanged(nameof(CurrentPageDescription));
+        OnPropertyChanged(nameof(HasPageHeaderMetadata));
+        if (IsHistoryPage)
+        {
+            _ = RefreshPersistentHistoryViewAsync(refreshCatalog: true);
+            _ = LoadPersistentAlertEventsAsync();
+        }
+    }
+
+    partial void OnCpuUsageChanged(double value)
+    {
+        OnPropertyChanged(nameof(CpuUsageText));
+        OnPropertyChanged(nameof(CpuGaugeValueText));
+        OnPropertyChanged(nameof(CpuGaugeNumberText));
+        OnPropertyChanged(nameof(CpuGaugeUnitText));
+        OnPropertyChanged(nameof(CpuUsageValueText));
+        OnPropertyChanged(nameof(CpuUsageUnitText));
+        OnPropertyChanged(nameof(CpuUsageSourceText));
+        OnPropertyChanged(nameof(CpuGaugeArc));
+        NotifyGameHudHardwareValues();
+    }
+
+    partial void OnCpuTemperatureChanged(int value)
+    {
+        OnPropertyChanged(nameof(CpuTemperatureText));
+        OnPropertyChanged(nameof(IsCpuTemperatureAvailable));
+        OnPropertyChanged(nameof(CpuThermalMarginText));
+        OnPropertyChanged(nameof(ThermalStateText));
+        OnPropertyChanged(nameof(IsThermalNormal));
+        OnPropertyChanged(nameof(IsThermalElevated));
+        OnPropertyChanged(nameof(IsThermalDataMissing));
+        NotifyGameHudHardwareValues();
+    }
+
+    partial void OnCpuTemperatureDiagnosticStateChanged(string value)
+    {
+        OnPropertyChanged(nameof(CpuTemperatureDiagnosticText));
+        OnPropertyChanged(nameof(CpuTemperatureAvailabilityText));
+    }
+
+    partial void OnCpuPowerChanged(int value)
+    {
+        OnPropertyChanged(nameof(CpuPowerText));
+        OnPropertyChanged(nameof(CombinedPowerText));
+        OnPropertyChanged(nameof(CombinedPowerSourceText));
+        NotifyGameHudHardwareValues();
+    }
+
+    partial void OnCpuClockMegahertzChanged(double value)
+    {
+        OnPropertyChanged(nameof(CpuClockText));
+        OnPropertyChanged(nameof(IsCpuClockAvailable));
+        OnPropertyChanged(nameof(CpuClockSourceText));
+        OnPropertyChanged(nameof(CpuClockTooltipText));
+        NotifyGameHudHardwareValues();
+    }
+
+    partial void OnGpuUsageChanged(double value)
+    {
+        OnPropertyChanged(nameof(GpuUsageText));
+        OnPropertyChanged(nameof(GpuGaugeValueText));
+        OnPropertyChanged(nameof(GpuGaugeNumberText));
+        OnPropertyChanged(nameof(GpuGaugeUnitText));
+        OnPropertyChanged(nameof(GpuUsageValueText));
+        OnPropertyChanged(nameof(GpuUsageUnitText));
+        OnPropertyChanged(nameof(GpuUsageSourceText));
+        OnPropertyChanged(nameof(GpuGaugeArc));
+        NotifyGameHudHardwareValues();
+    }
+
+    partial void OnGpuTemperatureChanged(int value)
+    {
+        OnPropertyChanged(nameof(GpuTemperatureText));
+        OnPropertyChanged(nameof(IsGpuTemperatureAvailable));
+        OnPropertyChanged(nameof(GpuThermalMarginText));
+        OnPropertyChanged(nameof(ThermalStateText));
+        OnPropertyChanged(nameof(IsThermalNormal));
+        OnPropertyChanged(nameof(IsThermalElevated));
+        OnPropertyChanged(nameof(IsThermalDataMissing));
+        NotifyGameHudHardwareValues();
+    }
+
+    partial void OnGpuPowerChanged(int value)
+    {
+        OnPropertyChanged(nameof(GpuPowerText));
+        OnPropertyChanged(nameof(CombinedPowerText));
+        OnPropertyChanged(nameof(CombinedPowerSourceText));
+        NotifyGameHudHardwareValues();
+    }
+
+    partial void OnGpuClockMegahertzChanged(double value)
+    {
+        OnPropertyChanged(nameof(GpuClockText));
+        OnPropertyChanged(nameof(IsGpuClockAvailable));
+        OnPropertyChanged(nameof(GpuClockSourceText));
+        OnPropertyChanged(nameof(GpuClockTooltipText));
+        NotifyGameHudHardwareValues();
+    }
+
+    partial void OnGpuFanRpmChanged(int value)
+    {
+        OnPropertyChanged(nameof(GpuFanText));
+        OnPropertyChanged(nameof(GpuFanRpmOnlyText));
+        OnPropertyChanged(nameof(IsGpuFanRpmAvailable));
+        OnPropertyChanged(nameof(GpuFanTooltipText));
+        NotifyGameHudHardwareValues();
+    }
+
+    partial void OnGpuFanPercentChanged(int value)
+    {
+        OnPropertyChanged(nameof(GpuFanText));
+        OnPropertyChanged(nameof(GpuFanDutyText));
+        OnPropertyChanged(nameof(IsGpuFanPercentAvailable));
+    }
+
+    partial void OnGpuDedicatedMemoryUsageBytesChanged(double value)
+    {
+        OnPropertyChanged(nameof(GpuMemoryUsageText));
+        OnPropertyChanged(nameof(GpuMemoryCompactText));
+        OnPropertyChanged(nameof(GpuMemorySourceText));
+    }
+
+    partial void OnGpuDedicatedMemoryCapacityBytesChanged(double value)
+    {
+        OnPropertyChanged(nameof(GpuMemoryUsageText));
+        OnPropertyChanged(nameof(GpuMemoryCompactText));
+    }
+
+    partial void OnMemoryUsageChanged(int value)
+    {
+        OnPropertyChanged(nameof(MemoryUsageText));
+        OnPropertyChanged(nameof(MemoryUsageValueText));
+        OnPropertyChanged(nameof(MemoryGaugeNumberText));
+        OnPropertyChanged(nameof(MemoryGaugeUnitText));
+        NotifyGameHudHardwareValues();
+        OnPropertyChanged(nameof(MemoryUsageUnitText));
+        OnPropertyChanged(nameof(MemoryUsageSourceText));
+        OnPropertyChanged(nameof(CpuTemperatureAvailabilityText));
+        OnPropertyChanged(nameof(LocalSensorAccessStatusText));
+        OnPropertyChanged(nameof(LocalSensorAccessDetailText));
+        OnPropertyChanged(nameof(MemoryUsedBytesText));
+        OnPropertyChanged(nameof(MemoryAvailableBytesText));
+        OnPropertyChanged(nameof(MemoryGaugeArc));
+    }
+
+    partial void OnMemoryUsedBytesChanged(double value)
+    {
+        OnPropertyChanged(nameof(MemoryUsedBytesText));
+        NotifyGameHudHardwareValues();
+    }
+
+    partial void OnMemoryAvailableBytesChanged(double value) => OnPropertyChanged(nameof(MemoryAvailableBytesText));
+
+    partial void OnMemoryTotalBytesChanged(double value)
+    {
+        OnPropertyChanged(nameof(MemoryCapacityText));
+        NotifyGameHudHardwareValues();
+    }
+
+    partial void OnMemoryConfiguredDataRateChanged(double value)
+    {
+        OnPropertyChanged(nameof(MemoryConfiguredDataRateText));
+        OnPropertyChanged(nameof(MemoryConfiguredDataRateSourceText));
+        OnPropertyChanged(nameof(MemoryConfiguredDataRateTooltipText));
+        NotifyGameHudHardwareValues();
+    }
+
+    partial void OnStorageTemperatureChanged(int value)
+    {
+        OnPropertyChanged(nameof(StorageSummaryText));
+        OnPropertyChanged(nameof(StorageTemperatureText));
+        OnPropertyChanged(nameof(IsStorageTemperatureAvailable));
+    }
+
+    partial void OnStorageActiveChanged(int value)
+    {
+        OnPropertyChanged(nameof(StorageSummaryText));
+        OnPropertyChanged(nameof(StorageActiveText));
+        OnPropertyChanged(nameof(StorageGaugeNumberText));
+        OnPropertyChanged(nameof(StorageGaugeUnitText));
+        OnPropertyChanged(nameof(StorageGaugeArc));
+    }
+
+    partial void OnStorageReadBytesPerSecondChanged(double value) =>
+        OnPropertyChanged(nameof(StorageReadText));
+
+    partial void OnStorageWriteBytesPerSecondChanged(double value) =>
+        OnPropertyChanged(nameof(StorageWriteText));
+
+    partial void OnNetworkReceiveBytesPerSecondChanged(double value) =>
+        OnPropertyChanged(nameof(NetworkReceiveText));
+
+    partial void OnNetworkTransmitBytesPerSecondChanged(double value) =>
+        OnPropertyChanged(nameof(NetworkTransmitText));
+
+    partial void OnSystemDriveFreeSpacePercentChanged(int value)
+    {
+        OnPropertyChanged(nameof(SystemDriveFreeSpaceText));
+        OnPropertyChanged(nameof(SystemDriveFreeSpaceValueText));
+        OnPropertyChanged(nameof(SystemDriveGaugeNumberText));
+        OnPropertyChanged(nameof(SystemDriveGaugeUnitText));
+        OnPropertyChanged(nameof(SystemDriveGaugeArc));
+    }
+
+    partial void OnFrontIntakeFanRpmChanged(int value)
+    {
+        OnPropertyChanged(nameof(FrontIntakeFanText));
+        OnPropertyChanged(nameof(CpuCoolingFanRpmText));
+        OnPropertyChanged(nameof(IsCpuCoolingFanRpmAvailable));
+        OnPropertyChanged(nameof(CpuCoolingFanTooltipText));
+        NotifyGameHudHardwareValues();
+    }
+
+    partial void OnProviderHealthTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsProviderHealthy));
+        OnPropertyChanged(nameof(IsProviderWarning));
+        OnPropertyChanged(nameof(IsProviderError));
+    }
+
+    partial void OnCurrentAlertStateChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsAlertNormal));
+        OnPropertyChanged(nameof(IsAlertWarning));
+        OnPropertyChanged(nameof(IsAlertCritical));
+    }
+
+    partial void OnSettingsPersistenceStateChanged(string value) =>
+        OnPropertyChanged(nameof(SettingsPersistenceStatusText));
+
+    partial void OnConfigurationBackupBusyChanged(bool value) =>
+        OnPropertyChanged(nameof(IsConfigurationBackupAvailable));
+
+    partial void OnConfigurationBackupStateChanged(string value) =>
+        OnPropertyChanged(nameof(ConfigurationBackupStatusText));
+
+    partial void OnTelemetryContinuityStateChanged(string value) =>
+        OnPropertyChanged(nameof(TelemetryContinuityStatusText));
+
+    partial void OnLastTelemetryGapChanged(TimeSpan value) =>
+        OnPropertyChanged(nameof(TelemetryContinuityStatusText));
+
+    partial void OnMinimizeToTrayEnabledChanged(bool value) =>
+        OnPropertyChanged(nameof(MinimizeToTrayToggleText));
+
+    partial void OnDesktopNotificationsEnabledChanged(bool value) =>
+        OnPropertyChanged(nameof(DesktopNotificationsToggleText));
+
+    partial void OnDesktopNotificationsPausedChanged(bool value) =>
+        OnPropertyChanged(nameof(NotificationPauseToggleText));
+
+    partial void OnStartWithWindowsEnabledChanged(bool value) =>
+        OnPropertyChanged(nameof(StartWithWindowsToggleText));
+
+    partial void OnAgentIpcEnabledChanged(bool value)
+    {
+        OnPropertyChanged(nameof(AgentIpcToggleText));
+        OnPropertyChanged(nameof(CpuTemperatureAvailabilityText));
+    }
+
+    partial void OnAgentConnectionStateChanged(string value) =>
+        OnPropertyChanged(nameof(AgentIpcStatusText));
+
+    partial void OnDesktopIntegrationStateChanged(string value) =>
+        OnPropertyChanged(nameof(DesktopIntegrationStatusText));
+
+    partial void OnSelectedSamplingIntervalChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsSamplingQuarterSecond));
+        OnPropertyChanged(nameof(IsSamplingHalfSecond));
+        OnPropertyChanged(nameof(IsSamplingOneSecond));
+        OnPropertyChanged(nameof(IsSamplingTwoSeconds));
+        OnPropertyChanged(nameof(SamplingIntervalStatusText));
+        OnPropertyChanged(nameof(CpuUsageSourceText));
+        OnPropertyChanged(nameof(GpuUsageSourceText));
+        OnPropertyChanged(nameof(GpuMemorySourceText));
+        OnPropertyChanged(nameof(MemoryUsageSourceText));
+        NotifyRuntimeHistoryProperties();
+    }
+
+    partial void OnSelectedHistoryWindowChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsHistoryOneMinute));
+        OnPropertyChanged(nameof(IsHistoryFiveMinutes));
+        OnPropertyChanged(nameof(IsHistoryTenMinutes));
+        OnPropertyChanged(nameof(IsHistoryThirtyMinutes));
+        OnPropertyChanged(nameof(IsHistoryOneHour));
+        OnPropertyChanged(nameof(HistoryWindowStatusText));
+        NotifyRuntimeHistoryProperties();
+    }
+
+    partial void OnSelectedLiveLoadRangeChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsLiveLoadOneMinute));
+        OnPropertyChanged(nameof(IsLiveLoadFiveMinutes));
+        OnPropertyChanged(nameof(IsLiveLoadTenMinutes));
+        OnPropertyChanged(nameof(IsLiveLoadThirtyMinutes));
+        OnPropertyChanged(nameof(IsLiveLoadOneHour));
+        OnPropertyChanged(nameof(LiveLoadRangeText));
+        IsLiveLoadHoverLocked = false;
+        ClearLiveLoadHover();
+        UpdateLiveLoadTrendPoints();
+    }
+
+    partial void OnIsLiveLoadHoverLockedChanged(bool value) =>
+        OnPropertyChanged(nameof(LiveLoadHoverModeText));
+
+    partial void OnSelectedThemeChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsCyanTheme));
+        OnPropertyChanged(nameof(IsMidnightTheme));
+        OnPropertyChanged(nameof(IsVioletTheme));
+    }
+
+    partial void OnSelectedMetricMotionProfileChanged(string value)
+    {
+        ApplyMetricMotionProfile(value);
+        OnPropertyChanged(nameof(IsMetricPresentationReadable));
+        OnPropertyChanged(nameof(IsMetricPresentationBalanced));
+        OnPropertyChanged(nameof(IsMetricPresentationRealtime));
+    }
+
+    partial void OnSelectedSimulationScenarioChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsNormalScenario));
+        OnPropertyChanged(nameof(IsSensorStaleScenario));
+        OnPropertyChanged(nameof(IsFanDisconnectedScenario));
+        OnPropertyChanged(nameof(SimulationScenarioText));
+    }
+
+    partial void OnSelectedTelemetryModeChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsRealOnlyMode));
+        OnPropertyChanged(nameof(IsMixedDemoMode));
+        OnPropertyChanged(nameof(IsSimulationFallbackEnabled));
+        OnPropertyChanged(nameof(TelemetryModeStatusText));
+        OnPropertyChanged(nameof(TelemetryModeHeaderText));
+        OnPropertyChanged(nameof(TelemetryModeShortText));
+        OnPropertyChanged(nameof(TelemetryDetailHeaderText));
+        OnPropertyChanged(nameof(DeviceInventorySourceText));
+        OnPropertyChanged(nameof(SimulationCapabilityText));
+        OnPropertyChanged(nameof(SamplingHeaderText));
+        OnPropertyChanged(nameof(CurrentPageKicker));
+    }
+
+    partial void OnSensorSearchTextChanged(string value) => UpdateSensorFilter();
+
+    partial void OnSelectedSensorTypeFilterChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsSensorTypeAll));
+        OnPropertyChanged(nameof(IsSensorTypeTemperature));
+        OnPropertyChanged(nameof(IsSensorTypeUtilization));
+        OnPropertyChanged(nameof(IsSensorTypeFan));
+        OnPropertyChanged(nameof(IsSensorTypePower));
+        UpdateSensorFilter();
+    }
+
+    partial void OnSelectedSensorDeviceFilterChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsSensorDeviceAll));
+        OnPropertyChanged(nameof(IsSensorDeviceCpu));
+        OnPropertyChanged(nameof(IsSensorDeviceGpu));
+        OnPropertyChanged(nameof(IsSensorDeviceStorage));
+        OnPropertyChanged(nameof(IsSensorDeviceCooling));
+        UpdateSensorFilter();
+    }
+
+    partial void OnShowFavoriteSensorsOnlyChanged(bool value) => UpdateSensorFilter();
+
+    partial void OnSensorAliasTargetIdChanged(string value) =>
+        OnPropertyChanged(nameof(HasSensorAliasTarget));
+
+    partial void OnSensorCatalogPersistenceStateChanged(string value) =>
+        OnPropertyChanged(nameof(SensorCatalogPersistenceText));
+
+    partial void OnPersistentHistoryStateChanged(string value) =>
+        OnPropertyChanged(nameof(PersistentHistoryStatusText));
+
+    partial void OnHistoryMaintenanceBusyChanged(bool value) =>
+        OnPropertyChanged(nameof(IsHistoryMaintenanceAvailable));
+
+    partial void OnHistoryMaintenanceStateChanged(string value) =>
+        OnPropertyChanged(nameof(HistoryMaintenanceStatusText));
+
+    partial void OnSelectedPersistentHistoryRangeChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsPersistentHistoryOneHour));
+        OnPropertyChanged(nameof(IsPersistentHistoryOneDay));
+        OnPropertyChanged(nameof(IsPersistentHistorySevenDays));
+        OnPropertyChanged(nameof(IsPersistentHistoryThirtyDays));
+        PersistentHistoryStartText = $"-{value}";
+        _ = RefreshPersistentHistoryViewAsync(refreshCatalog: false);
+    }
+
+    partial void OnSelectedPersistentHistorySensorChanged(PersistentHistorySensorItemViewModel? value)
+    {
+        OnPropertyChanged(nameof(PersistentHistorySelectedSensorText));
+        OnPropertyChanged(nameof(HasAlertRuleTarget));
+        OnPropertyChanged(nameof(AlertRuleTargetText));
+        OnPropertyChanged(nameof(AlertRuleUnitText));
+        LoadAlertRuleEditor(value);
+        _ = RefreshPersistentHistoryViewAsync(refreshCatalog: false);
+    }
+
+    partial void OnAlertRuleDirectionChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsAlertRuleAbove));
+        OnPropertyChanged(nameof(IsAlertRuleBelow));
+    }
+
+    partial void OnAlertRuleEditorStateChanged(string value) =>
+        OnPropertyChanged(nameof(AlertRuleEditorStatusText));
+
+    partial void OnAlertRulesPersistenceStateChanged(string value) =>
+        OnPropertyChanged(nameof(AlertRulesPersistenceText));
+
+    partial void OnAllSensorReadingsChanged(IReadOnlyList<SensorReadingItemViewModel> value)
+    {
+        OnPropertyChanged(nameof(LhmCatalogCountText));
+        OnPropertyChanged(nameof(VisibleSensorCountText));
+        OnPropertyChanged(nameof(FavoriteSensorReadings));
+    }
+
+    partial void OnVisibleSensorReadingsChanged(IReadOnlyList<SensorReadingItemViewModel> value)
+    {
+        OnPropertyChanged(nameof(VisibleSensorCountText));
+        OnPropertyChanged(nameof(HasVisibleSensors));
+        OnPropertyChanged(nameof(HasNoVisibleSensors));
+    }
+
+    [RelayCommand]
+    private void SelectPreviewProfile(string? profile)
+    {
+        SelectedPreviewProfile = profile is "Quiet" or "Performance"
+            ? profile
+            : "Balanced";
+    }
+
+    [RelayCommand]
+    private void SelectPage(string? page)
+    {
+        NavigateToPage(page);
+    }
+
+    public void NavigateToPage(string? page)
+    {
+        SelectedPage = page is "Performance" or "Thermal" or "Hardware" or "Sensors" or "Capabilities" or
+            "History" or "Settings"
+            ? page
+            : "Overview";
+    }
+
+    [RelayCommand]
+    private void SelectLanguage(string? language)
+    {
+        Text.SetLanguage(string.Equals(language, "English", StringComparison.Ordinal)
+            ? UiLanguage.English
+            : UiLanguage.Chinese);
+        SavePreferences();
+        NotifyLanguageChanged();
+    }
+
+    private void NotifyLanguageChanged()
+    {
+        OnPropertyChanged(nameof(Text));
+        OnPropertyChanged(nameof(IsChineseLanguage));
+        OnPropertyChanged(nameof(IsEnglishLanguage));
+        OnPropertyChanged(nameof(CpuUsageSourceText));
+        OnPropertyChanged(nameof(GpuUsageSourceText));
+        OnPropertyChanged(nameof(GpuMemorySourceText));
+        OnPropertyChanged(nameof(MemoryUsageSourceText));
+        OnPropertyChanged(nameof(CpuTemperatureAvailabilityText));
+        OnPropertyChanged(nameof(LocalSensorAccessStatusText));
+        OnPropertyChanged(nameof(LocalSensorAccessDetailText));
+        UpdateStorageTrendPoints();
+        UpdateNetworkTrendPoints();
+        OnPropertyChanged(nameof(SelectedPreviewProfileDisplay));
+        OnPropertyChanged(nameof(PreviewProfileDescription));
+        OnPropertyChanged(nameof(SamplingIntervalStatusText));
+        OnPropertyChanged(nameof(HistoryWindowStatusText));
+        OnPropertyChanged(nameof(SettingsPersistenceStatusText));
+        OnPropertyChanged(nameof(MinimizeToTrayToggleText));
+        OnPropertyChanged(nameof(DesktopNotificationsToggleText));
+        OnPropertyChanged(nameof(NotificationPauseToggleText));
+        OnPropertyChanged(nameof(StartWithWindowsToggleText));
+        OnPropertyChanged(nameof(AgentIpcToggleText));
+        OnPropertyChanged(nameof(AgentIpcStatusText));
+        OnPropertyChanged(nameof(DesktopIntegrationStatusText));
+        OnPropertyChanged(nameof(SensorCatalogPersistenceText));
+        OnPropertyChanged(nameof(PersistentHistoryStatusText));
+        OnPropertyChanged(nameof(PersistentHistorySelectedSensorText));
+        OnPropertyChanged(nameof(HistoryMaintenanceStatusText));
+        OnPropertyChanged(nameof(AlertRuleTargetText));
+        OnPropertyChanged(nameof(AlertRuleMuteText));
+        OnPropertyChanged(nameof(AlertRulesPersistenceText));
+        OnPropertyChanged(nameof(AlertRuleEditorStatusText));
+        OnPropertyChanged(nameof(SimulationScenarioText));
+        OnPropertyChanged(nameof(TelemetryModeStatusText));
+        OnPropertyChanged(nameof(OverviewHistoryKickerText));
+        OnPropertyChanged(nameof(PerformanceHistoryKickerText));
+        OnPropertyChanged(nameof(HistoryPageKickerText));
+        OnPropertyChanged(nameof(HistoryStartLabelText));
+        OnPropertyChanged(nameof(CurrentPageKicker));
+        OnPropertyChanged(nameof(CurrentPageTitle));
+        OnPropertyChanged(nameof(CurrentPageDescription));
+        OnPropertyChanged(nameof(ConfigurationBackupStatusText));
+        OnPropertyChanged(nameof(TelemetryContinuityStatusText));
+        NotifyGameHudPresentation();
+        RelocalizeAlerts();
+    }
+
+    [RelayCommand]
+    private void SelectTheme(string? theme)
+    {
+        SelectedTheme = theme is "Midnight" or "Violet" ? theme : "Cyan";
+        SavePreferences();
+    }
+
+    [RelayCommand]
+    private void SelectMetricMotionProfile(string? profile)
+    {
+        SelectedMetricMotionProfile = profile is "Readable" or "Realtime" ? profile : "Balanced";
+        SavePreferences();
+    }
+
+    [RelayCommand]
+    private async Task SelectSamplingIntervalAsync(string? interval)
+    {
+        var selected = interval is "0.25" or "0.5" or "2.0" ? interval : "1.0";
+        _runtimeSettings.SetSamplingInterval(
+            TimeSpan.FromSeconds(double.Parse(selected, CultureInfo.InvariantCulture)));
+        SelectedSamplingInterval = selected;
+        TrimHistoryBuffers();
+        SavePreferences();
+        await RestartLocalAgentAsync().ConfigureAwait(false);
+    }
+
+    [RelayCommand]
+    private void SelectHistoryWindow(string? minutes)
+    {
+        var selected = minutes is "1" or "5" or "10" or "30" or "60" ? minutes : "5";
+        _runtimeSettings.SetHistoryWindow(
+            TimeSpan.FromMinutes(int.Parse(selected, CultureInfo.InvariantCulture)));
+        SelectedHistoryWindow = selected;
+        TrimHistoryBuffers();
+        SavePreferences();
+    }
+
+    [RelayCommand]
+    private void SelectLiveLoadRange(string? minutes)
+    {
+        var selected = minutes is "1" or "5" or "10" or "30" or "60" ? minutes : "5";
+        SelectedLiveLoadRange = selected;
+        TrimHistoryBuffers();
+        SavePreferences();
+    }
+
+    [RelayCommand]
+    private void SelectSimulationScenario(string? scenario)
+    {
+        var selected = scenario switch
+        {
+            "SensorStale" => SimulatedHardwareScenario.SensorStale,
+            "FanDisconnected" => SimulatedHardwareScenario.FanDisconnected,
+            _ => SimulatedHardwareScenario.Normal,
+        };
+
+        _simulatedProvider.SetScenario(selected);
+        SelectedSimulationScenario = selected.ToString();
+    }
+
+    [RelayCommand]
+    private void SelectTelemetryMode(string? mode)
+    {
+        var mixedDemo = string.Equals(mode, "MixedDemo", StringComparison.Ordinal);
+        _simulatedProvider.SetEnabled(mixedDemo);
+        SelectedTelemetryMode = mixedDemo ? "MixedDemo" : "RealOnly";
+        SavePreferences();
+    }
+
+    [RelayCommand]
+    private void ToggleMinimizeToTray()
+    {
+        MinimizeToTrayEnabled = !MinimizeToTrayEnabled;
+        MinimizeToTrayDecisionRemembered = true;
+        DesktopIntegrationState = "SAVED";
+        SavePreferences();
+    }
+
+    public void ApplyMinimizeToTrayPromptResult(MinimizeToTrayPromptResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (result.Action == MinimizeToTrayPromptAction.Cancel)
+        {
+            return;
+        }
+
+        MinimizeToTrayEnabled = result.Action == MinimizeToTrayPromptAction.MinimizeToTray;
+        if (result.RememberChoice)
+        {
+            MinimizeToTrayDecisionRemembered = true;
+        }
+
+        DesktopIntegrationState = "SAVED";
+        SavePreferences();
+    }
+
+    [RelayCommand]
+    private void ToggleDesktopNotifications()
+    {
+        DesktopNotificationsEnabled = !DesktopNotificationsEnabled;
+        if (!DesktopNotificationsEnabled)
+        {
+            DesktopNotificationsPaused = false;
+        }
+
+        DesktopIntegrationState = "SAVED";
+        SavePreferences();
+    }
+
+    [RelayCommand]
+    private void ToggleNotificationPause()
+    {
+        if (DesktopNotificationsEnabled)
+        {
+            DesktopNotificationsPaused = !DesktopNotificationsPaused;
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleStartWithWindows()
+    {
+        if (!_startupRegistrationService.IsSupported)
+        {
+            DesktopIntegrationState = "UNSUPPORTED";
+            return;
+        }
+
+        var requested = !StartWithWindowsEnabled;
+        var result = _startupRegistrationService.SetEnabled(requested);
+        if (!result.Succeeded)
+        {
+            DesktopIntegrationState = "ERROR";
+            return;
+        }
+
+        StartWithWindowsEnabled = requested;
+        DesktopIntegrationState = "SAVED";
+        SavePreferences();
+    }
+
+    [RelayCommand]
+    private async Task ToggleAgentIpcAsync()
+    {
+        if (!IsAgentIpcSupported)
+        {
+            AgentConnectionState = "UNSUPPORTED";
+            return;
+        }
+
+        AgentIpcEnabled = !AgentIpcEnabled;
+        await RestartLocalAgentAsync().ConfigureAwait(false);
+        SavePreferences();
+    }
+
+    [RelayCommand]
+    private void SelectSensorTypeFilter(string? type)
+    {
+        SelectedSensorTypeFilter = type is "Temperature" or "Utilization" or "FanSpeed" or "Power"
+            ? type
+            : "All";
+    }
+
+    [RelayCommand]
+    private void SelectSensorDeviceFilter(string? device)
+    {
+        SelectedSensorDeviceFilter = device is "CPU" or "GPU" or "STORAGE" or "COOLINGDEVICE"
+            ? device
+            : "All";
+    }
+
+    [RelayCommand]
+    private void ToggleFavoriteSensorsOnly() => ShowFavoriteSensorsOnly = !ShowFavoriteSensorsOnly;
+
+    [RelayCommand]
+    private void ToggleSensorFavorite(SensorReadingItemViewModel? sensor)
+    {
+        if (sensor is null)
+        {
+            return;
+        }
+
+        if (!_favoriteSensorIds.Add(sensor.Id))
+        {
+            _favoriteSensorIds.Remove(sensor.Id);
+        }
+
+        sensor.IsFavorite = _favoriteSensorIds.Contains(sensor.Id);
+        SaveSensorCatalogPreferences();
+        OnPropertyChanged(nameof(FavoriteSensorCountText));
+        OnPropertyChanged(nameof(FavoriteSensorReadings));
+        UpdateSensorFilter();
+    }
+
+    [RelayCommand]
+    private void BeginSensorAliasEdit(SensorReadingItemViewModel? sensor)
+    {
+        if (sensor is null)
+        {
+            return;
+        }
+
+        SensorAliasTargetId = sensor.Id;
+        SensorAliasTargetText = $"{sensor.DeviceName} / {sensor.SensorName}";
+        SensorAliasDraft = sensor.AliasText;
+    }
+
+    [RelayCommand]
+    private void SaveSensorAlias()
+    {
+        if (SensorAliasTargetId.Length == 0)
+        {
+            return;
+        }
+
+        var alias = SensorCatalogPreferences.NormalizeAlias(SensorAliasDraft);
+        if (alias.Length == 0)
+        {
+            _sensorAliases.Remove(SensorAliasTargetId);
+        }
+        else
+        {
+            _sensorAliases[SensorAliasTargetId] = alias;
+        }
+
+        SensorAliasDraft = alias;
+        ApplyAliasToCurrentItems(SensorAliasTargetId, alias);
+        SaveSensorCatalogPreferences();
+        UpdateSensorFilter();
+    }
+
+    [RelayCommand]
+    private void ClearSensorAlias()
+    {
+        SensorAliasDraft = string.Empty;
+        SaveSensorAlias();
+    }
+
+    [RelayCommand]
+    private void SelectPersistentHistoryRange(string? range)
+    {
+        SelectedPersistentHistoryRange = range is "24H" or "7D" or "30D" ? range : "1H";
+    }
+
+    [RelayCommand]
+    private Task RefreshPersistentHistoryAsync() =>
+        RefreshPersistentHistoryViewAsync(refreshCatalog: true);
+
+    [RelayCommand]
+    private async Task ExportPersistentHistoryRangeAsync()
+    {
+        var to = DateTimeOffset.UtcNow;
+        var from = to - PersistentHistoryRange(SelectedPersistentHistoryRange);
+        PersistentHistoryExportText = IsEnglishLanguage ? "EXPORTING..." : "正在导出…";
+        try
+        {
+            var result = await _persistentHistoryStore
+                .ExportRangeCsvAsync(from, to, cancellationToken: _samplingCancellation.Token)
+                .ConfigureAwait(true);
+            PersistentHistoryExportText = IsEnglishLanguage
+                ? $"SAVED · {result.ReadingCount} READINGS · {result.CsvPath}"
+                : $"已保存 · {result.ReadingCount} 条读数 · {result.CsvPath}";
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or NotSupportedException
+            or Microsoft.Data.Sqlite.SqliteException)
+        {
+            PersistentHistoryExportText = IsEnglishLanguage
+                ? $"EXPORT FAILED · {exception.GetType().Name}"
+                : $"导出失败 · {exception.GetType().Name}";
+        }
+        catch (OperationCanceledException) when (_samplingCancellation.IsCancellationRequested)
+        {
+            // Normal shutdown.
+        }
+    }
+
+    [RelayCommand]
+    private async Task CheckAndRepairHistoryDatabaseAsync()
+    {
+        if (HistoryMaintenanceBusy)
+        {
+            return;
+        }
+
+        HistoryMaintenanceBusy = true;
+        HistoryMaintenanceState = "CHECKING";
+        HistoryMaintenanceDetail = _persistentHistoryStore.FilePath;
+        try
+        {
+            var result = await _persistentHistoryStore
+                .CheckAndRepairAsync(_samplingCancellation.Token)
+                .ConfigureAwait(true);
+            HistoryMaintenanceState = result.Rebuilt ? "RECOVERED" : "HEALTHY";
+            HistoryMaintenanceDetail = result.PreservedDatabasePath ?? result.Diagnostic;
+            if (result.Rebuilt)
+            {
+                _persistentHistoryStore.ConsumeLastRecovery();
+                PersistentHistoryState = "RECOVERED";
+                PersistentHistorySensors = Array.Empty<PersistentHistorySensorItemViewModel>();
+                SelectedPersistentHistorySensor = null;
+                PersistentHistoryTrendPoints = Array.Empty<Point>();
+                _lastHistoryCatalogRefresh = DateTimeOffset.MinValue;
+            }
+
+            await RefreshPersistentHistoryViewAsync(refreshCatalog: true).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or NotSupportedException
+            or Microsoft.Data.Sqlite.SqliteException)
+        {
+            HistoryMaintenanceState = "ERROR";
+            HistoryMaintenanceDetail = exception.GetType().Name;
+        }
+        catch (OperationCanceledException) when (_samplingCancellation.IsCancellationRequested)
+        {
+            // Normal shutdown.
+        }
+        finally
+        {
+            HistoryMaintenanceBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task BackupHistoryDatabaseAsync()
+    {
+        if (HistoryMaintenanceBusy)
+        {
+            return;
+        }
+
+        HistoryMaintenanceBusy = true;
+        HistoryMaintenanceState = "BACKING UP";
+        try
+        {
+            var result = await _persistentHistoryStore
+                .CreateBackupAsync(_samplingCancellation.Token)
+                .ConfigureAwait(true);
+            HistoryMaintenanceState = result.Created ? "BACKED UP" : "ERROR";
+            HistoryMaintenanceDetail = result.BackupPath ?? result.Diagnostic ?? string.Empty;
+        }
+        catch (OperationCanceledException) when (_samplingCancellation.IsCancellationRequested)
+        {
+            // Normal shutdown.
+        }
+        finally
+        {
+            HistoryMaintenanceBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task CreateConfigurationBackupAsync()
+    {
+        if (ConfigurationBackupBusy)
+        {
+            return;
+        }
+
+        ConfigurationBackupBusy = true;
+        ConfigurationBackupState = "WORKING";
+        ConfigurationBackupDetail = string.Empty;
+        try
+        {
+            var backup = CaptureConfigurationBackup();
+            var result = await Task.Run(() => _configurationBackupService.Create(backup))
+                .ConfigureAwait(true);
+            ConfigurationBackupState = result.Saved ? "SAVED" : "ERROR";
+            ConfigurationBackupDetail = result.Path ?? result.Diagnostic ?? string.Empty;
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or NotSupportedException)
+        {
+            ConfigurationBackupState = "ERROR";
+            ConfigurationBackupDetail = exception.GetType().Name;
+        }
+        finally
+        {
+            ConfigurationBackupBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RestoreLatestConfigurationBackupAsync()
+    {
+        if (ConfigurationBackupBusy)
+        {
+            return;
+        }
+
+        ConfigurationBackupBusy = true;
+        ConfigurationBackupState = "WORKING";
+        ConfigurationBackupDetail = string.Empty;
+        try
+        {
+            var result = await Task.Run(_configurationBackupService.RestoreLatest)
+                .ConfigureAwait(true);
+            if (!result.Restored || result.Backup is null)
+            {
+                ConfigurationBackupState = "ERROR";
+                ConfigurationBackupDetail = result.Diagnostic ?? string.Empty;
+                return;
+            }
+
+            ApplyConfigurationBackup(result.Backup);
+            ConfigurationBackupState = "RESTORED";
+            ConfigurationBackupDetail = result.Path ?? string.Empty;
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or NotSupportedException)
+        {
+            ConfigurationBackupState = "ERROR";
+            ConfigurationBackupDetail = exception.GetType().Name;
+        }
+        finally
+        {
+            ConfigurationBackupBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// Called only after Settings has obtained a local path through Avalonia's
+    /// user-visible file picker.  This keeps cross-device settings transfer
+    /// explicit and never scans arbitrary folders at startup.
+    /// </summary>
+    public async Task ImportConfigurationBackupAsync(string? path)
+    {
+        if (ConfigurationBackupBusy)
+        {
+            return;
+        }
+
+        ConfigurationBackupBusy = true;
+        ConfigurationBackupState = "WORKING";
+        ConfigurationBackupDetail = string.Empty;
+        try
+        {
+            var result = await Task.Run(() => _configurationBackupService.RestoreFromFile(path))
+                .ConfigureAwait(true);
+            if (!result.Restored || result.Backup is null)
+            {
+                ConfigurationBackupState = "ERROR";
+                ConfigurationBackupDetail = result.Diagnostic ?? string.Empty;
+                return;
+            }
+
+            ApplyConfigurationBackup(result.Backup);
+            ConfigurationBackupState = "IMPORTED";
+            ConfigurationBackupDetail = result.Path ?? string.Empty;
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or NotSupportedException)
+        {
+            ConfigurationBackupState = "ERROR";
+            ConfigurationBackupDetail = exception.GetType().Name;
+        }
+        finally
+        {
+            ConfigurationBackupBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void RestoreSafeConfigurationDefaults()
+    {
+        if (ConfigurationBackupBusy)
+        {
+            return;
+        }
+
+        // This command is user initiated from Settings. It resets only this
+        // product's current-user preferences; hardware control remains absent.
+        ApplyConfigurationBackup(new ConfigurationBackup(
+            ConfigurationBackup.CurrentSchemaVersion,
+            DateTimeOffset.UtcNow,
+            DashboardUserPreferences.Default,
+            SensorCatalogPreferences.Default,
+            SensorAlertRuleSet.Default));
+        ConfigurationBackupState = "RESET";
+        ConfigurationBackupDetail = string.Empty;
+    }
+
+    [RelayCommand]
+    private void SelectAlertRuleDirection(string? direction)
+    {
+        AlertRuleDirection = string.Equals(direction, "Below", StringComparison.Ordinal)
+            ? "Below"
+            : "Above";
+    }
+
+    [RelayCommand]
+    private void SaveAlertRule()
+    {
+        var sensor = SelectedPersistentHistorySensor;
+        if (sensor is null ||
+            !TryParseFinite(AlertRuleWarningThreshold, out var warning) ||
+            !TryParseFinite(AlertRuleCriticalThreshold, out var critical) ||
+            !int.TryParse(AlertRuleDurationSeconds, NumberStyles.Integer, CultureInfo.InvariantCulture, out var duration) ||
+            !TryParseFinite(AlertRuleRecoveryHysteresis, out var hysteresis))
+        {
+            AlertRuleEditorState = "INVALID";
+            return;
+        }
+
+        _alertRules.TryGetValue(sensor.Id, out var existing);
+        var candidate = new SensorAlertRule(
+            sensor.Id,
+            sensor.DisplayName,
+            sensor.Unit,
+            IsAlertRuleBelow ? SensorAlertDirection.Below : SensorAlertDirection.Above,
+            warning,
+            critical,
+            duration,
+            hysteresis,
+            AlertRuleEnabled,
+            existing?.MutedUntil);
+        if (!SensorAlertRule.TryNormalize(candidate, out var normalized))
+        {
+            AlertRuleEditorState = "INVALID";
+            return;
+        }
+
+        _alertRules[sensor.Id] = normalized;
+        AlertRuleEditorState = "SAVED";
+        SaveAlertRules();
+        NotifyAlertRuleProperties();
+    }
+
+    [RelayCommand]
+    private void DeleteAlertRule()
+    {
+        if (SelectedPersistentHistorySensor is null)
+        {
+            return;
+        }
+
+        _alertRules.Remove(SelectedPersistentHistorySensor.Id);
+        AlertRuleEditorState = "DELETED";
+        SaveAlertRules();
+        LoadAlertRuleEditor(SelectedPersistentHistorySensor);
+        AlertRuleEditorState = "DELETED";
+        NotifyAlertRuleProperties();
+    }
+
+    [RelayCommand]
+    private void MuteAlertRuleOneHour()
+    {
+        if (SelectedPersistentHistorySensor is null ||
+            !_alertRules.TryGetValue(SelectedPersistentHistorySensor.Id, out var rule))
+        {
+            AlertRuleEditorState = "INVALID";
+            return;
+        }
+
+        _alertRules[rule.SensorId] = rule with { MutedUntil = DateTimeOffset.UtcNow.AddHours(1) };
+        AlertRuleEditorState = "MUTED";
+        SaveAlertRules();
+        NotifyAlertRuleProperties();
+    }
+
+    [RelayCommand]
+    private void AcknowledgeActiveAlerts()
+    {
+        _sensorAlertEvaluator.AcknowledgeAll();
+        AlertRuleEditorState = "ACKNOWLEDGED";
+        AddAlertEvent(
+            DateTimeOffset.UtcNow,
+            "INFO",
+            IsEnglishLanguage ? "Active custom alerts acknowledged." : "已确认当前自定义告警。");
+    }
+
+    [RelayCommand]
+    private async Task ExportHistoryAsync()
+    {
+        if (_snapshotHistory.Count == 0)
+        {
+            CsvPreviewText = IsEnglishLanguage
+                ? "No telemetry snapshots are available yet."
+                : "当前还没有可导出的遥测快照。";
+            CsvPreviewStatusText = IsEnglishLanguage ? "NO DATA" : "暂无数据";
+            return;
+        }
+
+        CsvPreviewStatusText = IsEnglishLanguage ? "EXPORTING..." : "正在导出…";
+        try
+        {
+            var result = await _historyExporter
+                .ExportAsync(_snapshotHistory.ToArray())
+                .ConfigureAwait(true);
+            CsvPreviewText = IsEnglishLanguage
+                ? $"CSV: {result.CsvPath}{Environment.NewLine}JSON: {result.JsonPath}"
+                : $"CSV：{result.CsvPath}{Environment.NewLine}JSON：{result.JsonPath}";
+            CsvPreviewStatusText = IsEnglishLanguage
+                ? $"SAVED · {result.SnapshotCount} SNAPSHOTS · {result.ReadingCount} READINGS"
+                : $"已保存 · {result.SnapshotCount} 个快照 · {result.ReadingCount} 条读数";
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or NotSupportedException)
+        {
+            CsvPreviewText = IsEnglishLanguage
+                ? $"Export failed: {exception.GetType().Name}"
+                : $"导出失败：{exception.GetType().Name}";
+            CsvPreviewStatusText = IsEnglishLanguage ? "EXPORT FAILED" : "导出失败";
+        }
+    }
+
+    [RelayCommand]
+    private async Task ExportDiagnosticReportAsync()
+    {
+        DiagnosticReportStatusText = IsEnglishLanguage ? "EXPORTING..." : "正在导出…";
+        try
+        {
+            var result = await _diagnosticReportExporter.ExportAsync(
+                new DiagnosticReportInput(
+                    _snapshotHistory.ToArray(),
+                    SelectedTelemetryMode,
+                    CurrentAlertState,
+                    AgentConnectionState,
+                    AgentIpcEnabled,
+                    _agentLogPath,
+                    SettingsPersistenceState,
+                    PersistentHistoryState,
+                    _runtimeSettings.SamplingInterval,
+                    _runtimeSettings.HistoryWindow)).ConfigureAwait(true);
+            DiagnosticReportStatusText = IsEnglishLanguage
+                ? $"SAVED · {result.SnapshotCount} SNAPSHOTS · {result.SensorCount} SENSORS"
+                : $"已保存 · {result.SnapshotCount} 个快照 · {result.SensorCount} 个传感器";
+            DiagnosticReportDetailText = IsEnglishLanguage
+                ? $"TEXT: {result.TextPath}{Environment.NewLine}JSON: {result.JsonPath}"
+                : $"文本：{result.TextPath}{Environment.NewLine}JSON：{result.JsonPath}";
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or NotSupportedException)
+        {
+            DiagnosticReportStatusText = IsEnglishLanguage ? "EXPORT FAILED" : "导出失败";
+            DiagnosticReportDetailText = exception.GetType().Name;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ExportComparisonCaptureAsync()
+    {
+        var snapshot = _snapshotHistory.LastOrDefault();
+        if (snapshot is null)
+        {
+            ComparisonCaptureStatusText = IsEnglishLanguage ? "NO SNAPSHOT" : "暂无快照";
+            ComparisonCaptureDetailText = IsEnglishLanguage
+                ? "Wait for a local snapshot before exporting a comparison capture."
+                : "请等待本机快照到达后再导出对照采样。";
+            return;
+        }
+
+        ComparisonCaptureStatusText = IsEnglishLanguage ? "EXPORTING..." : "正在导出…";
+        ComparisonCaptureDetailText = string.Empty;
+        try
+        {
+            var result = await _telemetryComparisonExporter.ExportAsync(
+                snapshot,
+                _runtimeSettings.SamplingInterval,
+                _samplingCancellation.Token).ConfigureAwait(true);
+            ComparisonCaptureStatusText = IsEnglishLanguage
+                ? $"SAVED · {result.ReadingCount} ROWS · {result.AvailableReadingCount} AVAILABLE"
+                : $"已保存 · {result.ReadingCount} 条 · {result.AvailableReadingCount} 条可用";
+            ComparisonCaptureDetailText = IsEnglishLanguage
+                ? $"CSV: {result.CsvPath}{Environment.NewLine}JSON: {result.JsonPath}{Environment.NewLine}REFERENCE TEMPLATE: {result.ReferenceTemplatePath}"
+                : $"CSV：{result.CsvPath}{Environment.NewLine}JSON：{result.JsonPath}{Environment.NewLine}外部参考模板：{result.ReferenceTemplatePath}";
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or NotSupportedException)
+        {
+            ComparisonCaptureStatusText = IsEnglishLanguage ? "EXPORT FAILED" : "导出失败";
+            ComparisonCaptureDetailText = exception.GetType().Name;
+        }
+    }
+
+    public async Task ImportTelemetryReferenceAsync(string referenceTemplatePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(referenceTemplatePath);
+        var snapshot = _snapshotHistory.LastOrDefault();
+        if (snapshot is null)
+        {
+            ComparisonCaptureStatusText = IsEnglishLanguage ? "NO SNAPSHOT" : "暂无快照";
+            ComparisonCaptureDetailText = IsEnglishLanguage
+                ? "Wait for a local snapshot before importing an external reference."
+                : "请等待本机快照到达后再导入外部参考值。";
+            return;
+        }
+
+        ComparisonCaptureStatusText = IsEnglishLanguage ? "COMPARING..." : "正在对照…";
+        ComparisonCaptureDetailText = string.Empty;
+        try
+        {
+            var result = await _telemetryReferenceComparisonService.CompareAsync(
+                snapshot,
+                referenceTemplatePath,
+                _samplingCancellation.Token).ConfigureAwait(true);
+            ComparisonCaptureStatusText = IsEnglishLanguage
+                ? $"COMPARED {result.ComparedCount} · MATCH {result.MatchCount} · VARIANCE {result.VarianceCount}"
+                : $"已对照 {result.ComparedCount} 项 · 匹配 {result.MatchCount} · 偏差 {result.VarianceCount}";
+            ComparisonCaptureDetailText = IsEnglishLanguage
+                ? $"Skipped {result.SkippedCount}{Environment.NewLine}REPORT: {result.ReportPath}"
+                : $"跳过 {result.SkippedCount} 项{Environment.NewLine}报告：{result.ReportPath}";
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or NotSupportedException
+            or FormatException)
+        {
+            ComparisonCaptureStatusText = IsEnglishLanguage ? "COMPARISON FAILED" : "对照失败";
+            ComparisonCaptureDetailText = exception.Message;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposeState, 1) != 0)
+        {
+            return;
+        }
+
+        DisposeMetricMotion();
+        _samplingCancellation.Cancel();
+        if (_localAgentPipeClient is not null)
+        {
+            _ = _localAgentPipeClient.DisposeAsync();
+        }
+
+        _localAgentHost?.Dispose();
+        _ = _lifetimeTask.ContinueWith(
+            _ =>
+            {
+                _gpuProvider?.Dispose();
+                _processorClockProvider?.Dispose();
+                _storageProvider?.Dispose();
+                _runtimeLhmProvider?.Dispose();
+                _lhmProvider?.Dispose();
+                _samplingCancellation.Dispose();
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        GC.SuppressFinalize(this);
+    }
+
+    private void StartLocalAgent()
+    {
+        if (!AgentIpcEnabled || !OperatingSystem.IsWindows())
+        {
+            AgentConnectionState = AgentIpcEnabled ? "UNSUPPORTED" : "LOCAL";
+            return;
+        }
+
+        var pipeName = $"{LocalAgentProcessHost.DefaultPipeName}.{Environment.ProcessId}.{Interlocked.Increment(ref _agentGeneration)}";
+        var host = new LocalAgentProcessHost(
+            requestElevation: true,
+            intervalMilliseconds: (int)Math.Round(
+                _runtimeSettings.SamplingInterval.TotalMilliseconds,
+                MidpointRounding.AwayFromZero),
+            pipeName: pipeName);
+        var startResult = host.TryStart();
+        _agentLogPath = startResult.LogPath;
+        if (!startResult.Started)
+        {
+            host.Dispose();
+            AgentConnectionState = "FALLBACK";
+            return;
+        }
+
+        _localAgentHost = host;
+        _localAgentPipeClient = new LocalAgentPipeClient(pipeName);
+        AgentConnectionState = startResult.State;
+    }
+
+    private async Task RestartLocalAgentAsync()
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        await _agentLifecycleGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var previousClient = Interlocked.Exchange(ref _localAgentPipeClient, null);
+            var previousHost = Interlocked.Exchange(ref _localAgentHost, null);
+            if (previousClient is not null)
+            {
+                await previousClient.DisposeAsync().ConfigureAwait(false);
+            }
+
+            previousHost?.Dispose();
+            if (AgentIpcEnabled)
+            {
+                await Dispatcher.UIThread.InvokeAsync(StartLocalAgent, DispatcherPriority.Background);
+            }
+            else
+            {
+                await Dispatcher.UIThread.InvokeAsync(
+                    () => AgentConnectionState = "LOCAL",
+                    DispatcherPriority.Background);
+            }
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidOperationException
+            or UnauthorizedAccessException
+            or System.ComponentModel.Win32Exception)
+        {
+            await Dispatcher.UIThread.InvokeAsync(
+                () => AgentConnectionState = "FALLBACK",
+                DispatcherPriority.Background);
+        }
+        finally
+        {
+            _agentLifecycleGate.Release();
+        }
+    }
+
+    private async Task RunSamplingAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                HardwareSnapshot snapshot;
+                var agentClient = _localAgentPipeClient;
+                var sampledByAgent = agentClient is not null;
+                if (agentClient is not null)
+                {
+                    try
+                    {
+                        snapshot = await agentClient
+                            .ReadSnapshotAsync(cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                    catch (IOException) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        // Never let a failed privileged sidecar freeze the dashboard. The
+                        // client keeps its pipe identity, so its next read can reconnect when
+                        // the existing Agent is still starting or briefly restarting. We do not
+                        // repeatedly create elevated processes from this hot sampling path.
+                        sampledByAgent = false;
+                        _agentReconnectBackoff.RecordFailure(DateTimeOffset.UtcNow);
+                        await Dispatcher.UIThread.InvokeAsync(
+                            () => AgentConnectionState = "FALLBACK",
+                            DispatcherPriority.Background);
+                        snapshot = await _samplingCoordinator
+                            .CaptureOnceAsync(cancellationToken)
+                            .ConfigureAwait(false);
+                    }
+                }
+                else
+                {
+                    snapshot = await _samplingCoordinator
+                        .CaptureOnceAsync(cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
+                if (sampledByAgent)
+                {
+                    _agentReconnectBackoff.Reset();
+                }
+
+                if (IsDisposed)
+                {
+                    break;
+                }
+
+                var continuity = _telemetryContinuityTracker.Observe(
+                    snapshot.CapturedAt,
+                    _runtimeSettings.SamplingInterval);
+                if (continuity.Kind is TelemetryContinuityKind.Gap or TelemetryContinuityKind.ClockReset)
+                {
+                    await Dispatcher.UIThread.InvokeAsync(
+                        () => ApplyTelemetryContinuityEvent(snapshot.CapturedAt, continuity),
+                        DispatcherPriority.Background);
+                }
+
+                // Keep the acquisition cadence independent from Avalonia rendering.
+                // At 250 ms we keep acquiring provider data, then coalesce adjacent
+                // snapshots into the newest visual update every 500 ms.
+                if (ShouldRefreshVisuals(snapshot.CapturedAt))
+                {
+                    await Dispatcher.UIThread.InvokeAsync(
+                        () =>
+                        {
+                            if (!IsDisposed)
+                            {
+                                if (sampledByAgent)
+                                {
+                                    AgentConnectionState = "CONNECTED";
+                                }
+
+                                ApplySnapshot(snapshot);
+                            }
+                        },
+                        DispatcherPriority.Background);
+                }
+
+                // The Agent stream itself is paced by its configured sampling interval. Adding
+                // a second delay here cut the visible refresh rate in half and could leave old
+                // snapshots buffered behind the latest hardware state.
+                if (!sampledByAgent)
+                {
+                    await Task.Delay(
+                            _runtimeSettings.SamplingInterval,
+                            TimeProvider.System,
+                            cancellationToken)
+                        .ConfigureAwait(false);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The window closed and disposed the view model.
+        }
+        catch (Exception exception)
+        {
+            if (IsDisposed || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            try
+            {
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    if (!IsDisposed)
+                    {
+                        ProviderHealthText = "STREAM ERROR";
+                        LastSampleText = exception.GetType().Name.ToUpperInvariant();
+                    }
+                });
+            }
+            catch (Exception) when (IsDisposed || cancellationToken.IsCancellationRequested)
+            {
+                // The dispatcher can shut down between the pre-check and the queued update.
+            }
+        }
+    }
+
+    private async Task RunSystemInventoryAsync(
+        ISystemInventoryService inventoryService,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var inventory = await inventoryService
+                .CaptureAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (!IsDisposed)
+                {
+                    ApplySystemInventory(inventory);
+                }
+            });
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The window closed before the one-time read-only inventory completed.
+        }
+        catch (Exception exception)
+        {
+            if (IsDisposed || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (!IsDisposed)
+                {
+                    LocalInventoryStatusText = "FAILED";
+                    LocalInventoryCapturedText = exception.GetType().Name.ToUpperInvariant();
+                }
+            });
+        }
+    }
+
+    private bool IsDisposed => Volatile.Read(ref _disposeState) != 0;
+
+    private void ApplyTelemetryContinuityEvent(
+        DateTimeOffset capturedAt,
+        TelemetryContinuityObservation observation)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        if (observation.Kind == TelemetryContinuityKind.ClockReset)
+        {
+            TelemetryContinuityState = "CLOCK RESET";
+            LastTelemetryGap = TimeSpan.Zero;
+            AddAlertEvent(
+                capturedAt,
+                "INFO",
+                IsEnglishLanguage
+                    ? "Telemetry source clock moved backwards; the live baseline was refreshed."
+                    : "遥测来源时钟发生回退；实时基线已刷新。");
+            return;
+        }
+
+        LastTelemetryGap = observation.Gap;
+        TelemetryContinuityState = "RESUMED";
+        AddAlertEvent(
+            capturedAt,
+            "INFO",
+            IsEnglishLanguage
+                ? $"Telemetry resumed after a {FormatTelemetryGap()} sampling gap."
+                : $"遥测在 {FormatTelemetryGap()} 采样间隙后恢复。");
+    }
+
+    private bool ShouldRefreshVisuals(DateTimeOffset capturedAt)
+    {
+        if (_runtimeSettings.SamplingInterval >= MinimumVisualRefreshInterval ||
+            _lastVisualSnapshotAt == DateTimeOffset.MinValue ||
+            capturedAt - _lastVisualSnapshotAt >= MinimumVisualRefreshInterval)
+        {
+            _lastVisualSnapshotAt = capturedAt;
+            return true;
+        }
+
+        return false;
+    }
+
+    private void ApplySnapshot(HardwareSnapshot snapshot)
+    {
+        if (TelemetryContinuityState == "WAITING")
+        {
+            TelemetryContinuityState = "CONTINUOUS";
+        }
+
+        _readingQualities.Clear();
+        foreach (var reading in snapshot.Readings)
+        {
+            _readingQualities[reading.SensorId] = reading.Quality;
+        }
+
+        _activeCpuTemperatureSensorId = PreferredSensorId(
+            RuntimeLenovoLegionTelemetryProvider.CpuTemperatureSensorId,
+            RuntimeLibreHardwareMonitorProvider.CpuTemperatureSensorId,
+            LibreHardwareMonitorLoopbackProvider.CpuTemperatureSensorId,
+            CpuTemperatureSensorId);
+        _activeCpuPowerSensorId = PreferredSensorId(
+            RuntimeLibreHardwareMonitorProvider.CpuPowerSensorId,
+            LibreHardwareMonitorLoopbackProvider.CpuPowerSensorId,
+            CpuPowerSensorId);
+        _activeCpuClockSensorId = PreferredSensorId(
+            RuntimeProcessorClockTelemetryProvider.CpuClockSensorId,
+            RuntimeLibreHardwareMonitorProvider.CpuClockSensorId,
+            RuntimeLibreHardwareMonitorProvider.CpuClockSensorId);
+        _activeGpuTemperatureSensorId = PreferredSensorId(
+            RuntimeGpuTelemetryProvider.GpuTemperatureSensorId,
+            RuntimeLenovoLegionTelemetryProvider.GpuTemperatureSensorId,
+            RuntimeLenovoLegionTelemetryProvider.GpuTemperatureSensorId);
+        _activeGpuFanRpmSensorId = PreferredSensorId(
+            RuntimeGpuTelemetryProvider.GpuFanRpmSensorId,
+            RuntimeLenovoLegionTelemetryProvider.GpuFanRpmSensorId,
+            RuntimeLenovoLegionTelemetryProvider.GpuFanRpmSensorId);
+        _activeStorageTemperatureSensorId = PreferredSensorId(
+            RuntimeStorageHealthTelemetryProvider.TemperatureSensorId,
+            RuntimeLibreHardwareMonitorProvider.StorageTemperatureSensorId,
+            LibreHardwareMonitorLoopbackProvider.StorageTemperatureSensorId,
+            StorageTemperatureSensorId);
+        _activeChassisFanSensorId = PreferredSensorId(
+            RuntimeLenovoLegionTelemetryProvider.CpuFanRpmSensorId,
+            RuntimeLibreHardwareMonitorProvider.ChassisFanSensorId,
+            LibreHardwareMonitorLoopbackProvider.ChassisFanSensorId,
+            FrontIntakeFanSensorId);
+
+        (CpuTemperatureDiagnosticState, CpuTemperatureDiagnosticDetailText) =
+            BuildCpuTemperatureDiagnostics(snapshot);
+
+        CpuUsage = ReadingValue(snapshot, CpuUtilizationSensorId);
+        CpuTemperature = RoundedReading(snapshot, _activeCpuTemperatureSensorId);
+        CpuPower = RoundedReading(snapshot, _activeCpuPowerSensorId);
+        CpuClockMegahertz = ReadingValue(snapshot, _activeCpuClockSensorId);
+        GpuUsage = ReadingValue(snapshot, GpuUtilizationSensorId);
+        GpuTemperature = RoundedReading(snapshot, _activeGpuTemperatureSensorId);
+        GpuPower = RoundedReading(snapshot, GpuPowerSensorId);
+        GpuClockMegahertz = ReadingValue(snapshot, GpuClockSensorId);
+        GpuFanRpm = RoundedReading(snapshot, _activeGpuFanRpmSensorId);
+        GpuFanPercent = IsCurrentReading(GpuFanPercentSensorId)
+            ? RoundedReading(snapshot, GpuFanPercentSensorId)
+            : 0;
+        GpuDedicatedMemoryUsageBytes = ReadingValue(snapshot, GpuDedicatedMemoryUsageSensorId);
+        GpuDedicatedMemoryCapacityBytes = ReadingValue(snapshot, GpuDedicatedMemoryCapacitySensorId);
+        MemoryUsage = RoundedReading(snapshot, MemoryUtilizationSensorId);
+        MemoryUsedBytes = ReadingValue(snapshot, MemoryUsedBytesSensorId);
+        MemoryAvailableBytes = ReadingValue(snapshot, MemoryAvailableBytesSensorId);
+        MemoryTotalBytes = ReadingValue(snapshot, MemoryTotalBytesSensorId);
+        MemoryConfiguredDataRate = ReadingValue(snapshot, MemoryConfiguredDataRateSensorId);
+        StorageTemperature = RoundedReading(snapshot, _activeStorageTemperatureSensorId);
+        StorageActive = RoundedReading(snapshot, StorageActiveSensorId);
+        StorageReadBytesPerSecond = ReadingValue(snapshot, StorageReadSensorId);
+        StorageWriteBytesPerSecond = ReadingValue(snapshot, StorageWriteSensorId);
+        NetworkReceiveBytesPerSecond = ReadingValue(snapshot, NetworkReceiveSensorId);
+        NetworkTransmitBytesPerSecond = ReadingValue(snapshot, NetworkTransmitSensorId);
+        SystemDriveFreeSpacePercent = RoundedReading(snapshot, SystemDriveFreeSpaceSensorId);
+        FrontIntakeFanRpm = RoundedReading(snapshot, _activeChassisFanSensorId);
+        FrontIntakeFanPercent = 0;
+        RetargetMetricMotion();
+
+        var displayedProviders = snapshot.Providers
+            .Where(provider => IsSimulationFallbackEnabled || !string.Equals(
+                provider.ProviderId,
+                SimulatedHardwareProvider.ProviderId,
+                StringComparison.Ordinal))
+            .ToArray();
+        ProviderDisplayName = displayedProviders.Length == 0
+            ? "No provider"
+            : string.Join(" + ", displayedProviders.Select(static provider => provider.DisplayName));
+        ProviderHealthText = AggregateProviderHealth(snapshot.Providers)
+            .ToString()
+            .ToUpperInvariant();
+        SampleSequenceText = $"SEQ {snapshot.Sequence:000000}";
+        LastSampleText = snapshot.CapturedAt
+            .ToLocalTime()
+            .ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        SensorCountText = $"{snapshot.Sensors.Count} SENSORS";
+        DeviceCountText = $"{snapshot.Devices.Count} DEVICES";
+        GoodSensorCountText =
+            $"{snapshot.Readings.Count(reading => reading.Quality == SensorQuality.Good)} / " +
+            $"{snapshot.Readings.Count} GOOD";
+        FanControlCapabilityText =
+            $"LOCKED / {snapshot.Devices.Count(device => device.Capabilities.HasFlag(HardwareCapability.FanControl))} DEVICES";
+        var gpuProviderStatus = snapshot.Providers.FirstOrDefault(provider =>
+            string.Equals(provider.ProviderId, RuntimeGpuTelemetryProvider.ProviderId, StringComparison.Ordinal));
+        GpuTelemetryCapabilityText = gpuProviderStatus?.Health switch
+        {
+            ProviderHealth.Healthy => "AVAILABLE / READ ONLY",
+            ProviderHealth.Degraded => "DEGRADED / READ ONLY",
+            ProviderHealth.Unavailable => "UNAVAILABLE",
+            _ => OperatingSystem.IsWindows() ? "CHECKING" : "NOT AVAILABLE / THIS OS",
+        };
+        var storageProviderStatus = snapshot.Providers.FirstOrDefault(provider =>
+            string.Equals(provider.ProviderId, RuntimeStorageTelemetryProvider.ProviderId, StringComparison.Ordinal));
+        StorageTelemetryCapabilityText = storageProviderStatus?.Health switch
+        {
+            ProviderHealth.Healthy => "AVAILABLE / READ ONLY",
+            ProviderHealth.Degraded => "DEGRADED / READ ONLY",
+            ProviderHealth.Unavailable => "UNAVAILABLE",
+            _ => OperatingSystem.IsWindows() ? "CHECKING" : "NOT AVAILABLE / THIS OS",
+        };
+        var directLhmProviderStatus = snapshot.Providers.FirstOrDefault(provider =>
+            string.Equals(provider.ProviderId, RuntimeLibreHardwareMonitorProvider.ProviderId, StringComparison.Ordinal));
+        var lhmProviderStatus = snapshot.Providers.FirstOrDefault(provider =>
+            string.Equals(provider.ProviderId, LibreHardwareMonitorLoopbackProvider.ProviderId, StringComparison.Ordinal));
+        LhmTelemetryCapabilityText = directLhmProviderStatus?.Health switch
+        {
+            ProviderHealth.Healthy => "AVAILABLE / DIRECT READ",
+            ProviderHealth.Degraded => "PARTIAL / DIRECT READ",
+            ProviderHealth.Unavailable => lhmProviderStatus?.Health switch
+            {
+                ProviderHealth.Healthy => "AVAILABLE / LOOPBACK GET",
+                ProviderHealth.Degraded => "PARTIAL / LOOPBACK GET",
+                _ => "DIRECT SENSORS UNAVAILABLE",
+            },
+            _ => lhmProviderStatus?.Health switch
+            {
+                ProviderHealth.Healthy => "AVAILABLE / LOOPBACK GET",
+                ProviderHealth.Degraded => "PARTIAL / LOOPBACK GET",
+                ProviderHealth.Unavailable => "LHM NOT DETECTED",
+                _ => OperatingSystem.IsWindows() ? "CHECKING DIRECT SENSORS" : "NOT AVAILABLE / THIS OS",
+            },
+        };
+
+        HardwareDevices = snapshot.Devices
+            .Select(static device => HardwareDeviceItemViewModel.From(device))
+            .ToArray();
+        var devicesById = snapshot.Devices.ToDictionary(static device => device.Id, StringComparer.Ordinal);
+        var readingsById = snapshot.Readings.ToDictionary(
+            static reading => reading.SensorId,
+            StringComparer.Ordinal);
+        AllSensorReadings = snapshot.Sensors
+            .Where(sensor => devicesById.ContainsKey(sensor.DeviceId) && readingsById.ContainsKey(sensor.Id))
+            .Select(sensor => SensorReadingItemViewModel.From(
+                sensor,
+                readingsById[sensor.Id],
+                devicesById[sensor.DeviceId],
+                _favoriteSensorIds.Contains(sensor.Id),
+                _sensorAliases.GetValueOrDefault(sensor.Id)))
+            .OrderByDescending(static sensor => sensor.IsFavorite)
+            .ThenBy(static sensor => sensor.DeviceKind, StringComparer.Ordinal)
+            .ThenBy(static sensor => sensor.DeviceName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(static sensor => sensor.SensorName, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        UpdateSensorFilter();
+        _ = PersistSnapshotHistoryAsync(snapshot);
+
+        var historyCapacity = RetainedHistoryCapacity;
+
+        EnqueueCapped(_snapshotHistory, snapshot, Math.Min(historyCapacity, MaximumRetainedSnapshots));
+
+        if (IsCurrentReading(CpuUtilizationSensorId))
+        {
+            UpdateTrend(_cpuHistory, CpuUsage, historyCapacity);
+        }
+
+        if (IsCurrentReading(GpuUtilizationSensorId))
+        {
+            UpdateTrend(_gpuHistory, GpuUsage, historyCapacity);
+        }
+
+        if (IsCurrentReading(_activeCpuTemperatureSensorId))
+        {
+            UpdateTrend(_cpuTemperatureHistory, CpuTemperature, historyCapacity);
+        }
+
+        if (IsCurrentReading(_activeGpuTemperatureSensorId))
+        {
+            UpdateTrend(_gpuTemperatureHistory, GpuTemperature, historyCapacity);
+        }
+
+        if (IsCurrentReading(MemoryUtilizationSensorId))
+        {
+            UpdateTrend(_memoryHistory, MemoryUsage, historyCapacity);
+        }
+
+        if (IsCurrentReading(StorageActiveSensorId))
+        {
+            UpdateTrend(_storageActivityHistory, StorageActive, historyCapacity);
+        }
+
+        if (IsCurrentReading(StorageReadSensorId))
+        {
+            UpdateTrend(_storageReadHistory, StorageReadBytesPerSecond, historyCapacity);
+        }
+
+        if (IsCurrentReading(StorageWriteSensorId))
+        {
+            UpdateTrend(_storageWriteHistory, StorageWriteBytesPerSecond, historyCapacity);
+        }
+
+        if (IsCurrentReading(NetworkReceiveSensorId))
+        {
+            UpdateTrend(_networkReceiveHistory, NetworkReceiveBytesPerSecond, historyCapacity);
+        }
+
+        if (IsCurrentReading(NetworkTransmitSensorId))
+        {
+            UpdateTrend(_networkTransmitHistory, NetworkTransmitBytesPerSecond, historyCapacity);
+        }
+
+        var liveLoadSample = new HistorySample(
+            snapshot.CapturedAt,
+            CurrentSnapshotValue(snapshot, CpuUtilizationSensorId),
+            CurrentSnapshotValue(snapshot, GpuUtilizationSensorId),
+            CurrentSnapshotValue(snapshot, MemoryUtilizationSensorId),
+            CurrentSnapshotValue(snapshot, StorageActiveSensorId),
+            CurrentSnapshotValue(snapshot, StorageReadSensorId),
+            CurrentSnapshotValue(snapshot, StorageWriteSensorId),
+            CurrentSnapshotValue(snapshot, NetworkReceiveSensorId),
+            CurrentSnapshotValue(snapshot, NetworkTransmitSensorId));
+
+        if (liveLoadSample.HasMetric)
+        {
+            EnqueueCapped(
+                _historySamples,
+                liveLoadSample,
+                historyCapacity);
+        }
+
+        CpuTrendPoints = ToTrendPoints(_cpuHistory);
+        GpuTrendPoints = ToTrendPoints(_gpuHistory);
+        CpuTemperatureTrendPoints = ToTrendPoints(_cpuTemperatureHistory, TelemetryVisualScales.TemperatureCelsiusMaximum);
+        GpuTemperatureTrendPoints = ToTrendPoints(_gpuTemperatureHistory, TelemetryVisualScales.TemperatureCelsiusMaximum);
+        MemoryTrendPoints = ToTrendPoints(_memoryHistory);
+        StorageActivityTrendPoints = ToTrendPoints(_storageActivityHistory);
+        UpdateLiveLoadTrendPoints();
+        UpdateStorageTrendPoints();
+        UpdateNetworkTrendPoints();
+        HistorySampleCountText = $"{_historySamples.Count} / {historyCapacity} POINTS";
+        HistorySpanText = FormatHistorySpan();
+        EvaluateAlerts(snapshot);
+        NotifyReadingDisplayProperties();
+    }
+
+    private async Task PersistSnapshotHistoryAsync(HardwareSnapshot snapshot)
+    {
+        if (Interlocked.Exchange(ref _historyWriteInProgress, 1) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await _persistentHistoryStore.AppendSnapshotAsync(
+                    snapshot,
+                    _favoriteSensorIds,
+                    _samplingCancellation.Token)
+                .ConfigureAwait(false);
+            var recovery = _persistentHistoryStore.ConsumeLastRecovery();
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            var state = recovery?.Rebuilt == true
+                ? "RECOVERED"
+                : result.Written
+                ? "ACTIVE"
+                : result.Diagnostic?.Contains("interval", StringComparison.OrdinalIgnoreCase) == true
+                    ? "SKIPPED"
+                    : result.Diagnostic?.Contains("numeric", StringComparison.OrdinalIgnoreCase) == true
+                        ? "NO DATA"
+                        : "ERROR";
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!IsDisposed)
+                {
+                    PersistentHistoryState = state;
+                    if (recovery?.Rebuilt == true)
+                    {
+                        HistoryMaintenanceState = "RECOVERED";
+                        HistoryMaintenanceDetail = recovery.PreservedDatabasePath ?? recovery.Diagnostic;
+                    }
+                    if (result.Written && (IsHistoryPage || PersistentHistorySensors.Count == 0))
+                    {
+                        var refreshCatalog = PersistentHistorySensors.Count == 0 ||
+                            DateTimeOffset.UtcNow - _lastHistoryCatalogRefresh > TimeSpan.FromMinutes(1);
+                        _ = RefreshPersistentHistoryViewAsync(refreshCatalog);
+                    }
+                }
+            });
+        }
+        catch (OperationCanceledException) when (_samplingCancellation.IsCancellationRequested)
+        {
+            // Normal shutdown.
+        }
+        finally
+        {
+            Volatile.Write(ref _historyWriteInProgress, 0);
+        }
+    }
+
+    private async Task RefreshPersistentHistoryViewAsync(bool refreshCatalog)
+    {
+        if (IsDisposed || Interlocked.Exchange(ref _historyViewRefreshInProgress, 1) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var sensorItems = PersistentHistorySensors;
+            if (refreshCatalog || sensorItems.Count == 0)
+            {
+                var aliases = new Dictionary<string, string>(_sensorAliases, StringComparer.Ordinal);
+                var catalog = await _persistentHistoryStore
+                    .ListSensorsAsync(cancellationToken: _samplingCancellation.Token)
+                    .ConfigureAwait(false);
+                sensorItems = catalog
+                    .Select(sensor => PersistentHistorySensorItemViewModel.From(sensor, aliases))
+                    .OrderByDescending(sensor => _favoriteSensorIds.Contains(sensor.Id))
+                    .ThenBy(static sensor => sensor.DeviceName, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(static sensor => sensor.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                _lastHistoryCatalogRefresh = DateTimeOffset.UtcNow;
+            }
+
+            var previousId = SelectedPersistentHistorySensor?.Id;
+            var selected = sensorItems.FirstOrDefault(sensor =>
+                    string.Equals(sensor.Id, previousId, StringComparison.Ordinal)) ??
+                sensorItems.FirstOrDefault(sensor =>
+                    string.Equals(sensor.Id, CpuUtilizationSensorId, StringComparison.Ordinal)) ??
+                sensorItems.FirstOrDefault(sensor => _favoriteSensorIds.Contains(sensor.Id)) ??
+                sensorItems.FirstOrDefault();
+            if (selected is null)
+            {
+                await Dispatcher.UIThread.InvokeAsync(() =>
+                {
+                    PersistentHistorySensors = sensorItems;
+                    SelectedPersistentHistorySensor = null;
+                    PersistentHistoryTrendPoints = Array.Empty<Point>();
+                    PersistentHistoryPointCountText = "0 POINTS";
+                    PersistentHistoryMinimumText = "--";
+                    PersistentHistoryMaximumText = "--";
+                    PersistentHistorySeriesStatus = IsEnglishLanguage
+                        ? "NO STORED SENSORS"
+                        : "暂无已存储传感器";
+                });
+                return;
+            }
+
+            var to = DateTimeOffset.UtcNow;
+            var from = to - PersistentHistoryRange(SelectedPersistentHistoryRange);
+            var usesHourlyAggregation = to - from > TelemetryHistoryStore.RawRetention;
+            var points = await _persistentHistoryStore
+                .ReadSeriesAsync(selected.Id, from, to, cancellationToken: _samplingCancellation.Token)
+                .ConfigureAwait(false);
+            var graph = ToPersistentHistoryPoints(points, from, to, out var minimum, out var maximum);
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                PersistentHistorySensors = sensorItems;
+                SelectedPersistentHistorySensor = selected;
+                PersistentHistoryTrendPoints = graph;
+                PersistentHistoryPointCountText = $"{points.Count} POINTS";
+                PersistentHistoryMinimumText = minimum is null
+                    ? "MIN --"
+                    : $"MIN {FormatPersistentHistoryValue(minimum.Value, selected.UnitText)}";
+                PersistentHistoryMaximumText = maximum is null
+                    ? "MAX --"
+                    : $"MAX {FormatPersistentHistoryValue(maximum.Value, selected.UnitText)}";
+                PersistentHistoryStartText = $"-{SelectedPersistentHistoryRange}";
+                PersistentHistoryEndText = "NOW";
+                PersistentHistorySeriesStatus = points.Count == 0
+                    ? IsEnglishLanguage ? "NO DATA IN SELECTED RANGE" : "所选范围暂无数据"
+                    : IsEnglishLanguage
+                        ? usesHourlyAggregation
+                            ? $"SQLITE HOURLY AVERAGE · {selected.Id}"
+                            : $"SQLITE RAW SERIES · {selected.Id}"
+                        : usesHourlyAggregation
+                            ? $"SQLite 小时均值 · {selected.Id}"
+                            : $"SQLite 原始曲线 · {selected.Id}";
+            });
+        }
+        catch (OperationCanceledException) when (_samplingCancellation.IsCancellationRequested)
+        {
+            // Normal shutdown.
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or NotSupportedException
+            or Microsoft.Data.Sqlite.SqliteException)
+        {
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                PersistentHistoryTrendPoints = Array.Empty<Point>();
+                PersistentHistorySeriesStatus = IsEnglishLanguage
+                    ? $"HISTORY QUERY FAILED · {exception.GetType().Name}"
+                    : $"历史查询失败 · {exception.GetType().Name}";
+            });
+        }
+        finally
+        {
+            Volatile.Write(ref _historyViewRefreshInProgress, 0);
+        }
+    }
+
+    private void ApplySystemInventory(SystemInventorySnapshot inventory)
+    {
+        LocalOperatingSystemText =
+            $"{inventory.OperatingSystem.Description} · {inventory.OperatingSystem.Version}";
+        LocalArchitectureText =
+            $"OS {inventory.OperatingSystem.OperatingSystemArchitecture} · " +
+            $"PROCESS {inventory.OperatingSystem.ProcessArchitecture}";
+        LocalMachineText = JoinAvailableValues(
+            inventory.Machine.Manufacturer,
+            inventory.Machine.ManufacturerStatus,
+            inventory.Machine.Model,
+            inventory.Machine.ModelStatus);
+        LocalProcessorText =
+            $"{FormatInventoryValue(inventory.Processor.Model, inventory.Processor.ModelStatus)} · " +
+            $"{inventory.Processor.LogicalProcessorCount} LOGICAL";
+        LocalMemoryText = inventory.Memory.Status.IsAvailable
+            ? FormatBytes(inventory.Memory.TotalPhysicalBytes!.Value)
+            : inventory.Memory.Status.State.ToString().ToUpperInvariant();
+        LocalFixedDrives = inventory.FixedDrives
+            .Select(static drive => new SystemDriveItemViewModel(
+                drive.Name,
+                FormatBytes((ulong)drive.TotalBytes),
+                $"{FormatBytes((ulong)drive.AvailableBytes)} FREE"))
+            .ToArray();
+        LocalNetworkAdapters = inventory.ActiveNetworkAdapters
+            .Select(static adapter => new SystemNetworkItemViewModel(
+                adapter.Name,
+                adapter.State.ToString().ToUpperInvariant(),
+                FormatLinkSpeed(adapter.SpeedBitsPerSecond)))
+            .ToArray();
+        LocalInventoryCapturedText = inventory.CapturedAt
+            .ToLocalTime()
+            .ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+        LocalInventoryStatusText = "AVAILABLE";
+    }
+
+    private void UpdateSensorFilter()
+    {
+        var query = SensorSearchText.Trim();
+        VisibleSensorReadings = AllSensorReadings
+            .Where(sensor => !ShowFavoriteSensorsOnly || sensor.IsFavorite)
+            .Where(sensor => SelectedSensorTypeFilter == "All" ||
+                string.Equals(sensor.SensorKind, SelectedSensorTypeFilter, StringComparison.Ordinal))
+            .Where(sensor => SelectedSensorDeviceFilter == "All" ||
+                string.Equals(sensor.DeviceKind, SelectedSensorDeviceFilter, StringComparison.Ordinal))
+            .Where(sensor => query.Length == 0 ||
+                sensor.SearchIndex.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(static sensor => sensor.IsFavorite)
+            .ThenBy(static sensor => sensor.DeviceKind, StringComparer.Ordinal)
+            .ThenBy(static sensor => sensor.DeviceName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(static sensor => sensor.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private void ApplyAliasToCurrentItems(string sensorId, string alias)
+    {
+        foreach (var item in AllSensorReadings.Where(item =>
+                     string.Equals(item.Id, sensorId, StringComparison.Ordinal)))
+        {
+            item.AliasText = alias;
+        }
+    }
+
+    private bool IsCurrentReading(string sensorId) =>
+        _readingQualities.TryGetValue(sensorId, out var quality) &&
+        quality is SensorQuality.Good or SensorQuality.Estimated;
+
+    private string PreferredSensorId(
+        string preferredSensorId,
+        string secondarySensorId,
+        string fallbackSensorId) =>
+        IsCurrentReading(preferredSensorId)
+            ? preferredSensorId
+            : IsCurrentReading(secondarySensorId)
+                ? secondarySensorId
+                : fallbackSensorId;
+
+    private string PreferredSensorId(
+        string preferredSensorId,
+        string secondarySensorId,
+        string tertiarySensorId,
+        string fallbackSensorId) =>
+        IsCurrentReading(preferredSensorId)
+            ? preferredSensorId
+            : IsCurrentReading(secondarySensorId)
+                ? secondarySensorId
+                : IsCurrentReading(tertiarySensorId)
+                    ? tertiarySensorId
+                    : fallbackSensorId;
+
+    private string FormatIntegerReading(string sensorId, int value, string suffix) =>
+        IsCurrentReading(sensorId) ? $"{value}{suffix}" : "--";
+
+    private string FormatDecimalReading(string sensorId, double value, string suffix) =>
+        IsCurrentReading(sensorId)
+            ? $"{value.ToString("0.0", CultureInfo.InvariantCulture)}{suffix}"
+            : "--";
+
+    private string FormatClockReading(string sensorId, double megahertz) =>
+        IsCurrentReading(sensorId)
+            ? $"{(megahertz / 1_000d).ToString("0.00", CultureInfo.InvariantCulture)} GHz"
+            : "-- GHz";
+
+    private string FormatGaugePercentage(string sensorId, double value) =>
+        IsCurrentReading(sensorId)
+            ? $"{Math.Clamp((int)Math.Round(value, MidpointRounding.AwayFromZero), 0, 100)}%"
+            : "--";
+
+    private string FormatGaugeNumber(string sensorId, double value) =>
+        IsCurrentReading(sensorId)
+            ? Math.Clamp((int)Math.Round(value, MidpointRounding.AwayFromZero), 0, 100)
+                .ToString(CultureInfo.InvariantCulture)
+            : "--";
+
+    private string FormatGaugeUnit(string sensorId) => IsCurrentReading(sensorId) ? "%" : string.Empty;
+
+    private string FormatByteReading(string sensorId, double value) =>
+        IsCurrentReading(sensorId) && value >= 0d
+            ? FormatBytes(ToByteCount(value))
+            : "--";
+
+    private (string State, string Detail) BuildCpuTemperatureDiagnostics(HardwareSnapshot snapshot)
+    {
+        var lenovoReading = snapshot.Readings.FirstOrDefault(reading => string.Equals(
+            reading.SensorId,
+            RuntimeLenovoLegionTelemetryProvider.CpuTemperatureSensorId,
+            StringComparison.Ordinal));
+        var directReading = snapshot.Readings.FirstOrDefault(reading => string.Equals(
+            reading.SensorId,
+            RuntimeLibreHardwareMonitorProvider.CpuTemperatureSensorId,
+            StringComparison.Ordinal));
+        var loopbackReading = snapshot.Readings.FirstOrDefault(reading => string.Equals(
+            reading.SensorId,
+            LibreHardwareMonitorLoopbackProvider.CpuTemperatureSensorId,
+            StringComparison.Ordinal));
+        if (IsCurrentReading(RuntimeLenovoLegionTelemetryProvider.CpuTemperatureSensorId))
+        {
+            return (
+                "DIRECT",
+                lenovoReading?.Diagnostic ?? "Lenovo firmware CPU temperature is current.");
+        }
+
+        if (IsCurrentReading(RuntimeLibreHardwareMonitorProvider.CpuTemperatureSensorId))
+        {
+            return (
+                "DIRECT",
+                directReading?.Diagnostic ?? "Direct LibreHardwareMonitor CPU temperature is current.");
+        }
+
+        if (IsCurrentReading(LibreHardwareMonitorLoopbackProvider.CpuTemperatureSensorId))
+        {
+            return (
+                "LOOPBACK",
+                loopbackReading?.Diagnostic ?? "LibreHardwareMonitor loopback CPU temperature is current.");
+        }
+
+        if (IsCurrentReading(CpuTemperatureSensorId))
+        {
+            return ("SIMULATED", "Simulation mode is enabled; this is not a local CPU temperature.");
+        }
+
+        var detail = lenovoReading?.Diagnostic ?? directReading?.Diagnostic ?? loopbackReading?.Diagnostic ??
+            "No local CPU temperature reading was returned.";
+
+        if (!_localSensorAccessReadiness.IsHardwareAccessDriverDetected)
+        {
+            return ("DRIVER_MISSING", detail);
+        }
+
+        if (!AgentIpcEnabled)
+        {
+            return ("AGENT_DISABLED", detail);
+        }
+
+        return ("FIRMWARE_UNAVAILABLE", detail);
+    }
+
+    private void NotifyReadingDisplayProperties()
+    {
+        OnPropertyChanged(nameof(CpuUsageText));
+        OnPropertyChanged(nameof(CpuGaugeValueText));
+        OnPropertyChanged(nameof(CpuGaugeNumberText));
+        OnPropertyChanged(nameof(CpuGaugeUnitText));
+        OnPropertyChanged(nameof(CpuUsageValueText));
+        OnPropertyChanged(nameof(CpuUsageUnitText));
+        OnPropertyChanged(nameof(CpuUsageSourceText));
+        OnPropertyChanged(nameof(CpuTemperatureText));
+        OnPropertyChanged(nameof(CpuPowerText));
+        OnPropertyChanged(nameof(CpuClockText));
+        OnPropertyChanged(nameof(IsCpuClockAvailable));
+        OnPropertyChanged(nameof(CpuClockSourceText));
+        OnPropertyChanged(nameof(CpuClockTooltipText));
+        OnPropertyChanged(nameof(CpuCoolingFanRpmText));
+        OnPropertyChanged(nameof(IsCpuCoolingFanRpmAvailable));
+        OnPropertyChanged(nameof(CpuCoolingFanTooltipText));
+        OnPropertyChanged(nameof(CpuTemperatureSourceText));
+        OnPropertyChanged(nameof(CpuTemperatureSourceValueText));
+        OnPropertyChanged(nameof(CpuTemperatureAvailabilityText));
+        OnPropertyChanged(nameof(IsCpuTemperatureAvailable));
+        OnPropertyChanged(nameof(LocalSensorAccessStatusText));
+        OnPropertyChanged(nameof(LocalSensorAccessDetailText));
+        OnPropertyChanged(nameof(CpuPowerSourceValueText));
+        OnPropertyChanged(nameof(GpuUsageText));
+        OnPropertyChanged(nameof(GpuGaugeValueText));
+        OnPropertyChanged(nameof(GpuGaugeNumberText));
+        OnPropertyChanged(nameof(GpuGaugeUnitText));
+        OnPropertyChanged(nameof(GpuUsageValueText));
+        OnPropertyChanged(nameof(GpuUsageUnitText));
+        OnPropertyChanged(nameof(GpuUsageSourceText));
+        OnPropertyChanged(nameof(GpuTemperatureText));
+        OnPropertyChanged(nameof(GpuPowerText));
+        OnPropertyChanged(nameof(GpuClockText));
+        OnPropertyChanged(nameof(IsGpuClockAvailable));
+        OnPropertyChanged(nameof(GpuClockSourceText));
+        OnPropertyChanged(nameof(GpuClockTooltipText));
+        OnPropertyChanged(nameof(GpuFanText));
+        OnPropertyChanged(nameof(GpuFanRpmOnlyText));
+        OnPropertyChanged(nameof(IsGpuFanRpmAvailable));
+        OnPropertyChanged(nameof(GpuFanTooltipText));
+        OnPropertyChanged(nameof(GpuSensorSourceText));
+        OnPropertyChanged(nameof(IsGpuTemperatureAvailable));
+        OnPropertyChanged(nameof(GpuFanSourceText));
+        OnPropertyChanged(nameof(GpuFanDutyText));
+        OnPropertyChanged(nameof(IsGpuFanPercentAvailable));
+        OnPropertyChanged(nameof(GpuMemoryUsageText));
+        OnPropertyChanged(nameof(GpuMemoryCompactText));
+        OnPropertyChanged(nameof(GpuMemorySourceText));
+        OnPropertyChanged(nameof(MemoryUsageText));
+        OnPropertyChanged(nameof(MemoryUsageValueText));
+        OnPropertyChanged(nameof(MemoryGaugeNumberText));
+        OnPropertyChanged(nameof(MemoryGaugeUnitText));
+        OnPropertyChanged(nameof(MemoryUsageUnitText));
+        OnPropertyChanged(nameof(MemoryUsageSourceText));
+        OnPropertyChanged(nameof(MemoryUsedBytesText));
+        OnPropertyChanged(nameof(MemoryAvailableBytesText));
+        OnPropertyChanged(nameof(MemoryCapacityText));
+        OnPropertyChanged(nameof(MemoryConfiguredDataRateText));
+        OnPropertyChanged(nameof(MemoryConfiguredDataRateSourceText));
+        OnPropertyChanged(nameof(MemoryConfiguredDataRateTooltipText));
+        OnPropertyChanged(nameof(StorageSummaryText));
+        OnPropertyChanged(nameof(StorageTemperatureText));
+        OnPropertyChanged(nameof(IsStorageTemperatureAvailable));
+        OnPropertyChanged(nameof(StorageSensorSourceText));
+        OnPropertyChanged(nameof(StorageActiveText));
+        OnPropertyChanged(nameof(StorageGaugeNumberText));
+        OnPropertyChanged(nameof(StorageGaugeUnitText));
+        OnPropertyChanged(nameof(StorageReadText));
+        OnPropertyChanged(nameof(StorageWriteText));
+        OnPropertyChanged(nameof(NetworkReceiveText));
+        OnPropertyChanged(nameof(NetworkTransmitText));
+        OnPropertyChanged(nameof(SystemDriveFreeSpaceText));
+        OnPropertyChanged(nameof(SystemDriveFreeSpaceValueText));
+        OnPropertyChanged(nameof(SystemDriveGaugeNumberText));
+        OnPropertyChanged(nameof(SystemDriveGaugeUnitText));
+        OnPropertyChanged(nameof(FrontIntakeFanText));
+        OnPropertyChanged(nameof(ChassisFanSourceText));
+        OnPropertyChanged(nameof(ChassisFanDutyText));
+        OnPropertyChanged(nameof(CombinedPowerText));
+        OnPropertyChanged(nameof(CombinedPowerSourceText));
+        OnPropertyChanged(nameof(CpuThermalMarginText));
+        OnPropertyChanged(nameof(GpuThermalMarginText));
+        OnPropertyChanged(nameof(ThermalStateText));
+        OnPropertyChanged(nameof(IsThermalNormal));
+        OnPropertyChanged(nameof(IsThermalElevated));
+        OnPropertyChanged(nameof(IsThermalDataMissing));
+    }
+
+    private static int RoundedReading(HardwareSnapshot snapshot, string sensorId) =>
+        (int)Math.Round(ReadingValue(snapshot, sensorId), MidpointRounding.AwayFromZero);
+
+    private static int RoundedDisplay(double value) =>
+        (int)Math.Round(value, MidpointRounding.AwayFromZero);
+
+    private static double ReadingValue(HardwareSnapshot snapshot, string sensorId)
+    {
+        var reading = snapshot.Readings.FirstOrDefault(
+            candidate => string.Equals(candidate.SensorId, sensorId, StringComparison.Ordinal));
+
+        return reading?.Value ?? 0d;
+    }
+
+    private static string FormatDataRate(double bytesPerSecond)
+    {
+        if (bytesPerSecond >= 1_000_000d)
+        {
+            return $"{bytesPerSecond / 1_000_000d:0.0} MB/S";
+        }
+
+        if (bytesPerSecond >= 1_000d)
+        {
+            return $"{bytesPerSecond / 1_000d:0.0} KB/S";
+        }
+
+        return $"{bytesPerSecond:0} B/S";
+    }
+
+    private static string JoinAvailableValues(
+        string? first,
+        InventoryReadStatus firstStatus,
+        string? second,
+        InventoryReadStatus secondStatus)
+    {
+        var values = new[]
+        {
+            firstStatus.IsAvailable ? first : null,
+            secondStatus.IsAvailable ? second : null,
+        }.Where(static value => !string.IsNullOrWhiteSpace(value));
+        var result = string.Join(" · ", values);
+
+        return result.Length > 0
+            ? result
+            : $"{firstStatus.State.ToString().ToUpperInvariant()} / " +
+              secondStatus.State.ToString().ToUpperInvariant();
+    }
+
+    private static string FormatInventoryValue(string? value, InventoryReadStatus status) =>
+        status.IsAvailable && !string.IsNullOrWhiteSpace(value)
+            ? value
+            : status.State.ToString().ToUpperInvariant();
+
+    private static string FormatBytes(ulong bytes)
+    {
+        const double gibibyte = 1024d * 1024d * 1024d;
+        const double tebibyte = gibibyte * 1024d;
+
+        return bytes >= tebibyte
+            ? $"{bytes / tebibyte:0.00} TiB"
+            : $"{bytes / gibibyte:0.0} GiB";
+    }
+
+    private static ulong ToByteCount(double value) =>
+        value <= 0
+            ? 0
+            : value >= ulong.MaxValue
+                ? ulong.MaxValue
+                : (ulong)Math.Round(value, MidpointRounding.AwayFromZero);
+
+    private static string FormatLinkSpeed(long? bitsPerSecond)
+    {
+        if (bitsPerSecond is null)
+        {
+            return "SPEED --";
+        }
+
+        return bitsPerSecond >= 1_000_000_000L
+            ? $"{bitsPerSecond.Value / 1_000_000_000d:0.#} Gb/s"
+            : $"{bitsPerSecond.Value / 1_000_000d:0.#} Mb/s";
+    }
+
+    private static void UpdateTrend(Queue<double> history, double value, int capacity)
+    {
+        EnqueueCapped(history, value, capacity);
+    }
+
+    private static IList<Point> ToTrendPoints(IEnumerable<double> values, double maximum = 100d)
+    {
+        var samples = values.ToArray();
+        var denominator = Math.Max(1, samples.Length - 1);
+        var safeMaximum = double.IsFinite(maximum) && maximum > 0 ? maximum : 100d;
+
+        return GetTrendSampleIndices(samples)
+            .Select(index => new Point(
+                index * (1000d / denominator),
+                210d - (Math.Clamp(samples[index] / safeMaximum, 0d, 1d) * 200d)))
+            .ToArray();
+    }
+
+    private void UpdateLiveLoadTrendPoints()
+    {
+        var samples = TakeLiveLoadHistorySamples().ToArray();
+        _liveLoadRenderIndices = LiveLoadChartProjector.SelectRenderIndices(samples.Length);
+        LiveCpuTrendPoints = LiveLoadChartProjector.ToPercentPoints(
+            samples.Select(static sample => sample.CpuUtilization).ToArray(),
+            _liveLoadRenderIndices);
+        LiveGpuTrendPoints = LiveLoadChartProjector.ToPercentPoints(
+            samples.Select(static sample => sample.GpuUtilization).ToArray(),
+            _liveLoadRenderIndices);
+        LiveMemoryTrendPoints = LiveLoadChartProjector.ToPercentPoints(
+            samples.Select(static sample => sample.MemoryUtilization).ToArray(),
+            _liveLoadRenderIndices);
+        LiveStorageActivityTrendPoints = LiveLoadChartProjector.ToPercentPoints(
+            samples.Select(static sample => sample.StorageActivity).ToArray(),
+            _liveLoadRenderIndices);
+    }
+
+    /// <summary>
+    /// Updates the chart overlay from a normalized pointer position. The visible
+    /// line may be downsampled, but this method reads the un-reduced live buffer
+    /// so the hover card always describes a real captured sample.
+    /// </summary>
+    public void UpdateLiveLoadHover(double normalizedX, double normalizedY)
+    {
+        if (IsLiveLoadHoverLocked)
+        {
+            return;
+        }
+
+        var historySamples = TakeLiveLoadHistorySamples().ToArray();
+        if (historySamples.Length == 0)
+        {
+            ClearLiveLoadHover();
+            return;
+        }
+
+        if (_liveLoadRenderIndices.Count == 0 ||
+            _liveLoadRenderIndices[^1] >= historySamples.Length)
+        {
+            UpdateLiveLoadTrendPoints();
+        }
+
+        // The chart and hover now share one set of rendered snapshot columns.
+        // This prevents a CPU history index from being used to infer a different
+        // sensor's timestamp when a sensor temporarily has no reading.
+        var column = LiveLoadChartProjector.SelectRenderColumn(normalizedX, _liveLoadRenderIndices.Count);
+        var sampleIndex = _liveLoadRenderIndices[column];
+        var snappedX = LiveLoadChartProjector.ToChartX(sampleIndex, historySamples.Length);
+        var cursorY = Math.Clamp(normalizedY, 0d, 1d) * 220d;
+
+        if (IsLiveLoadHoverActive && column == _liveLoadHoverColumn)
+        {
+            UpdateLiveLoadHoverCursor(cursorY);
+            return;
+        }
+
+        _liveLoadHoverColumn = column;
+
+        LiveLoadHoverX = snappedX;
+        UpdateLiveLoadHoverCursor(cursorY);
+        var sample = historySamples[sampleIndex];
+        LiveLoadHoverCpuText = FormatHoverPercent(sample.CpuUtilization);
+        LiveLoadHoverGpuText = FormatHoverPercent(sample.GpuUtilization);
+        LiveLoadHoverMemoryText = FormatHoverPercent(sample.MemoryUtilization);
+        LiveLoadHoverStorageText = FormatHoverPercent(sample.StorageActivity);
+        LiveLoadHoverReadText = FormatHoverRate(sample.StorageReadBytesPerSecond);
+        LiveLoadHoverWriteText = FormatHoverRate(sample.StorageWriteBytesPerSecond);
+        LiveLoadHoverReceiveText = FormatHoverRate(sample.NetworkReceiveBytesPerSecond);
+        LiveLoadHoverTransmitText = FormatHoverRate(sample.NetworkTransmitBytesPerSecond);
+        LiveLoadHoverCpuY = ToChartY(sample.CpuUtilization);
+        LiveLoadHoverGpuY = ToChartY(sample.GpuUtilization);
+        LiveLoadHoverMemoryY = ToChartY(sample.MemoryUtilization);
+        LiveLoadHoverStorageY = ToChartY(sample.StorageActivity);
+        LiveLoadHoverTimeText = sample.CapturedAt.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        IsLiveLoadHoverActive = true;
+        NotifyLiveLoadHoverGeometry();
+    }
+
+    public void ToggleLiveLoadHoverLock()
+    {
+        if (IsLiveLoadHoverActive)
+        {
+            IsLiveLoadHoverLocked = !IsLiveLoadHoverLocked;
+        }
+    }
+
+    public void ClearLiveLoadHover()
+    {
+        if (IsLiveLoadHoverLocked)
+        {
+            return;
+        }
+
+        IsLiveLoadHoverActive = false;
+        _liveLoadHoverColumn = -1;
+    }
+
+    private void UpdateLiveLoadHoverCursor(double cursorY)
+    {
+        LiveLoadHoverY = cursorY;
+        LiveLoadHoverValueText = $"{Math.Clamp((220d - cursorY) / 2d, 0d, 100d):0.0}%";
+        OnPropertyChanged(nameof(LiveLoadHoverHorizontalStart));
+        OnPropertyChanged(nameof(LiveLoadHoverHorizontalEnd));
+    }
+
+    private IEnumerable<HistorySample> TakeLiveLoadHistorySamples()
+    {
+        var count = Math.Min(_historySamples.Count, LiveLoadRangeCapacity);
+        return _historySamples.Skip(Math.Max(0, _historySamples.Count - count));
+    }
+
+    private string FormatHoverRate(double? value) => value is null ? "--" : FormatDataRate(value.Value);
+
+    private static string FormatHoverPercent(double? value) => value is null ? "--" : $"{value.Value:0.0}%";
+
+    private static double ToChartY(double? value) => value is null
+        ? -20d
+        : 210d - (Math.Clamp(value.Value, 0d, 100d) * 2d);
+
+    private static double MarkerTop(double chartY) => chartY is < 0d or > 220d
+        ? -20d
+        : Math.Clamp(chartY - 4d, 0d, 212d);
+
+    private void NotifyLiveLoadHoverGeometry()
+    {
+        OnPropertyChanged(nameof(LiveLoadHoverMarkerLeft));
+        OnPropertyChanged(nameof(LiveLoadHoverHorizontalStart));
+        OnPropertyChanged(nameof(LiveLoadHoverHorizontalEnd));
+        OnPropertyChanged(nameof(LiveLoadHoverVerticalStart));
+        OnPropertyChanged(nameof(LiveLoadHoverVerticalEnd));
+        OnPropertyChanged(nameof(LiveLoadHoverTooltipX));
+        OnPropertyChanged(nameof(LiveLoadHoverTooltipY));
+        OnPropertyChanged(nameof(LiveLoadHoverCpuMarkerTop));
+        OnPropertyChanged(nameof(LiveLoadHoverGpuMarkerTop));
+        OnPropertyChanged(nameof(LiveLoadHoverMemoryMarkerTop));
+        OnPropertyChanged(nameof(LiveLoadHoverStorageMarkerTop));
+    }
+
+    private int LiveLoadRangeCapacity
+    {
+        get
+        {
+            var visualInterval = TimeSpan.FromTicks(Math.Max(
+                _runtimeSettings.SamplingInterval.Ticks,
+                MinimumVisualRefreshInterval.Ticks));
+            var rangeMinutes = int.TryParse(SelectedLiveLoadRange, CultureInfo.InvariantCulture, out var minutes)
+                ? minutes
+                : 5;
+            return Math.Clamp(
+                (int)Math.Ceiling(TimeSpan.FromMinutes(rangeMinutes).TotalSeconds / visualInterval.TotalSeconds),
+                1,
+                10_000);
+        }
+    }
+
+    private int RetainedHistoryCapacity => Math.Max(_runtimeSettings.HistoryCapacity, LiveLoadRangeCapacity);
+
+    private static Geometry CreateGaugeArc(double value) => MetricGaugeGeometry.CreateArc(value);
+
+    private void UpdateNetworkTrendPoints()
+    {
+        var peak = Math.Max(
+            _networkReceiveHistory.DefaultIfEmpty(0d).Max(),
+            _networkTransmitHistory.DefaultIfEmpty(0d).Max());
+        NetworkReceiveTrendPoints = ToRateTrendPoints(_networkReceiveHistory, peak);
+        NetworkTransmitTrendPoints = ToRateTrendPoints(_networkTransmitHistory, peak);
+        NetworkTrendScaleText = string.Format(
+            CultureInfo.CurrentCulture,
+            Text.Get("NetworkAutoScale"),
+            peak > 0d ? FormatDataRate(peak) : "--");
+    }
+
+    private void UpdateStorageTrendPoints()
+    {
+        var peak = Math.Max(
+            _storageReadHistory.DefaultIfEmpty(0d).Max(),
+            _storageWriteHistory.DefaultIfEmpty(0d).Max());
+        StorageReadTrendPoints = ToRateTrendPoints(_storageReadHistory, peak);
+        StorageWriteTrendPoints = ToRateTrendPoints(_storageWriteHistory, peak);
+        StorageTrendScaleText = string.Format(
+            CultureInfo.CurrentCulture,
+            Text.Get("NetworkAutoScale"),
+            peak > 0d ? FormatDataRate(peak) : "--");
+    }
+
+    private static IList<Point> ToRateTrendPoints(IEnumerable<double> values, double peak)
+    {
+        var samples = values.ToArray();
+        var denominator = Math.Max(1, samples.Length - 1);
+        var scale = Math.Max(1d, peak);
+
+        return GetTrendSampleIndices(samples)
+            .Select(index => new Point(
+                index * (1000d / denominator),
+                68d - (Math.Clamp(samples[index] / scale, 0d, 1d) * 64d)))
+            .ToArray();
+    }
+
+    private static IReadOnlyList<int> GetTrendSampleIndices(IReadOnlyList<double> samples)
+    {
+        if (samples.Count <= MaximumRenderedTrendPoints)
+        {
+            return Enumerable.Range(0, samples.Count).ToArray();
+        }
+
+        // Preserve extrema in chronological order.  This makes short peaks
+        // visible after downsampling instead of averaging them away, while
+        // keeping the line legible at a 250 ms acquisition cadence.
+        var bucketCount = Math.Max(1, (MaximumRenderedTrendPoints - 2) / 2);
+        var interiorSampleCount = samples.Count - 2;
+        var indices = new List<int>(MaximumRenderedTrendPoints) { 0 };
+
+        for (var bucket = 0; bucket < bucketCount; bucket++)
+        {
+            var start = 1 + (int)Math.Floor(bucket * interiorSampleCount / (double)bucketCount);
+            var endExclusive = Math.Min(
+                samples.Count - 1,
+                1 + (int)Math.Floor((bucket + 1) * interiorSampleCount / (double)bucketCount));
+
+            if (start >= endExclusive)
+            {
+                continue;
+            }
+
+            var minimumIndex = start;
+            var maximumIndex = start;
+            for (var index = start + 1; index < endExclusive; index++)
+            {
+                if (samples[index] < samples[minimumIndex])
+                {
+                    minimumIndex = index;
+                }
+
+                if (samples[index] > samples[maximumIndex])
+                {
+                    maximumIndex = index;
+                }
+            }
+
+            if (minimumIndex == maximumIndex)
+            {
+                indices.Add(minimumIndex);
+            }
+            else if (minimumIndex < maximumIndex)
+            {
+                indices.Add(minimumIndex);
+                indices.Add(maximumIndex);
+            }
+            else
+            {
+                indices.Add(maximumIndex);
+                indices.Add(minimumIndex);
+            }
+        }
+
+        indices.Add(samples.Count - 1);
+        return indices;
+    }
+
+    private static TimeSpan PersistentHistoryRange(string range) => range switch
+    {
+        "24H" => TimeSpan.FromHours(24),
+        "7D" => TimeSpan.FromDays(7),
+        "30D" => TimeSpan.FromDays(30),
+        _ => TimeSpan.FromHours(1),
+    };
+
+    private static IList<Point> ToPersistentHistoryPoints(
+        IReadOnlyList<TelemetryHistoryPoint> points,
+        DateTimeOffset from,
+        DateTimeOffset to,
+        out double? minimum,
+        out double? maximum)
+    {
+        if (points.Count == 0)
+        {
+            minimum = null;
+            maximum = null;
+            return Array.Empty<Point>();
+        }
+
+        minimum = points.Min(static point => point.Value);
+        maximum = points.Max(static point => point.Value);
+        var lower = minimum.Value;
+        var upper = maximum.Value;
+        var spread = upper - lower;
+        if (spread < 0.000_001d)
+        {
+            var padding = Math.Max(1d, Math.Abs(upper) * 0.05d);
+            lower -= padding;
+            upper += padding;
+            spread = upper - lower;
+        }
+        else
+        {
+            var padding = spread * 0.05d;
+            lower -= padding;
+            upper += padding;
+            spread = upper - lower;
+        }
+
+        var totalMilliseconds = Math.Max(1d, (to - from).TotalMilliseconds);
+        return points.Select(point => new Point(
+                Math.Clamp((point.CapturedAt - from).TotalMilliseconds / totalMilliseconds, 0d, 1d) * 1000d,
+                210d - (Math.Clamp((point.Value - lower) / spread, 0d, 1d) * 200d)))
+            .ToArray();
+    }
+
+    private static string FormatPersistentHistoryValue(double value, string unit) =>
+        $"{value.ToString("0.###", CultureInfo.InvariantCulture)} {unit}";
+
+    private void EvaluateAlerts(HardwareSnapshot snapshot)
+    {
+        var isCounterWarmUp = snapshot.Readings.Any(static reading =>
+            reading.Quality == SensorQuality.Unavailable &&
+            reading.Diagnostic?.Contains(
+                "second counter sample",
+                StringComparison.OrdinalIgnoreCase) == true);
+        if (isCounterWarmUp)
+        {
+            CurrentAlertState = "WAITING";
+            CurrentAlertCountText = "0 ACTIVE";
+            CurrentAlertSummary = Text.Get("AlertWarmup");
+            return;
+        }
+
+        var aggregateProviderHealth = AggregateProviderHealth(snapshot.Providers);
+        var unavailableReadingCount = snapshot.Readings.Count(
+            reading => !IsOptionalSupplementalReading(reading.SensorId) &&
+                       reading.Quality is SensorQuality.Stale or SensorQuality.Unavailable or SensorQuality.Error);
+        _lastUnavailableReadingCount = unavailableReadingCount;
+        var builtInAlerts = new List<BuiltInAlert>();
+        if (snapshot.Providers.Count == 0 || aggregateProviderHealth == ProviderHealth.Unavailable)
+        {
+            builtInAlerts.Add(new BuiltInAlert("provider-unavailable", "ERROR", Text.Get("AlertProviderUnavailable")));
+        }
+
+        if (IsCurrentReading(_activeCpuTemperatureSensorId) && CpuTemperature >= 90 ||
+            IsCurrentReading(_activeGpuTemperatureSensorId) && GpuTemperature >= 90)
+        {
+            builtInAlerts.Add(new BuiltInAlert("temperature-critical", "CRITICAL", Text.Get("AlertCriticalTemperature")));
+        }
+
+        if (IsCurrentReading(SystemDriveFreeSpaceSensorId) && SystemDriveFreeSpacePercent <= 2)
+        {
+            builtInAlerts.Add(new BuiltInAlert("disk-critical", "CRITICAL", Text.Get("AlertCriticalDiskSpace")));
+        }
+
+        // A GPU may legitimately use zero-RPM mode at low load. A chassis/CPU cooling fan at
+        // zero while the CPU is already warm is different: surface it as a safety-critical
+        // read-only alert without attempting any hardware write.
+        if (IsCurrentReading(_activeChassisFanSensorId) && FrontIntakeFanRpm <= 0 &&
+            IsCurrentReading(_activeCpuTemperatureSensorId) && CpuTemperature >= 50)
+        {
+            builtInAlerts.Add(new BuiltInAlert("chassis-fan-stopped", "CRITICAL", Text.Get("AlertCriticalFanStopped")));
+        }
+
+        if (IsCurrentReading(_activeCpuTemperatureSensorId) && CpuTemperature >= 80 ||
+            IsCurrentReading(_activeGpuTemperatureSensorId) && GpuTemperature >= 80)
+        {
+            builtInAlerts.Add(new BuiltInAlert("temperature-warning", "WARNING", Text.Get("AlertWarningTemperature")));
+        }
+
+        if (IsCurrentReading(SystemDriveFreeSpaceSensorId) && SystemDriveFreeSpacePercent <= 5)
+        {
+            builtInAlerts.Add(new BuiltInAlert("disk-warning", "WARNING", Text.Get("AlertWarningDiskSpace")));
+        }
+
+        if (aggregateProviderHealth == ProviderHealth.Degraded || unavailableReadingCount > 0)
+        {
+            builtInAlerts.Add(new BuiltInAlert(
+                unavailableReadingCount > 0 ? "reading-not-current" : "provider-degraded",
+                "WARNING",
+                unavailableReadingCount > 0 ? FormatUnavailableReadingSummary(unavailableReadingCount) : Text.Get("AlertProviderDegraded")));
+        }
+
+        _lastBuiltInAlerts = builtInAlerts;
+        var leadingBuiltInAlert = builtInAlerts
+            .OrderByDescending(static alert => AlertStateRank(alert.State))
+            .FirstOrDefault();
+        var state = leadingBuiltInAlert?.State ?? "NORMAL";
+        var activeCount = builtInAlerts.Count;
+        var summary = leadingBuiltInAlert?.Message ?? Text.Get("AlertNormal");
+
+        var customEvaluation = _sensorAlertEvaluator.Evaluate(
+            snapshot,
+            _alertRules.Values,
+            snapshot.CapturedAt);
+        _lastCustomActiveAlerts = customEvaluation.ActiveAlerts;
+        activeCount += customEvaluation.ActiveAlerts.Count;
+        foreach (var transition in customEvaluation.Transitions)
+        {
+            if (_alertRules.TryGetValue(transition.SensorId, out var transitionRule) &&
+                transitionRule.MutedUntil is { } mutedUntil && mutedUntil > snapshot.CapturedAt)
+            {
+                continue;
+            }
+
+            var severity = transition.CurrentSeverity switch
+            {
+                SensorAlertSeverity.Critical => "CRITICAL",
+                SensorAlertSeverity.Warning => "WARNING",
+                _ => "INFO",
+            };
+            AddAlertEvent(
+                snapshot.CapturedAt,
+                severity,
+                FormatCustomAlertTransition(transition),
+                transition.SensorId);
+            RaiseDesktopAlertNotification(transition);
+        }
+
+        var customCritical = customEvaluation.ActiveAlerts.FirstOrDefault(static alert =>
+            alert.Severity == SensorAlertSeverity.Critical);
+        var customWarning = customEvaluation.ActiveAlerts.FirstOrDefault(static alert =>
+            alert.Severity == SensorAlertSeverity.Warning);
+        if (customCritical is not null && state != "ERROR")
+        {
+            state = "CRITICAL";
+            summary = FormatCustomActiveAlert(customCritical);
+        }
+        else if (customWarning is not null && state == "NORMAL")
+        {
+            state = "WARNING";
+            summary = FormatCustomActiveAlert(customWarning);
+        }
+
+        CurrentAlertState = state;
+        CurrentAlertCountText = $"{activeCount} ACTIVE";
+        CurrentAlertSummary = summary;
+        NotifyAlertRuleProperties();
+
+        var builtInSignature = string.Join("|", builtInAlerts.Select(static alert => alert.Id));
+        if (!string.Equals(builtInSignature, _lastBuiltInAlertSignature, StringComparison.Ordinal))
+        {
+            var previous = _lastBuiltInAlertSignature;
+            _lastBuiltInAlertSignature = builtInSignature;
+            if (previous is not null)
+            {
+                if (leadingBuiltInAlert is null)
+                {
+                    RaiseDesktopAlertNotification(
+                        "builtin",
+                        IsEnglishLanguage ? "Hardware alert recovered" : "硬件告警已恢复",
+                        IsEnglishLanguage ? "Built-in hardware alert recovered." : "内置硬件告警已恢复。",
+                        DesktopAlertNotificationSeverity.Information,
+                        snapshot.CapturedAt,
+                        isRecovery: true);
+                }
+                else
+                {
+                    RaiseDesktopAlertNotification(
+                        leadingBuiltInAlert.Id,
+                        IsEnglishLanguage ? "Hardware alert" : "硬件告警",
+                        leadingBuiltInAlert.Message,
+                        ToDesktopNotificationSeverity(leadingBuiltInAlert.State),
+                        snapshot.CapturedAt,
+                        isRecovery: false);
+                }
+            }
+        }
+
+        var signature = $"{state}|{summary}|{builtInSignature}";
+        if (!string.Equals(signature, _lastAlertSignature, StringComparison.Ordinal))
+        {
+            _lastAlertSignature = signature;
+            AddAlertEvent(snapshot.CapturedAt, state, summary);
+        }
+    }
+
+    private static int AlertStateRank(string state) => state switch
+    {
+        "ERROR" => 4,
+        "CRITICAL" => 3,
+        "WARNING" => 2,
+        _ => 1,
+    };
+
+    private static DesktopAlertNotificationSeverity ToDesktopNotificationSeverity(string state) => state switch
+    {
+        "ERROR" or "CRITICAL" => DesktopAlertNotificationSeverity.Critical,
+        "WARNING" => DesktopAlertNotificationSeverity.Warning,
+        _ => DesktopAlertNotificationSeverity.Information,
+    };
+
+    private string FormatUnavailableReadingSummary(int count) => IsEnglishLanguage
+        ? $"{count} sensor readings are not current."
+        : $"{count} 个传感器读数不是当前值。";
+
+    private void RelocalizeAlerts()
+    {
+        var customCritical = _lastCustomActiveAlerts.FirstOrDefault(static alert =>
+            alert.Severity == SensorAlertSeverity.Critical);
+        var customWarning = _lastCustomActiveAlerts.FirstOrDefault(static alert =>
+            alert.Severity == SensorAlertSeverity.Warning);
+        var leadingBuiltInAlert = _lastBuiltInAlerts
+            .OrderByDescending(static alert => AlertStateRank(alert.State))
+            .FirstOrDefault();
+        CurrentAlertSummary = CurrentAlertState != "ERROR" && customCritical is not null
+            ? FormatCustomActiveAlert(customCritical)
+            : CurrentAlertState != "ERROR" && customWarning is not null
+                ? FormatCustomActiveAlert(customWarning)
+                : leadingBuiltInAlert is not null
+                    ? Text.Get(BuiltInAlertTextKey(leadingBuiltInAlert.Id))
+                : CurrentAlertState switch
+                {
+                    "WAITING" => Text.Get("AlertWarmup"),
+                    "ERROR" => Text.Get("AlertProviderUnavailable"),
+                    "CRITICAL" when IsCurrentReading(SystemDriveFreeSpaceSensorId) && SystemDriveFreeSpacePercent <= 2 =>
+                        Text.Get("AlertCriticalDiskSpace"),
+                    "CRITICAL" => Text.Get("AlertCriticalTemperature"),
+                    "WARNING" when _lastUnavailableReadingCount > 0 =>
+                        FormatUnavailableReadingSummary(_lastUnavailableReadingCount),
+                    "WARNING" when IsCurrentReading(SystemDriveFreeSpaceSensorId) && SystemDriveFreeSpacePercent <= 5 =>
+                        Text.Get("AlertWarningDiskSpace"),
+                    "WARNING" => Text.Get("AlertProviderDegraded"),
+                    _ => Text.Get("AlertNormal"),
+                };
+
+        var localized = _recentAlertEvents
+            .Select(item => item with { Message = LocalizeKnownAlertMessage(item.Message) })
+            .ToArray();
+        _recentAlertEvents.Clear();
+        foreach (var item in localized)
+        {
+            _recentAlertEvents.Enqueue(item);
+        }
+
+        RecentAlertEventsView = _recentAlertEvents.Reverse().ToArray();
+    }
+
+    private static string BuiltInAlertTextKey(string alertId) => alertId switch
+    {
+        "provider-unavailable" => "AlertProviderUnavailable",
+        "temperature-critical" => "AlertCriticalTemperature",
+        "disk-critical" => "AlertCriticalDiskSpace",
+        "chassis-fan-stopped" => "AlertCriticalFanStopped",
+        "temperature-warning" => "AlertWarningTemperature",
+        "disk-warning" => "AlertWarningDiskSpace",
+        "reading-not-current" => "AlertProviderDegraded",
+        "provider-degraded" => "AlertProviderDegraded",
+        _ => "AlertNormal",
+    };
+
+    private string LocalizeKnownAlertMessage(string message)
+    {
+        if (message.Contains("90°C", StringComparison.Ordinal))
+        {
+            return Text.Get("AlertCriticalTemperature");
+        }
+
+        if (message.Contains("80°C", StringComparison.Ordinal))
+        {
+            return Text.Get("AlertWarningTemperature");
+        }
+
+        if (message.Contains("warming", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("预热", StringComparison.Ordinal))
+        {
+            return Text.Get("AlertWarmup");
+        }
+
+        if (message.Contains("not current", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("不是当前值", StringComparison.Ordinal))
+        {
+            var countText = new string(message.TakeWhile(char.IsDigit).ToArray());
+            return int.TryParse(countText, CultureInfo.InvariantCulture, out var count)
+                ? FormatUnavailableReadingSummary(count)
+                : message;
+        }
+
+        if (message.Contains("unavailable", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("不可用", StringComparison.Ordinal))
+        {
+            return Text.Get("AlertProviderUnavailable");
+        }
+
+        if (message.Contains("degraded", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("降级", StringComparison.Ordinal))
+        {
+            return Text.Get("AlertProviderDegraded");
+        }
+
+        return message;
+    }
+
+    private string FormatCustomActiveAlert(SensorActiveAlert alert)
+    {
+        var direction = alert.Rule.Direction == SensorAlertDirection.Above
+            ? IsEnglishLanguage ? "above" : "高于"
+            : IsEnglishLanguage ? "below" : "低于";
+        var acknowledged = alert.IsAcknowledged
+            ? IsEnglishLanguage ? " · ACKNOWLEDGED" : " · 已确认"
+            : string.Empty;
+        return IsEnglishLanguage
+            ? $"{alert.Rule.DisplayName}: {alert.Value:0.###} {UnitText(alert.Rule.Unit)} is {direction} the custom {alert.Severity.ToString().ToLowerInvariant()} threshold.{acknowledged}"
+            : $"{alert.Rule.DisplayName}：{alert.Value:0.###} {UnitText(alert.Rule.Unit)}{direction}自定义{(alert.Severity == SensorAlertSeverity.Critical ? "严重" : "警告")}阈值。{acknowledged}";
+    }
+
+    private string FormatCustomAlertTransition(SensorAlertTransition transition)
+    {
+        if (transition.CurrentSeverity == SensorAlertSeverity.None)
+        {
+            return IsEnglishLanguage
+                ? $"{transition.DisplayName} custom alert recovered."
+                : $"{transition.DisplayName} 自定义告警已恢复。";
+        }
+
+        var value = double.IsFinite(transition.Value)
+            ? transition.Value.ToString("0.###", CultureInfo.InvariantCulture)
+            : "--";
+        return IsEnglishLanguage
+            ? $"{transition.DisplayName} entered {transition.CurrentSeverity.ToString().ToUpperInvariant()} at {value}."
+            : $"{transition.DisplayName} 在 {value} 时进入{(transition.CurrentSeverity == SensorAlertSeverity.Critical ? "严重" : "警告")}状态。";
+    }
+
+    private static string UnitText(SensorUnit unit) => unit switch
+    {
+        SensorUnit.Celsius => "°C",
+        SensorUnit.Percent => "%",
+        SensorUnit.Hertz => "Hz",
+        SensorUnit.Megahertz => "MHz",
+        SensorUnit.Watt => "W",
+        SensorUnit.Volt => "V",
+        SensorUnit.Ampere => "A",
+        SensorUnit.RevolutionsPerMinute => "RPM",
+        SensorUnit.Byte => "B",
+        SensorUnit.BytePerSecond => "B/s",
+        SensorUnit.MegaTransfersPerSecond => "MT/s",
+        _ => string.Empty,
+    };
+
+    private void AddAlertEvent(
+        DateTimeOffset capturedAt,
+        string severity,
+        string message,
+        string? sensorId = null)
+    {
+        EnqueueCapped(
+            _recentAlertEvents,
+            new AlertEventItemViewModel(
+                capturedAt.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture),
+                severity,
+                message),
+            RecentEventCapacity);
+        RecentAlertEventsView = _recentAlertEvents.Reverse().ToArray();
+        _ = PersistAlertEventAsync(new TelemetryAlertEvent(
+            capturedAt,
+            severity,
+            message.Length <= 512 ? message : message[..512],
+            sensorId));
+    }
+
+    private async Task PersistAlertEventAsync(TelemetryAlertEvent alertEvent)
+    {
+        try
+        {
+            await _persistentHistoryStore
+                .AppendAlertEventAsync(alertEvent, _samplingCancellation.Token)
+                .ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or NotSupportedException
+            or Microsoft.Data.Sqlite.SqliteException)
+        {
+            // Event persistence failure must not affect live alert evaluation.
+        }
+        catch (OperationCanceledException) when (_samplingCancellation.IsCancellationRequested)
+        {
+            // Normal shutdown.
+        }
+    }
+
+    private async Task LoadPersistentAlertEventsAsync()
+    {
+        if (Interlocked.CompareExchange(ref _persistentAlertEventsLoadState, 1, 0) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var events = await _persistentHistoryStore
+                .ReadAlertEventsAsync(RecentEventCapacity, _samplingCancellation.Token)
+                .ConfigureAwait(false);
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                var loaded = events.Select(alertEvent => new AlertEventItemViewModel(
+                    alertEvent.CapturedAt.ToLocalTime().ToString("MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                    alertEvent.Severity,
+                    alertEvent.Message));
+                var newest = loaded
+                    .Concat(_recentAlertEvents.Reverse())
+                    .Distinct()
+                    .Take(RecentEventCapacity)
+                    .ToArray();
+                _recentAlertEvents.Clear();
+                foreach (var item in newest.Reverse())
+                {
+                    _recentAlertEvents.Enqueue(item);
+                }
+
+                RecentAlertEventsView = newest;
+            });
+            Volatile.Write(ref _persistentAlertEventsLoadState, 2);
+        }
+        catch (OperationCanceledException) when (_samplingCancellation.IsCancellationRequested)
+        {
+            Volatile.Write(ref _persistentAlertEventsLoadState, 0);
+        }
+        catch (Exception exception) when (exception is IOException
+            or UnauthorizedAccessException
+            or NotSupportedException
+            or Microsoft.Data.Sqlite.SqliteException)
+        {
+            Volatile.Write(ref _persistentAlertEventsLoadState, 0);
+        }
+    }
+
+    private static ProviderHealth AggregateProviderHealth(
+        IReadOnlyCollection<ProviderStatus> providers)
+    {
+        var coreProviders = providers
+            .Where(static provider =>
+                !string.Equals(provider.ProviderId, LibreHardwareMonitorLoopbackProvider.ProviderId, StringComparison.Ordinal) &&
+                !string.Equals(provider.ProviderId, RuntimeLibreHardwareMonitorProvider.ProviderId, StringComparison.Ordinal) &&
+                !string.Equals(provider.ProviderId, RuntimeLenovoLegionTelemetryProvider.ProviderId, StringComparison.Ordinal) &&
+                !string.Equals(provider.ProviderId, RuntimeStorageHealthTelemetryProvider.ProviderId, StringComparison.Ordinal))
+            .ToArray();
+        if (coreProviders.Length == 0 ||
+            coreProviders.All(static provider => provider.Health == ProviderHealth.Unavailable))
+        {
+            return ProviderHealth.Unavailable;
+        }
+
+        return coreProviders.All(static provider => provider.Health == ProviderHealth.Healthy)
+            ? ProviderHealth.Healthy
+            : ProviderHealth.Degraded;
+    }
+
+    private static bool IsOptionalSupplementalReading(string sensorId) =>
+        sensorId.StartsWith(LibreHardwareMonitorLoopbackProvider.ProviderId + "/", StringComparison.Ordinal) ||
+        sensorId.StartsWith(RuntimeLibreHardwareMonitorProvider.ProviderId + "/", StringComparison.Ordinal) ||
+        sensorId.StartsWith(RuntimeLenovoLegionTelemetryProvider.ProviderId + "/", StringComparison.Ordinal) ||
+        sensorId.StartsWith(RuntimeStorageHealthTelemetryProvider.ProviderId + "/", StringComparison.Ordinal);
+
+    private string FormatHistorySpan()
+    {
+        if (_historySamples.Count == 0)
+        {
+            return "WAITING FOR DATA";
+        }
+
+        var first = _historySamples.Peek().CapturedAt;
+        var last = _historySamples.Last().CapturedAt;
+        var seconds = Math.Max(0, (int)Math.Round((last - first).TotalSeconds));
+        return $"{seconds / 60:00}:{seconds % 60:00} IN MEMORY / MAX {HistoryMaximumClockText}";
+    }
+
+    private string FormatTelemetryGap()
+    {
+        if (LastTelemetryGap < TimeSpan.FromMinutes(1))
+        {
+            return $"{Math.Max(1, Math.Round(LastTelemetryGap.TotalSeconds)):0} s";
+        }
+
+        if (LastTelemetryGap < TimeSpan.FromHours(1))
+        {
+            return $"{LastTelemetryGap.TotalMinutes:0.#} min";
+        }
+
+        return $"{LastTelemetryGap.TotalHours:0.#} h";
+    }
+
+    private void NotifyRuntimeHistoryProperties()
+    {
+        OnPropertyChanged(nameof(SamplingIntervalRuntimeText));
+        OnPropertyChanged(nameof(SamplingHeaderText));
+        OnPropertyChanged(nameof(HistoryCapacityRuntimeText));
+        OnPropertyChanged(nameof(HistoryMaximumClockText));
+        OnPropertyChanged(nameof(OverviewHistoryKickerText));
+        OnPropertyChanged(nameof(PerformanceHistoryKickerText));
+        OnPropertyChanged(nameof(HistoryPageKickerText));
+        OnPropertyChanged(nameof(HistoryStartLabelText));
+        OnPropertyChanged(nameof(HistoryWindowStatusText));
+        OnPropertyChanged(nameof(HistorySpanText));
+    }
+
+    private void TrimHistoryBuffers()
+    {
+        var capacity = RetainedHistoryCapacity;
+        TrimQueue(_cpuHistory, capacity);
+        TrimQueue(_gpuHistory, capacity);
+        TrimQueue(_cpuTemperatureHistory, capacity);
+        TrimQueue(_gpuTemperatureHistory, capacity);
+        TrimQueue(_memoryHistory, capacity);
+        TrimQueue(_storageActivityHistory, capacity);
+        TrimQueue(_storageReadHistory, capacity);
+        TrimQueue(_storageWriteHistory, capacity);
+        TrimQueue(_networkReceiveHistory, capacity);
+        TrimQueue(_networkTransmitHistory, capacity);
+        TrimQueue(_historySamples, capacity);
+        TrimQueue(_snapshotHistory, Math.Min(capacity, MaximumRetainedSnapshots));
+        CpuTrendPoints = ToTrendPoints(_cpuHistory);
+        GpuTrendPoints = ToTrendPoints(_gpuHistory);
+        CpuTemperatureTrendPoints = ToTrendPoints(_cpuTemperatureHistory, TelemetryVisualScales.TemperatureCelsiusMaximum);
+        GpuTemperatureTrendPoints = ToTrendPoints(_gpuTemperatureHistory, TelemetryVisualScales.TemperatureCelsiusMaximum);
+        MemoryTrendPoints = ToTrendPoints(_memoryHistory);
+        StorageActivityTrendPoints = ToTrendPoints(_storageActivityHistory);
+        UpdateLiveLoadTrendPoints();
+        UpdateStorageTrendPoints();
+        UpdateNetworkTrendPoints();
+        HistorySampleCountText = $"{_historySamples.Count} / {capacity} POINTS";
+        HistorySpanText = FormatHistorySpan();
+        NotifyRuntimeHistoryProperties();
+    }
+
+    private void SavePreferences()
+    {
+        var result = _preferencesStore.Save(CreateCurrentPreferences());
+        SettingsPersistenceState = result.Saved ? "SAVED" : "ERROR";
+    }
+
+    private DashboardUserPreferences CreateCurrentPreferences() => new(
+            DashboardUserPreferences.CurrentSchemaVersion,
+            Text.Language == UiLanguage.English ? "English" : "Chinese",
+            _runtimeSettings.SamplingInterval.TotalSeconds,
+            (int)_runtimeSettings.HistoryWindow.TotalMinutes,
+            IsSimulationFallbackEnabled,
+            MinimizeToTrayEnabled,
+            DesktopNotificationsEnabled,
+            StartWithWindowsEnabled,
+            AgentIpcEnabled,
+            MinimizeToTrayDecisionRemembered,
+            SelectedTheme,
+            int.Parse(SelectedLiveLoadRange, CultureInfo.InvariantCulture),
+            CaptureGameHudPreferences(),
+            SelectedMetricMotionProfile);
+
+    private ConfigurationBackup CaptureConfigurationBackup() => new(
+        ConfigurationBackup.CurrentSchemaVersion,
+        DateTimeOffset.UtcNow,
+        CreateCurrentPreferences(),
+        new SensorCatalogPreferences(
+            SensorCatalogPreferences.CurrentSchemaVersion,
+            _favoriteSensorIds.Order(StringComparer.Ordinal).ToArray(),
+            new Dictionary<string, string>(_sensorAliases, StringComparer.Ordinal)),
+        new SensorAlertRuleSet(
+            SensorAlertRuleSet.CurrentSchemaVersion,
+            _alertRules.Values.OrderBy(static rule => rule.SensorId, StringComparer.Ordinal).ToArray()));
+
+    private void ApplyConfigurationBackup(ConfigurationBackup backup)
+    {
+        if (!ConfigurationBackup.TryNormalize(backup, out var normalized))
+        {
+            throw new InvalidDataException("Configuration backup validation failed.");
+        }
+
+        var preferences = normalized.Preferences;
+        _runtimeSettings.SetSamplingInterval(TimeSpan.FromSeconds(preferences.SamplingIntervalSeconds));
+        _runtimeSettings.SetHistoryWindow(TimeSpan.FromMinutes(preferences.HistoryWindowMinutes));
+        SelectedSamplingInterval = preferences.SamplingIntervalSeconds.ToString("0.##", CultureInfo.InvariantCulture);
+        SelectedHistoryWindow = preferences.HistoryWindowMinutes.ToString(CultureInfo.InvariantCulture);
+        SelectedLiveLoadRange = preferences.LiveLoadRangeMinutes.ToString(CultureInfo.InvariantCulture);
+        Text.SetLanguage(preferences.Language == "English" ? UiLanguage.English : UiLanguage.Chinese);
+        NotifyLanguageChanged();
+        SelectedTheme = preferences.Theme;
+        SelectedMetricMotionProfile = preferences.MetricMotionProfile;
+        _simulatedProvider.SetEnabled(preferences.SimulationFallbackEnabled);
+        _simulatedProvider.SetScenario(SimulatedHardwareScenario.Normal);
+        SelectedTelemetryMode = preferences.SimulationFallbackEnabled ? "MixedDemo" : "RealOnly";
+        SelectedSimulationScenario = SimulatedHardwareScenario.Normal.ToString();
+        SelectedPreviewProfile = "Balanced";
+        MinimizeToTrayEnabled = preferences.MinimizeToTrayEnabled;
+        MinimizeToTrayDecisionRemembered = preferences.MinimizeToTrayDecisionRemembered;
+        DesktopNotificationsEnabled = preferences.DesktopNotificationsEnabled;
+        DesktopNotificationsPaused = false;
+        ApplyGameHudPreferences((preferences.GameOverlay ?? GameOverlayPreferences.Default).Normalize());
+
+        // A restore is explicit user intent, so it also reconciles the current-user
+        // startup registration. Agent mode remains restart-gated by design.
+        if (_startupRegistrationService.IsSupported)
+        {
+            var startup = _startupRegistrationService.SetEnabled(preferences.StartWithWindowsEnabled);
+            StartWithWindowsEnabled = startup.Succeeded && preferences.StartWithWindowsEnabled;
+            DesktopIntegrationState = startup.Succeeded ? "SAVED" : "ERROR";
+        }
+        else
+        {
+            StartWithWindowsEnabled = false;
+            DesktopIntegrationState = "UNSUPPORTED";
+        }
+
+        AgentIpcEnabled = preferences.AgentIpcEnabled && IsAgentIpcSupported;
+        AgentConnectionState = AgentIpcEnabled ? "RESTART REQUIRED" : "LOCAL";
+
+        _favoriteSensorIds.Clear();
+        foreach (var id in normalized.SensorCatalog.FavoriteSensorIds)
+        {
+            _favoriteSensorIds.Add(id);
+        }
+
+        _sensorAliases.Clear();
+        foreach (var (id, alias) in normalized.SensorCatalog.SensorAliases)
+        {
+            _sensorAliases[id] = alias;
+        }
+
+        _alertRules.Clear();
+        foreach (var rule in normalized.AlertRules.Rules)
+        {
+            _alertRules[rule.SensorId] = rule;
+        }
+
+        foreach (var sensor in AllSensorReadings)
+        {
+            sensor.IsFavorite = _favoriteSensorIds.Contains(sensor.Id);
+            sensor.AliasText = _sensorAliases.GetValueOrDefault(sensor.Id, string.Empty);
+        }
+
+        OnPropertyChanged(nameof(FavoriteSensorCountText));
+        OnPropertyChanged(nameof(FavoriteSensorReadings));
+        UpdateSensorFilter();
+        LoadAlertRuleEditor(SelectedPersistentHistorySensor);
+        NotifyAlertRuleProperties();
+        TrimHistoryBuffers();
+        SavePreferences();
+        SaveSensorCatalogPreferences();
+        SaveAlertRules();
+    }
+
+    private void RaiseDesktopAlertNotification(SensorAlertTransition transition)
+    {
+        if (transition.PreviousWasAcknowledged ||
+            !DesktopNotificationsEnabled ||
+            DesktopNotificationsPaused)
+        {
+            return;
+        }
+
+        var isRecovery = transition.CurrentSeverity == SensorAlertSeverity.None;
+        var severity = transition.CurrentSeverity switch
+        {
+            SensorAlertSeverity.Critical => DesktopAlertNotificationSeverity.Critical,
+            SensorAlertSeverity.Warning => DesktopAlertNotificationSeverity.Warning,
+            _ => DesktopAlertNotificationSeverity.Information,
+        };
+        var title = isRecovery
+            ? IsEnglishLanguage ? "Hardware alert recovered" : "硬件告警已恢复"
+            : IsEnglishLanguage ? "Hardware alert" : "硬件告警";
+        RaiseDesktopAlertNotification(
+            transition.SensorId,
+            title,
+            FormatCustomAlertTransition(transition),
+            severity,
+            transition.CapturedAt,
+            isRecovery);
+    }
+
+    private void RaiseDesktopAlertNotification(
+        string sensorId,
+        string title,
+        string message,
+        DesktopAlertNotificationSeverity severity,
+        DateTimeOffset capturedAt,
+        bool isRecovery)
+    {
+        if (!DesktopNotificationsEnabled || DesktopNotificationsPaused)
+        {
+            return;
+        }
+
+        AlertNotificationRequested?.Invoke(
+            this,
+            new DesktopAlertNotification(
+                sensorId,
+                title,
+                message,
+                severity,
+                capturedAt,
+                isRecovery));
+    }
+
+    private void SaveSensorCatalogPreferences()
+    {
+        var result = _sensorCatalogPreferencesStore.Save(new SensorCatalogPreferences(
+            SensorCatalogPreferences.CurrentSchemaVersion,
+            _favoriteSensorIds.Order(StringComparer.Ordinal).ToArray(),
+            new Dictionary<string, string>(_sensorAliases, StringComparer.Ordinal)));
+        SensorCatalogPersistenceState = result.Saved ? "SAVED" : "ERROR";
+    }
+
+    private void LoadAlertRuleEditor(PersistentHistorySensorItemViewModel? sensor)
+    {
+        if (sensor is null)
+        {
+            AlertRuleEditorState = "NO SENSOR";
+            return;
+        }
+
+        if (_alertRules.TryGetValue(sensor.Id, out var rule))
+        {
+            AlertRuleDirection = rule.Direction == SensorAlertDirection.Below ? "Below" : "Above";
+            AlertRuleWarningThreshold = rule.WarningThreshold.ToString("0.###", CultureInfo.InvariantCulture);
+            AlertRuleCriticalThreshold = rule.CriticalThreshold.ToString("0.###", CultureInfo.InvariantCulture);
+            AlertRuleDurationSeconds = rule.DurationSeconds.ToString(CultureInfo.InvariantCulture);
+            AlertRuleRecoveryHysteresis = rule.RecoveryHysteresis.ToString("0.###", CultureInfo.InvariantCulture);
+            AlertRuleEnabled = rule.Enabled;
+            AlertRuleEditorState = "LOADED";
+        }
+        else
+        {
+            var defaults = DefaultAlertThresholds(sensor.Unit);
+            AlertRuleDirection = defaults.Direction == SensorAlertDirection.Below ? "Below" : "Above";
+            AlertRuleWarningThreshold = defaults.Warning.ToString("0.###", CultureInfo.InvariantCulture);
+            AlertRuleCriticalThreshold = defaults.Critical.ToString("0.###", CultureInfo.InvariantCulture);
+            AlertRuleDurationSeconds = "5";
+            AlertRuleRecoveryHysteresis = defaults.Hysteresis.ToString("0.###", CultureInfo.InvariantCulture);
+            AlertRuleEnabled = true;
+            AlertRuleEditorState = "READY";
+        }
+
+        NotifyAlertRuleProperties();
+    }
+
+    private void SaveAlertRules()
+    {
+        var result = _alertRuleStore.Save(new SensorAlertRuleSet(
+            SensorAlertRuleSet.CurrentSchemaVersion,
+            _alertRules.Values.OrderBy(static rule => rule.SensorId, StringComparer.Ordinal).ToArray()));
+        AlertRulesPersistenceState = result.Saved ? "SAVED" : "ERROR";
+    }
+
+    private void NotifyAlertRuleProperties()
+    {
+        OnPropertyChanged(nameof(AlertRuleCountText));
+        OnPropertyChanged(nameof(ActiveCustomAlertCountText));
+        OnPropertyChanged(nameof(AlertRuleMuteText));
+        OnPropertyChanged(nameof(AlertRuleTargetText));
+        OnPropertyChanged(nameof(AlertRuleUnitText));
+    }
+
+    private static bool TryParseFinite(string value, out double parsed) =>
+        double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed) &&
+        double.IsFinite(parsed);
+
+    private static (SensorAlertDirection Direction, double Warning, double Critical, double Hysteresis)
+        DefaultAlertThresholds(SensorUnit unit) => unit switch
+        {
+            SensorUnit.RevolutionsPerMinute => (SensorAlertDirection.Below, 500d, 100d, 100d),
+            SensorUnit.Percent => (SensorAlertDirection.Above, 80d, 95d, 5d),
+            SensorUnit.Celsius => (SensorAlertDirection.Above, 80d, 90d, 2d),
+            SensorUnit.Watt => (SensorAlertDirection.Above, 250d, 300d, 10d),
+            _ => (SensorAlertDirection.Above, 80d, 90d, 2d),
+        };
+
+    private static void EnqueueCapped<T>(Queue<T> queue, T item, int capacity)
+    {
+        queue.Enqueue(item);
+        TrimQueue(queue, capacity);
+    }
+
+    private static void TrimQueue<T>(Queue<T> queue, int capacity)
+    {
+        while (queue.Count > capacity)
+        {
+            queue.Dequeue();
+        }
+    }
+
+    private double? CurrentSnapshotValue(HardwareSnapshot snapshot, string sensorId) => IsCurrentReading(sensorId)
+        ? ReadingValue(snapshot, sensorId)
+        : null;
+
+    private sealed record HistorySample(
+        DateTimeOffset CapturedAt,
+        double? CpuUtilization,
+        double? GpuUtilization,
+        double? MemoryUtilization,
+        double? StorageActivity,
+        double? StorageReadBytesPerSecond,
+        double? StorageWriteBytesPerSecond,
+        double? NetworkReceiveBytesPerSecond,
+        double? NetworkTransmitBytesPerSecond)
+    {
+        public bool HasMetric => CpuUtilization is not null ||
+            GpuUtilization is not null ||
+            MemoryUtilization is not null ||
+            StorageActivity is not null;
+    }
+
+    private sealed record BuiltInAlert(string Id, string State, string Message);
+
+}

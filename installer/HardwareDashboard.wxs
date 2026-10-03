@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package
+    Name="TuringInsight"
+    Manufacturer="TuringInsight Contributors"
+    Version="$(ProductVersion)"
+    Language="2052"
+    UpgradeCode="02008B00-4DDF-47A0-BD60-B4C627FED3E9"
+    Codepage="UTF-8"
+    Scope="perUser"
+    InstallerVersion="500"
+    Compressed="yes">
+
+    <SummaryInformation Description="$(ProductDescription)" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of TuringInsight is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Use the standard InstallDir wizard so users can review the install
+         location and confirm before any files are copied. -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <!-- Keep program files separate from the current-user telemetry, settings and
+           SQLite history under %LOCALAPPDATA%\TuringInsight. Uninstalling the app
+           must never remove those user-owned data files. -->
+      <Directory Id="InstallProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="TuringInsight">
+        <Component Id="ApplicationComponent" Guid="A9012FB2-5E16-4B52-9A65-9C949B6FEC83" Bitness="always64">
+          <File Id="TuringInsightExe" Source="$(PayloadDir)\TuringInsight.exe">
+            <Shortcut
+              Id="StartMenuShortcut"
+              Directory="ProgramMenuFolder"
+              Name="图灵洞见 · TuringInsight"
+              Description="图灵洞见 / TuringInsight bilingual read-only hardware monitor"
+              WorkingDirectory="INSTALLFOLDER"
+              Advertise="no" />
+          </File>
+          <File Id="TuringInsightAgentExe" Source="$(PayloadDir)\TuringInsight.Agent.exe" />
+          <File Id="LicenseFile" Source="$(PayloadDir)\LICENSE" />
+          <File Id="NoticeFile" Source="$(PayloadDir)\NOTICE" />
+          <File Id="ThirdPartyFile" Source="$(PayloadDir)\THIRD_PARTY.md" />
+          <File Id="LhmIntegrationFile" Source="$(PayloadDir)\librehardwaremonitor-integration.md" />
+          <File Id="ProductSpecificationFile" Source="$(PayloadDir)\product-specification-v1.3.3.md" />
+          <File Id="QuickStartFile" Source="$(PayloadDir)\打开说明.txt" />
+          <RegistryValue
+            Root="HKCU"
+            Key="Software\TuringInsight"
+            Name="InstalledVersion"
+            Type="string"
+            Value="$(ProductVersion)"
+            KeyPath="yes" />
+          <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+          <RemoveFolder Id="RemoveProgramsFolder" Directory="InstallProgramsFolder" On="uninstall" />
+        </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Complete" Title="图灵洞见 · TuringInsight" Level="1">
+      <ComponentRef Id="ApplicationComponent" />
+    </Feature>
+  </Package>
+</Wix>

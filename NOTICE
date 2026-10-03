@@ -1,0 +1,13 @@
+图灵洞见 / TuringInsight
+Copyright (C) 2026 TuringInsight contributors
+
+This project is licensed under GPL-3.0-or-later. Third-party components retain
+their own copyright and license terms. See THIRD_PARTY.md and the LICENSES
+directory in release artifacts.
+
+Bundled UI fonts include IBM Plex Sans / IBM Plex Mono and Noto Sans CJK SC,
+distributed under the SIL Open Font License 1.1. Corresponding license texts
+are included in the LICENSES directory.
+
+No Fan Control source code or binaries are included. Publicly documented product
+behaviour may be used only as an independent requirements reference.

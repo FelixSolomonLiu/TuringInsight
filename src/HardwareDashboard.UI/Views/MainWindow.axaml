@@ -1,0 +1,441 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:HardwareDashboard.UI.ViewModels"
+        xmlns:pages="using:HardwareDashboard.UI.Views.Pages"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        d:DesignWidth="1440"
+        d:DesignHeight="900"
+        x:Class="HardwareDashboard.UI.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Width="1440"
+        Height="900"
+        MinWidth="1080"
+        MinHeight="680"
+        Background="#070B0E"
+        Title="图灵洞见 · TuringInsight · 1.3.3"
+        KeyDown="OnWindowKeyDown">
+
+    <Design.DataContext>
+        <vm:MainViewModel />
+    </Design.DataContext>
+
+    <Window.Resources>
+        <SolidColorBrush x:Key="AppBackgroundBrush" Color="#070B0E" />
+        <SolidColorBrush x:Key="SidebarBrush" Color="#080E12" />
+        <SolidColorBrush x:Key="PanelBrush" Color="#0B1217" />
+        <SolidColorBrush x:Key="HairlineBrush" Color="#1B2A33" />
+        <SolidColorBrush x:Key="TextBrush" Color="#E8F4F8" />
+        <SolidColorBrush x:Key="MutedBrush" Color="#7695A4" />
+        <SolidColorBrush x:Key="DimBrush" Color="#7C9EAD" />
+        <SolidColorBrush x:Key="AccentBrush" Color="#50DDF8" />
+        <SolidColorBrush x:Key="AccentDimBrush" Color="#153841" />
+        <SolidColorBrush x:Key="SuccessBrush" Color="#45E6A8" />
+        <SolidColorBrush x:Key="WarningBrush" Color="#FFB020" />
+        <SolidColorBrush x:Key="ErrorBrush" Color="#FF3B5C" />
+        <SolidColorBrush x:Key="CpuBrush" Color="#00D9FF" />
+        <SolidColorBrush x:Key="GpuBrush" Color="#B66CFF" />
+        <SolidColorBrush x:Key="MemoryBrush" Color="#7CFF6B" />
+        <SolidColorBrush x:Key="DiskActivityBrush" Color="#FF8A34" />
+        <SolidColorBrush x:Key="DiskReadBrush" Color="#FF8A34" />
+        <SolidColorBrush x:Key="DiskWriteBrush" Color="#FF8A34" />
+        <SolidColorBrush x:Key="NetworkReceiveBrush" Color="#397BFF" />
+        <SolidColorBrush x:Key="NetworkTransmitBrush" Color="#397BFF" />
+        <SolidColorBrush x:Key="FanBrush" Color="#FF4FA3" />
+        <SolidColorBrush x:Key="PowerBrush" Color="#FFE066" />
+        <SolidColorBrush x:Key="FrameBrush" Color="#F4F7FB" />
+        <SolidColorBrush x:Key="NoDataBrush" Color="#718590" />
+        <!-- Compatibility alias for non-telemetry violet decoration. -->
+        <SolidColorBrush x:Key="VioletBrush" Color="#B66CFF" />
+        <SolidColorBrush x:Key="HeaderBrush" Color="#080D11" />
+        <SolidColorBrush x:Key="InteractiveBrush" Color="#0C171D" />
+        <SolidColorBrush x:Key="ActiveTextBrush" Color="#061014" />
+        <SolidColorBrush x:Key="MetricTrackBrush" Color="#182831" />
+        <SolidColorBrush x:Key="ThermalTrackBrush" Color="#1A2A32" />
+        <SolidColorBrush x:Key="PageAltBrush" Color="#0A151A" />
+        <SolidColorBrush x:Key="TableHeaderBrush" Color="#0A171C" />
+        <SolidColorBrush x:Key="InputBrush" Color="#070D10" />
+        <SolidColorBrush x:Key="PanelDeepBrush" Color="#0A1217" />
+        <!-- A-class micro-highlight: crisp traces, no visible outer bloom. -->
+        <DropShadowEffect x:Key="AccentGlowEffect" Color="#50DDF8" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.22" />
+        <DropShadowEffect x:Key="CpuGlowEffect" Color="#00D9FF" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.22" />
+        <DropShadowEffect x:Key="GpuGlowEffect" Color="#B66CFF" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.22" />
+        <DropShadowEffect x:Key="MemoryGlowEffect" Color="#7CFF6B" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.18" />
+        <DropShadowEffect x:Key="VioletGlowEffect" Color="#B66CFF" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.22" />
+        <DropShadowEffect x:Key="SuccessGlowEffect" Color="#45E6A8" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.18" />
+        <DropShadowEffect x:Key="WarningGlowEffect" Color="#FFB020" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.18" />
+        <DropShadowEffect x:Key="DiskActivityGlowEffect" Color="#FF8A34" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.18" />
+        <DropShadowEffect x:Key="DiskReadGlowEffect" Color="#FF8A34" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.18" />
+        <DropShadowEffect x:Key="DiskWriteGlowEffect" Color="#FF8A34" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.18" />
+        <DropShadowEffect x:Key="NetworkReceiveGlowEffect" Color="#397BFF" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.22" />
+        <DropShadowEffect x:Key="NetworkTransmitGlowEffect" Color="#397BFF" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.22" />
+    </Window.Resources>
+
+    <Window.Styles>
+        <Style Selector="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
+            <Setter Property="FontSize" Value="14" />
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        </Style>
+        <Style Selector="TextBlock.dim">
+            <Setter Property="Foreground" Value="{StaticResource DimBrush}" />
+        </Style>
+        <Style Selector="TextBlock.mono">
+            <Setter Property="FontFamily" Value="{StaticResource MetricFontFamily}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="LineHeight" Value="18" />
+        </Style>
+        <Style Selector="TextBlock.kicker">
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+            <Setter Property="FontFamily" Value="{StaticResource MetricFontFamily}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="LetterSpacing" Value="1.3" />
+            <Setter Property="LineHeight" Value="18" />
+        </Style>
+        <Style Selector="TextBlock.metric-value">
+            <Setter Property="FontFamily" Value="{StaticResource MetricFontFamily}" />
+            <Setter Property="LetterSpacing" Value="0" />
+            <Setter Property="LineHeight" Value="36" />
+        </Style>
+        <Style Selector="TextBlock.page-title">
+            <Setter Property="LineHeight" Value="38" />
+        </Style>
+        <Style Selector="TextBlock.metric-unit">
+            <Setter Property="FontFamily" Value="{StaticResource MetricFontFamily}" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="TextBlock.telemetry-kind.cpu">
+            <Setter Property="Foreground" Value="{StaticResource CpuBrush}" />
+        </Style>
+        <Style Selector="TextBlock.telemetry-kind.gpu">
+            <Setter Property="Foreground" Value="{StaticResource GpuBrush}" />
+        </Style>
+        <Style Selector="TextBlock.telemetry-kind.memory">
+            <Setter Property="Foreground" Value="{StaticResource MemoryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.telemetry-kind.storage">
+            <Setter Property="Foreground" Value="{StaticResource DiskActivityBrush}" />
+        </Style>
+        <Style Selector="TextBlock.telemetry-kind.network">
+            <Setter Property="Foreground" Value="{StaticResource NetworkReceiveBrush}" />
+        </Style>
+        <Style Selector="TextBlock.telemetry-kind.cooling">
+            <Setter Property="Foreground" Value="{StaticResource FanBrush}" />
+        </Style>
+        <Style Selector="TextBlock.telemetry-kind.power">
+            <Setter Property="Foreground" Value="{StaticResource PowerBrush}" />
+        </Style>
+        <Style Selector="Border.panel">
+            <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+        </Style>
+        <Style Selector="Button">
+            <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.nav">
+            <Setter Property="Width" Value="64" />
+            <Setter Property="Height" Value="58" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="7" />
+        </Style>
+        <Style Selector="Button.nav:pointerover">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Background" Value="{StaticResource InteractiveBrush}" />
+        </Style>
+        <Style Selector="Button.nav.active">
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Background" Value="{StaticResource InteractiveBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style Selector="Button.nav:focus-visible">
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.profile">
+            <Setter Property="Height" Value="32" />
+            <Setter Property="MinWidth" Value="64" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+        <Style Selector="Button.profile:pointerover">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource DimBrush}" />
+        </Style>
+        <Style Selector="Button.profile.active">
+            <Setter Property="Foreground" Value="{StaticResource ActiveTextBrush}" />
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+        </Style>
+        <Style Selector="Button.profile:focus-visible, Button.time-range:focus-visible">
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Button.time-range">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="9,0" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="FontSize" Value="10" />
+        </Style>
+        <Style Selector="Button.time-range:pointerover">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource DimBrush}" />
+        </Style>
+        <Style Selector="Button.time-range.active">
+            <Setter Property="Foreground" Value="{StaticResource ActiveTextBrush}" />
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+        </Style>
+        <!-- Table icon controls must not inherit the 64px minimum width used by
+             settings/profile buttons. Without this override they overflow their
+             narrow sensor-table columns and cover adjacent live readings. -->
+        <Style Selector="Button.profile.compact">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+        <Style Selector="ProgressBar.metric">
+            <Setter Property="Height" Value="3" />
+            <Setter Property="Background" Value="{StaticResource MetricTrackBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="ProgressBar.thermal">
+            <Setter Property="Height" Value="2" />
+            <Setter Property="Background" Value="{StaticResource ThermalTrackBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="Ellipse.provider-status">
+            <Setter Property="Fill" Value="{StaticResource WarningBrush}" />
+        </Style>
+        <Style Selector="Ellipse.provider-status.healthy">
+            <Setter Property="Fill" Value="{StaticResource SuccessBrush}" />
+        </Style>
+        <Style Selector="Ellipse.provider-status.warning">
+            <Setter Property="Fill" Value="{StaticResource WarningBrush}" />
+        </Style>
+        <Style Selector="Ellipse.provider-status.error">
+            <Setter Property="Fill" Value="{StaticResource ErrorBrush}" />
+        </Style>
+        <Style Selector="TextBlock.provider-status">
+            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+        </Style>
+        <Style Selector="TextBlock.provider-status.healthy">
+            <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+        </Style>
+        <Style Selector="TextBlock.provider-status.warning">
+            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+        </Style>
+        <Style Selector="TextBlock.provider-status.error">
+            <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
+        </Style>
+        <Style Selector="TextBlock.alert-state">
+            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+        </Style>
+        <Style Selector="TextBlock.alert-state.normal">
+            <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+        </Style>
+        <Style Selector="TextBlock.alert-state.warning">
+            <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />
+        </Style>
+        <Style Selector="TextBlock.alert-state.critical">
+            <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
+        </Style>
+        <Style Selector="Polyline.glow-accent">
+            <Setter Property="Effect" Value="{StaticResource AccentGlowEffect}" />
+        </Style>
+        <Style Selector="Polyline.glow-cpu">
+            <Setter Property="Effect" Value="{StaticResource CpuGlowEffect}" />
+        </Style>
+        <Style Selector="Polyline.glow-gpu">
+            <Setter Property="Effect" Value="{StaticResource GpuGlowEffect}" />
+        </Style>
+        <Style Selector="Polyline.glow-memory">
+            <Setter Property="Effect" Value="{StaticResource MemoryGlowEffect}" />
+        </Style>
+        <Style Selector="Polyline.glow-violet">
+            <Setter Property="Effect" Value="{StaticResource VioletGlowEffect}" />
+        </Style>
+        <Style Selector="Polyline.glow-success">
+            <Setter Property="Effect" Value="{StaticResource SuccessGlowEffect}" />
+        </Style>
+        <Style Selector="Polyline.glow-warning">
+            <Setter Property="Effect" Value="{StaticResource WarningGlowEffect}" />
+        </Style>
+        <Style Selector="Polyline.glow-disk-activity">
+            <Setter Property="Effect" Value="{StaticResource DiskActivityGlowEffect}" />
+        </Style>
+        <Style Selector="Polyline.glow-disk-read">
+            <Setter Property="Effect" Value="{StaticResource DiskReadGlowEffect}" />
+        </Style>
+        <Style Selector="Polyline.glow-disk-write">
+            <Setter Property="Effect" Value="{StaticResource DiskWriteGlowEffect}" />
+        </Style>
+        <Style Selector="Polyline.glow-network-receive">
+            <Setter Property="Effect" Value="{StaticResource NetworkReceiveGlowEffect}" />
+        </Style>
+        <Style Selector="Polyline.glow-network-transmit">
+            <Setter Property="Effect" Value="{StaticResource NetworkTransmitGlowEffect}" />
+        </Style>
+    </Window.Styles>
+
+    <Grid Background="{StaticResource AppBackgroundBrush}">
+        <Grid HorizontalAlignment="Stretch" ColumnDefinitions="108,*">
+            <Border Grid.Column="0" Background="{StaticResource SidebarBrush}"
+                    BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,0">
+                <Grid RowDefinitions="Auto,*,Auto">
+                    <StackPanel Grid.Row="0" Margin="16,18,16,0" Spacing="6">
+                        <Button Classes="nav"
+                                AutomationProperties.Name="{Binding Text[NavOverview]}"
+                                Classes.active="{Binding IsOverviewPage}"
+                                Command="{Binding SelectPageCommand}" CommandParameter="Overview"
+                                ToolTip.Tip="{Binding Text[NavOverview]}">
+                            <Path Data="M3,3H10V10H3ZM14,3H21V10H14ZM3,14H10V21H3ZM14,14H21V21H14Z"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        </Button>
+                        <Button Classes="nav"
+                                AutomationProperties.Name="{Binding Text[Performance]}"
+                                Classes.active="{Binding IsPerformancePage}"
+                                Command="{Binding SelectPageCommand}" CommandParameter="Performance"
+                                ToolTip.Tip="{Binding Text[Performance]}">
+                            <Path Data="M3,18 8,13 12,16 18,7 21,10 M3,21H21"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeLineCap="Round" />
+                        </Button>
+                        <Button Classes="nav"
+                                AutomationProperties.Name="{Binding Text[NavThermal]}"
+                                Classes.active="{Binding IsThermalPage}"
+                                Command="{Binding SelectPageCommand}" CommandParameter="Thermal"
+                                ToolTip.Tip="{Binding Text[NavThermal]}">
+                            <Path Data="M12,3C7,8 7,11 9,14 10,12 11,11 13,9 17,13 18,16 16,19 14,22 9,22 7,18 4,12 8,7 12,3ZM12,15A3,3 0 1 0 12,21A3,3 0 1 0 12,15"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" Fill="Transparent" />
+                        </Button>
+                        <Button Classes="nav"
+                                AutomationProperties.Name="{Binding Text[NavHardware]}"
+                                Classes.active="{Binding IsHardwarePage}"
+                                Command="{Binding SelectPageCommand}" CommandParameter="Hardware"
+                                ToolTip.Tip="{Binding Text[NavHardware]}">
+                            <Path Data="M6,4H18V20H6ZM9,1V4M15,1V4M9,20V23M15,20V23M3,9H6M3,15H6M18,9H21M18,15H21M9,9H15V15H9Z"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" Fill="Transparent" />
+                        </Button>
+                        <Button Classes="nav"
+                                AutomationProperties.Name="{Binding Text[NavSensors]}"
+                                Classes.active="{Binding IsSensorsPage}"
+                                Command="{Binding SelectPageCommand}" CommandParameter="Sensors"
+                                ToolTip.Tip="{Binding Text[NavSensors]}">
+                            <Path Data="M12,3A9,9 0 1 0 12,21A9,9 0 1 0 12,3M12,8A4,4 0 1 0 12,16A4,4 0 1 0 12,8M12,3V6M12,18V21M3,12H6M18,12H21"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" Fill="Transparent" StrokeLineCap="Round" />
+                        </Button>
+                        <Button Classes="nav"
+                                AutomationProperties.Name="{Binding Text[NavCapabilities]}"
+                                Classes.active="{Binding IsCapabilitiesPage}"
+                                Command="{Binding SelectPageCommand}" CommandParameter="Capabilities"
+                                ToolTip.Tip="{Binding Text[NavCapabilities]}">
+                            <Path Data="M12,3A9,9 0 1 0 12,21A9,9 0 1 0 12,3M12,10V17M12,7V8"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" Fill="Transparent" StrokeLineCap="Round" />
+                        </Button>
+                        <Button Classes="nav"
+                                AutomationProperties.Name="{Binding Text[NavHistory]}"
+                                Classes.active="{Binding IsHistoryPage}"
+                                Command="{Binding SelectPageCommand}" CommandParameter="History"
+                                ToolTip.Tip="{Binding Text[NavHistory]}">
+                            <Path Data="M18,9A6,6 0 0 0 6,9C6,16 3,16 3,20H21C21,16 18,16 18,9ZM9,21H15"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" Fill="Transparent" StrokeLineCap="Round" />
+                        </Button>
+                        <Button Classes="nav"
+                                AutomationProperties.Name="{Binding Text[NavSettings]}"
+                                Classes.active="{Binding IsSettingsPage}"
+                                Command="{Binding SelectPageCommand}" CommandParameter="Settings"
+                                ToolTip.Tip="{Binding Text[NavSettings]}">
+                            <Path Data="M12,3V6M12,18V21M3,12H6M18,12H21M5.6,5.6 7.7,7.7M16.3,16.3 18.4,18.4M18.4,5.6 16.3,7.7M7.7,16.3 5.6,18.4M12,8A4,4 0 1 0 12,16A4,4 0 1 0 12,8"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" Fill="Transparent" StrokeLineCap="Round" />
+                        </Button>
+                    </StackPanel>
+                    <StackPanel Grid.Row="2" Margin="16,0,16,18" Spacing="6">
+                        <Border Height="1" Background="{StaticResource HairlineBrush}" Margin="0,0,0,9" />
+                        <TextBlock Text="{Binding ProviderDisplayName}" Classes="kicker"
+                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProviderDisplayName}" />
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <Ellipse Width="5" Height="5" Classes="provider-status"
+                                     Classes.healthy="{Binding IsProviderHealthy}"
+                                     Classes.warning="{Binding IsProviderWarning}"
+                                     Classes.error="{Binding IsProviderError}"
+                                     VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding SensorCountText}" Classes="mono" FontSize="10" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding TelemetryModeShortText}" Classes="mono" FontSize="9"
+                                   Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Column="1" Margin="30,12,30,20"
+                  RowDefinitions="Auto,*" RowSpacing="12">
+                <Grid Grid.Row="0" RowDefinitions="Auto,Auto" RowSpacing="6">
+                    <StackPanel Spacing="4">
+                        <TextBlock x:Name="PageTitle" Text="{Binding CurrentPageTitle}" Classes="page-title"
+                                   FontSize="25" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
+                        <TextBlock x:Name="PageDescription" Text="{Binding CurrentPageDescription}" Classes="muted" FontSize="12"
+                                   TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" />
+                    </StackPanel>
+                    <StackPanel x:Name="PageHeaderMetadata" Grid.Row="1" Orientation="Horizontal" Spacing="11"
+                                VerticalAlignment="Center" HorizontalAlignment="Right"
+                                IsVisible="{Binding HasPageHeaderMetadata}">
+                        <TextBlock Text="{Binding LocalMachineText}" Classes="mono muted" FontSize="10" MaxWidth="180" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LocalMachineText}" />
+                        <Border Width="1" Height="15" Background="{StaticResource HairlineBrush}" />
+                        <TextBlock Text="{Binding LocalOperatingSystemText}" Classes="mono muted" FontSize="10" MaxWidth="230" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LocalOperatingSystemText}" />
+                        <Border Width="1" Height="15" Background="{StaticResource HairlineBrush}" />
+                        <TextBlock Text="{Binding LocalInventoryCapturedText}" Classes="mono muted" FontSize="10" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Every page is designed against the available content width.  Allowing
+                     horizontal scrolling here makes Avalonia measure star-sized grids with
+                     an infinite width, which silently stretches overview cards off screen. -->
+                <ScrollViewer x:Name="PageScrollViewer" Grid.Row="1"
+                              HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalContentAlignment="Stretch"
+                              VerticalContentAlignment="Stretch">
+                    <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                        <pages:OverviewPage IsVisible="{Binding IsOverviewPage}" />
+                        <pages:PerformancePage IsVisible="{Binding IsPerformancePage}" />
+                        <pages:ThermalPage IsVisible="{Binding IsThermalPage}" />
+                        <pages:HardwarePage IsVisible="{Binding IsHardwarePage}" />
+                        <pages:SensorsPage IsVisible="{Binding IsSensorsPage}" />
+                        <pages:CapabilitiesPage IsVisible="{Binding IsCapabilitiesPage}" />
+                        <pages:HistoryAlertsPage IsVisible="{Binding IsHistoryPage}" />
+                        <pages:SettingsPage IsVisible="{Binding IsSettingsPage}" />
+                    </Grid>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

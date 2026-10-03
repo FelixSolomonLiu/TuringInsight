@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <title>图灵洞见 Convergence</title>
+  <desc>Four measured telemetry channels converge into a single insight core. The amber point is a threshold marker.</desc>
+  <g stroke="#44D8F5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M42 92V57h35" stroke-width="13"/>
+    <path d="M179 57h35v35" stroke-width="13"/>
+    <path d="M214 164v35h-35" stroke-width="13"/>
+    <path d="M77 199H42v-35" stroke-width="13"/>
+    <path d="M58 100h28l28 28" stroke-width="11"/>
+    <path d="M198 100h-28l-28 28" stroke-width="11"/>
+    <path d="M198 156h-28l-28-28" stroke-width="11"/>
+    <path d="M58 156h28l28-28" stroke-width="11"/>
+  </g>
+  <path d="m128 91 37 37-37 37-37-37 37-37Z" fill="#071116" stroke="#44D8F5" stroke-width="10" stroke-linejoin="round"/>
+  <path d="m128 109 19 19-19 19-19-19 19-19Z" fill="#44D8F5"/>
+  <circle cx="86" cy="100" r="6" fill="#8098FF"/>
+  <circle cx="170" cy="156" r="6" fill="#8098FF"/>
+  <path d="M188 68h18" stroke="#FFBC57" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="213" cy="68" r="9" fill="#FFBC57"/>
+</svg>
