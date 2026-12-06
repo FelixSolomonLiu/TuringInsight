@@ -1,10 +1,10 @@
 # 图灵洞见 · TuringInsight
 
-当前源码版本由 [Directory.Build.props](Directory.Build.props) 定义。最新交付与验收见 [r153 执行记录](docs/r153-execution-status.md)，历史编号见 [50 项台账](docs/r148-execution-status.md)。HUD 行为见 [游戏 HUD 技术方案](docs/gaming-overlay-plan-v0.1.md)。
+我做图灵洞见，是想把电脑的运行状态放在一个看得清、用得顺手的地方。打开系统总览，可以查看 CPU、GPU、内存、磁盘和网络的实时数据；打游戏时，可以用屏幕顶部的 HUD 关注帧率与硬件状态；需要快速看一眼时，还可以从屏幕边缘唤出快捷总览。
 
-图灵洞见（TuringInsight）是一个面向 Windows 10/11 的硬件信息与只读遥测桌面应用。项目采用科技感、低干扰的 Avalonia UI，并将普通权限的界面与未来可能需要特权的硬件代理隔离。Linux 与 macOS 仅保留架构研究，不属于当前发行范围。
+目前主要支持 Windows 10/11 x64。能读到哪些温度、功耗和风扇数据，取决于硬件及其驱动是否提供相应传感器；读不到的项目会显示为未读取，不会填入假数值。监控功能保持只读，风扇控制仍处于设备兼容性与安全验证阶段。
 
-> Windows x64 候选版的 FPS、帧时间和 1% Low 来自 PresentMon 帧事件；无权限或无游戏时保持 `--`。HUD 可手动显示/隐藏，也可在确认游戏帧后自动显示；硬件接口保持只读。
+当前源码版本见 [Directory.Build.props](Directory.Build.props)，构建和验收记录见 [r153 执行记录](docs/r153-execution-status.md)。游戏 HUD 的实现与限制见 [技术方案](docs/gaming-overlay-plan-v0.1.md)。
 
 ## 设计目标
 
@@ -190,10 +190,6 @@ dotnet run --project src/HardwareDashboard.Agent/HardwareDashboard.Agent.csproj 
 - 贡献须使用 DCO sign-off，参见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 - 涉及权限、驱动、EC/SMBus、风扇或功耗写入的改动必须先提交设计和安全评审。
 - 安全问题请不要直接公开利用细节，参见 [SECURITY.md](SECURITY.md)。
-
-## AI 对接包
-
-面向后续 AI 审查、自动化维护和跨电脑诊断的入口见 [docs/AI_INTEGRATION.md](docs/AI_INTEGRATION.md)。可复现的源码、测试、协议契约和 UI 回归证据包由 `scripts/build-ai-integration-package.ps1` 生成。
 
 ## 许可证
 
