@@ -585,6 +585,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(HudCpuTemperatureBrush));
         OnPropertyChanged(nameof(HudGpuTemperatureBrush));
         OnPropertyChanged(nameof(HudMemoryUtilizationBrush));
+        OnPropertyChanged(nameof(QuickOverviewMemoryRingBrush));
     }
 
     private static string HudPart(bool enabled, string value, bool hasPrevious) =>

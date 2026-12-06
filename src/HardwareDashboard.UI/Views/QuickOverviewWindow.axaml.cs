@@ -33,7 +33,7 @@ public partial class QuickOverviewWindow : Window
     private const double SeamCrossLength = 144d;
     private const double TabNormalLength = 26d;
     private const double TabCrossLength = 80d;
-    private static readonly IBrush BlurredPanelBrush = Brush.Parse("#EE0B1319");
+    private static readonly IBrush BlurredPanelBrush = Brush.Parse("#FA0B1319");
     private static readonly IBrush OpaquePanelBrush = Brush.Parse("#FC0B1319");
     private static readonly IBrush ClearBrush = Brushes.Transparent;
     private static readonly IBrush PanelBorderBrush = Brush.Parse("#31536A");
@@ -104,6 +104,9 @@ public partial class QuickOverviewWindow : Window
     private bool _trendDirty = true;
     private bool _animationClickThrough;
     private bool _animationClickThroughAdded;
+    private bool _cardLayoutConfigured;
+    private bool _cardLayoutSingleColumn;
+    private bool _cardLayoutTrendFirst;
     private long _motionStarted;
     private double _pendingTrendHoverX;
     private double _pendingTrendHoverY;
@@ -480,6 +483,7 @@ public partial class QuickOverviewWindow : Window
             : _viewModel.QuickOverviewEdge == "Top"
                 ? HandleNormalLength
                 : HandleCrossLength;
+        ApplyCardColumns(sheetVisible && Width < 525d);
         if (!sheetVisible)
         {
             _seamShift.X = _contourShift.X = 0d;
@@ -493,6 +497,59 @@ public partial class QuickOverviewWindow : Window
             _ => new RelativePoint(1d, 0.5d, RelativeUnit.Relative),
         };
         Reposition();
+    }
+
+    private void ApplyCardColumns(bool singleColumn) =>
+        ApplyCardColumns(singleColumn, _viewModel.IsQuickOverviewTrendFirst, Width);
+
+    internal void PreviewCardColumns(bool singleColumn, bool trendFirst, double panelWidth) =>
+        ApplyCardColumns(singleColumn, trendFirst, panelWidth);
+
+    private void ApplyCardColumns(bool singleColumn, bool trendFirst, double panelWidth)
+    {
+        PinButton.IsVisible = !singleColumn || panelWidth >= 360d;
+        if (_cardLayoutConfigured && _cardLayoutSingleColumn == singleColumn &&
+            _cardLayoutTrendFirst == trendFirst)
+        {
+            return;
+        }
+        _cardLayoutConfigured = true;
+        _cardLayoutSingleColumn = singleColumn;
+        _cardLayoutTrendFirst = trendFirst;
+        TrendHeader.RowDefinitions = new RowDefinitions(singleColumn ? "Auto,Auto" : "Auto");
+        Grid.SetRow(TrendLegend, singleColumn ? 1 : 0);
+        Grid.SetColumn(TrendLegend, singleColumn ? 0 : 1);
+        Grid.SetColumnSpan(TrendLegend, singleColumn ? 3 : 1);
+        TrendCard.Height = singleColumn ? 216d : trendFirst ? 236d : 190d;
+        NetworkCard.Height = singleColumn ? 80d : 96d;
+        StatusCard.Height = 96d;
+        CardGrid.ColumnDefinitions = new ColumnDefinitions(singleColumn ? "*" : "*,*");
+        CardGrid.RowDefinitions = new RowDefinitions(singleColumn
+            ? "Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+            : "Auto,Auto,Auto,Auto");
+
+        if (singleColumn)
+        {
+            var ordered = trendFirst
+                ? new Control[] { CpuCard, GpuCard, TrendCard, MemoryCard, StorageCard, NetworkCard, StatusCard }
+                : new Control[] { CpuCard, GpuCard, MemoryCard, StorageCard, NetworkCard, StatusCard, TrendCard };
+            for (var index = 0; index < ordered.Length; index++)
+            {
+                Grid.SetRow(ordered[index], index);
+                Grid.SetColumn(ordered[index], 0);
+                Grid.SetColumnSpan(ordered[index], 1);
+            }
+            return;
+        }
+
+        Grid.SetRow(CpuCard, 0); Grid.SetColumn(CpuCard, 0);
+        Grid.SetRow(GpuCard, 0); Grid.SetColumn(GpuCard, 1);
+        Grid.SetRow(MemoryCard, trendFirst ? 2 : 1); Grid.SetColumn(MemoryCard, 0);
+        Grid.SetRow(StorageCard, trendFirst ? 2 : 1); Grid.SetColumn(StorageCard, 1);
+        Grid.SetRow(NetworkCard, trendFirst ? 3 : 2); Grid.SetColumn(NetworkCard, 0);
+        Grid.SetRow(StatusCard, trendFirst ? 3 : 2); Grid.SetColumn(StatusCard, 1);
+        Grid.SetRow(TrendCard, trendFirst ? 1 : 3); Grid.SetColumn(TrendCard, 0);
+        Grid.SetColumnSpan(TrendCard, 2);
     }
 
     private void ApplyHandleAppearance(bool hovered) => ApplyHandleAppearance(

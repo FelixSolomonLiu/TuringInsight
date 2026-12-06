@@ -11,7 +11,7 @@
         CanResize="False">
   <Window.Resources>
     <SolidColorBrush x:Key="QuickText" Color="#E8F4F8" />
-    <SolidColorBrush x:Key="QuickMuted" Color="#8DAAB6" />
+    <SolidColorBrush x:Key="QuickMuted" Color="#A1B7C1" />
     <SolidColorBrush x:Key="QuickLine" Color="#33444E" />
     <SolidColorBrush x:Key="QuickTrack" Color="#23333B" />
     <SolidColorBrush x:Key="QuickCpu" Color="#00D9FF" />
@@ -28,7 +28,7 @@
     <Style Selector="TextBlock">
       <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
       <Setter Property="Foreground" Value="{StaticResource QuickText}" />
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="11.5" />
     </Style>
     <Style Selector="TextBlock.mono">
       <Setter Property="FontFamily" Value="{StaticResource MetricFontFamily}" />
@@ -62,24 +62,25 @@
       <Setter Property="FontSize" Value="14" />
     </Style>
     <Style Selector="Button.quickInlineAction">
-      <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="Padding" Value="3,0,0,0" />
+      <Setter Property="Padding" Value="6,2" />
       <Setter Property="Foreground" Value="{StaticResource QuickWarning}" />
-      <Setter Property="FontSize" Value="10" />
+      <Setter Property="Background" Value="#24352B1C" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="FontSize" Value="11" />
     </Style>
     <Style Selector="Button.quickInlineAction:pointerover">
       <Setter Property="Foreground" Value="{StaticResource QuickText}" />
     </Style>
     <Style Selector="Border.quickCard">
-      <Setter Property="Background" Value="#DD0D1C27" />
+      <Setter Property="Background" Value="#F50D1C27" />
       <Setter Property="BorderBrush" Value="#31536A" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="10" />
       <Setter Property="Padding" Value="11,10" />
     </Style>
     <Style Selector="Border.quickCard:pointerover">
-      <Setter Property="Background" Value="#E010202C" />
+      <Setter Property="Background" Value="#FA10202C" />
       <Setter Property="BorderBrush" Value="#41667B" />
     </Style>
     <Style Selector="TextBlock.quickCardTitle">
@@ -88,7 +89,7 @@
     </Style>
     <Style Selector="TextBlock.quickLabel">
       <Setter Property="Foreground" Value="{StaticResource QuickMuted}" />
-      <Setter Property="FontSize" Value="10.5" />
+      <Setter Property="FontSize" Value="11" />
     </Style>
     <Style Selector="Path.quickIcon">
       <Setter Property="StrokeThickness" Value="1.8" />
@@ -155,7 +156,7 @@
         </Grid>
       </Grid>
     </Border>
-    <Border x:Name="PanelRoot" ZIndex="2" IsVisible="False" Background="#F40A1824"
+    <Border x:Name="PanelRoot" ZIndex="2" IsVisible="False" Background="#FA0A1824"
             BorderBrush="#31536A" BorderThickness="1" CornerRadius="12"
             Padding="14" ClipToBounds="True">
       <ScrollViewer x:Name="PanelContent" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
@@ -163,7 +164,6 @@
           <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
             <StackPanel Spacing="2">
               <TextBlock Text="{Binding Text[QuickOverviewTitle]}" FontSize="20" FontWeight="SemiBold" />
-              <TextBlock Text="{Binding Text[QuickOverviewDescription]}" Foreground="{StaticResource QuickMuted}" FontSize="11" />
             </StackPanel>
             <Button Grid.Column="1" x:Name="PinButton" Classes="quickAction" Classes.active="{Binding QuickOverviewPinned}" Click="OnPinClicked"
                     Content="{Binding Text[QuickOverviewPin]}" VerticalAlignment="Center" />
@@ -174,8 +174,8 @@
                     ToolTip.Tip="{Binding Text[QuickOverviewCollapse]}" />
           </Grid>
 
-          <Grid Grid.Row="1" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="9" RowSpacing="9">
-            <Border Classes="quickCard" Height="{Binding QuickOverviewPrimaryCardHeight}">
+          <Grid x:Name="CardGrid" Grid.Row="1" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="9" RowSpacing="9">
+            <Border x:Name="CpuCard" Classes="quickCard" Height="{Binding QuickOverviewPrimaryCardHeight}">
               <StackPanel Spacing="9">
                 <StackPanel Orientation="Horizontal" Spacing="7">
                   <Path Classes="quickIcon" Width="18" Height="18" Stretch="Uniform" Fill="Transparent" Stroke="{StaticResource QuickCpu}"
@@ -195,11 +195,12 @@
                     <controls:TemperatureMeter Height="10" IsVisible="{Binding IsCpuTemperatureAvailable}" Value="{Binding DisplayCpuTemperature}" IsValueAvailable="{Binding IsCpuTemperatureAvailable}" TrackBrush="{StaticResource QuickTrack}" NormalBrush="#45E6A8" WarningBrush="#FFB020" CriticalBrush="#FF3B5C" MarkerBrush="{StaticResource QuickText}" />
                     <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[QuickOverviewFrequency]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding CpuClockText}" Classes="mono" /></Grid>
                     <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[QuickOverviewPower]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding CpuPowerText}" Classes="mono" /></Grid>
+                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowQuickOverviewCpuFan}"><TextBlock Text="{Binding Text[QuickOverviewFan]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding CpuCoolingFanRpmText}" Classes="mono" /></Grid>
                   </StackPanel>
                 </Grid>
               </StackPanel>
             </Border>
-            <Border Grid.Column="1" Classes="quickCard" Height="{Binding QuickOverviewPrimaryCardHeight}">
+            <Border x:Name="GpuCard" Grid.Column="1" Classes="quickCard" Height="{Binding QuickOverviewPrimaryCardHeight}">
               <StackPanel Spacing="9">
                 <StackPanel Orientation="Horizontal" Spacing="7">
                   <Path Classes="quickIcon" Width="18" Height="18" Stretch="Uniform" Fill="Transparent" Stroke="{StaticResource QuickGpu}"
@@ -214,16 +215,18 @@
                       <TextBlock Text="{Binding Text[QuickOverviewLoad]}" Classes="quickLabel" HorizontalAlignment="Center" />
                     </StackPanel>
                   </Grid></Viewbox>
-                  <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+                  <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                     <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[QuickOverviewTemperature]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding GpuTemperatureText}" Classes="mono" Foreground="{Binding HudGpuTemperatureBrush}" /></Grid>
                     <controls:TemperatureMeter Height="10" Value="{Binding DisplayGpuTemperature}" IsValueAvailable="{Binding IsGpuTemperatureAvailable}" TrackBrush="{StaticResource QuickTrack}" NormalBrush="#45E6A8" WarningBrush="#FFB020" CriticalBrush="#FF3B5C" MarkerBrush="{StaticResource QuickText}" />
                     <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[QuickOverviewFrequency]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding GpuClockText}" Classes="mono" /></Grid>
                     <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[QuickOverviewGpuMemory]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding QuickOverviewGpuMemoryText}" Classes="mono" TextTrimming="CharacterEllipsis" /></Grid>
+                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowQuickOverviewGpuPower}"><TextBlock Text="{Binding Text[QuickOverviewPower]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding GpuPowerText}" Classes="mono" /></Grid>
+                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowQuickOverviewGpuFan}"><TextBlock Text="{Binding Text[QuickOverviewFan]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding GpuFanRpmOnlyText}" Classes="mono" /></Grid>
                   </StackPanel>
                 </Grid>
               </StackPanel>
             </Border>
-            <Border Grid.Row="{Binding QuickOverviewMiddleRow}" Classes="quickCard" Height="{Binding QuickOverviewMiddleCardHeight}">
+            <Border x:Name="MemoryCard" Grid.Row="{Binding QuickOverviewMiddleRow}" Classes="quickCard" Height="{Binding QuickOverviewMiddleCardHeight}">
               <StackPanel Spacing="8">
                 <StackPanel Orientation="Horizontal" Spacing="7">
                   <Path Classes="quickIcon" Width="18" Height="18" Stretch="Uniform" Fill="Transparent" Stroke="{StaticResource QuickMemory}"
@@ -232,24 +235,24 @@
                 </StackPanel>
                 <Grid ColumnDefinitions="100,*" ColumnSpacing="6">
                   <Viewbox Width="100" Height="100"><Grid Width="84" Height="84">
-                    <controls:MetricRingGauge Width="84" Height="84" Value="{Binding DisplayMemoryUsage}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{StaticResource QuickMemory}" />
+                    <controls:MetricRingGauge Width="84" Height="84" Value="{Binding DisplayMemoryUsage}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{Binding QuickOverviewMemoryRingBrush}" />
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="-1">
                       <TextBlock Text="{Binding MemoryUsageText}" Classes="mono" Foreground="{Binding HudMemoryUtilizationBrush}" FontSize="19" FontWeight="SemiBold" HorizontalAlignment="Center" />
                       <TextBlock Text="{Binding Text[QuickOverviewUsage]}" Classes="quickLabel" HorizontalAlignment="Center" />
                     </StackPanel>
                   </Grid></Viewbox>
-                  <Grid Grid.Column="1" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="7" ColumnSpacing="6" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Text[QuickOverviewCapacity]}" Classes="quickLabel" />
-                    <TextBlock Grid.Column="1" Text="{Binding QuickOverviewMemoryCapacityText}" Classes="mono" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" ToolTip.Tip="{Binding QuickOverviewMemoryCapacityFullText}" />
-                    <TextBlock Grid.Row="1" Text="{Binding Text[QuickOverviewRatedDataRate]}" Classes="quickLabel" />
-                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding MemoryConfiguredDataRateText}" Classes="mono" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" />
-                    <TextBlock Grid.Row="2" Text="{Binding Text[QuickOverviewTemperature]}" Classes="quickLabel" />
-                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding QuickOverviewMemoryTemperatureText}" Classes="mono" Foreground="{Binding QuickOverviewMemoryTemperatureBrush}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" ToolTip.Tip="{Binding MemoryTemperatureSourceText}" />
+                  <Grid Grid.Column="1" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4" ColumnSpacing="6" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Text[QuickOverviewDetails]}" Classes="quickLabel" />
+                    <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding QuickOverviewMemoryCapacityText}" Classes="mono" HorizontalAlignment="Right" ToolTip.Tip="{Binding QuickOverviewMemoryCapacityFullText}" />
+                    <TextBlock Grid.Row="2" Text="{Binding Text[QuickOverviewRatedDataRate]}" Classes="quickLabel" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding MemoryConfiguredDataRateText}" Classes="mono" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Row="3" Text="{Binding Text[QuickOverviewTemperature]}" Classes="quickLabel" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding QuickOverviewMemoryTemperatureText}" Classes="mono" Foreground="{Binding QuickOverviewMemoryTemperatureBrush}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" ToolTip.Tip="{Binding MemoryTemperatureSourceText}" />
                   </Grid>
                 </Grid>
               </StackPanel>
             </Border>
-            <Border Grid.Row="{Binding QuickOverviewMiddleRow}" Grid.Column="1" Classes="quickCard" Height="{Binding QuickOverviewMiddleCardHeight}">
+            <Border x:Name="StorageCard" Grid.Row="{Binding QuickOverviewMiddleRow}" Grid.Column="1" Classes="quickCard" Height="{Binding QuickOverviewMiddleCardHeight}">
               <StackPanel Spacing="8">
                 <StackPanel Orientation="Horizontal" Spacing="7">
                   <Path Classes="quickIcon" Width="18" Height="18" Stretch="Uniform" Fill="Transparent" Stroke="{StaticResource QuickDisk}"
@@ -275,7 +278,7 @@
                 </Grid>
               </StackPanel>
             </Border>
-            <Border Grid.Row="{Binding QuickOverviewBottomRow}" Classes="quickCard" Height="{Binding QuickOverviewBottomCardHeight}">
+            <Border x:Name="NetworkCard" Grid.Row="{Binding QuickOverviewBottomRow}" Classes="quickCard" Height="{Binding QuickOverviewBottomCardHeight}">
               <StackPanel Spacing="8">
                 <StackPanel Orientation="Horizontal" Spacing="7">
                   <Path Classes="quickIcon" Width="18" Height="18" Stretch="Uniform" Fill="Transparent" Stroke="{StaticResource QuickNetwork}"
@@ -290,7 +293,7 @@
                 </Grid>
               </StackPanel>
             </Border>
-            <Border Grid.Row="{Binding QuickOverviewBottomRow}" Grid.Column="1" Classes="quickCard" Height="{Binding QuickOverviewBottomCardHeight}" ToolTip.Tip="{Binding CurrentAlertSummary}">
+            <Border x:Name="StatusCard" Grid.Row="{Binding QuickOverviewBottomRow}" Grid.Column="1" Classes="quickCard" Height="{Binding QuickOverviewBottomCardHeight}" ToolTip.Tip="{Binding CurrentAlertSummary}">
               <StackPanel Spacing="8">
                 <StackPanel Orientation="Horizontal" Spacing="7">
                   <Path Classes="quickIcon" Width="18" Height="18" Stretch="Uniform" Fill="Transparent" Stroke="{StaticResource QuickCpu}"
@@ -301,10 +304,10 @@
                   <TextBlock Text="{Binding Text[QuickOverviewUptime]}" Classes="quickLabel" />
                   <TextBlock Grid.Column="1" Text="{Binding SystemUptimeText}" Classes="mono" HorizontalAlignment="Right" ToolTip.Tip="{Binding SystemUptimeExplanationText}" />
                   <TextBlock Grid.Row="1" Text="{Binding Text[QuickOverviewSensors]}" Classes="quickLabel" />
-                  <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding QuickOverviewSensorQualityText}" Classes="mono" HorizontalAlignment="Right" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding QuickOverviewSensorQualityText}" Classes="mono" HorizontalAlignment="Right" ToolTip.Tip="{Binding QuickOverviewSensorQualityDetailText}" />
                   <TextBlock Grid.Row="2" Text="{Binding Text[QuickOverviewAlerts]}" Classes="quickLabel" />
                   <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                    <TextBlock Text="{Binding QuickOverviewAlertStateText}" Classes="mono quickStatus"
+                    <TextBlock Text="{Binding QuickOverviewAlertStateText}" Classes="mono quickStatus" VerticalAlignment="Center"
                                Classes.normal="{Binding IsAlertNormal}" Classes.warning="{Binding IsAlertWarning}" Classes.critical="{Binding IsAlertCritical}" />
                     <Button Classes="quickInlineAction" Content="{Binding Text[QuickOverviewViewDetails]}"
                             IsVisible="{Binding IsQuickOverviewAlertActionAvailable}" Click="OnAlertDetailsClicked" />
@@ -312,19 +315,19 @@
                 </Grid>
               </StackPanel>
             </Border>
-            <Border Grid.Row="{Binding QuickOverviewTrendRow}" Grid.ColumnSpan="2" Classes="quickCard" Height="{Binding QuickOverviewTrendCardHeight}">
+            <Border x:Name="TrendCard" Grid.Row="{Binding QuickOverviewTrendRow}" Grid.ColumnSpan="2" Classes="quickCard" Height="{Binding QuickOverviewTrendCardHeight}">
               <Grid RowDefinitions="Auto,*,Auto" RowSpacing="5">
-                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                <Grid x:Name="TrendHeader" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" RowSpacing="4">
                   <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <Path Classes="quickIcon" Width="18" Height="18" Stretch="Uniform" Fill="Transparent" Stroke="{StaticResource QuickCpu}"
                           Data="M1,18 L6,13 L10,16 L15,6 L20,9 L23,3 M1,22 L23,22" />
                     <TextBlock Text="{Binding Text[QuickOverviewTrend]}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
                   </StackPanel>
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <TextBlock Text="━ CPU" Classes="mono" Foreground="{StaticResource QuickCpu}" FontSize="9" />
-                    <TextBlock Text="━ GPU" Classes="mono" Foreground="{StaticResource QuickGpu}" FontSize="9" />
-                    <TextBlock Text="━ RAM" Classes="mono" Foreground="{StaticResource QuickMemory}" FontSize="9" />
-                    <TextBlock Text="━ SSD" Classes="mono" Foreground="{StaticResource QuickDisk}" FontSize="9" />
+                  <StackPanel x:Name="TrendLegend" Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <TextBlock Text="━ CPU" Classes="mono" Foreground="{StaticResource QuickCpu}" FontSize="10" />
+                    <TextBlock Text="━ GPU" Classes="mono" Foreground="{StaticResource QuickGpu}" FontSize="10" />
+                    <TextBlock Text="━ RAM" Classes="mono" Foreground="{StaticResource QuickMemory}" FontSize="10" />
+                    <TextBlock Text="━ SSD" Classes="mono" Foreground="{StaticResource QuickDisk}" FontSize="10" />
                   </StackPanel>
                   <ComboBox Grid.Column="2" x:Name="QuickRangeSelector" Classes="quickRangeSelector"
                             ItemsSource="{Binding LiveLoadRangeOptions}"
@@ -342,6 +345,7 @@
                       <Canvas x:Name="QuickTrendChart" Width="1000" Height="220" Background="Transparent" ClipToBounds="True" Focusable="True"
                               PointerMoved="OnQuickTrendPointerMoved" PointerPressed="OnQuickTrendPointerPressed"
                               PointerExited="OnQuickTrendPointerExited" KeyDown="OnQuickTrendKeyDown">
+                        <Rectangle Width="{Binding QuickOverviewTrendUncollectedWidth}" Height="220" Fill="#24394B" IsHitTestVisible="False" />
                         <Line StartPoint="0,10" EndPoint="1000,10" Stroke="{StaticResource QuickLine}" StrokeThickness="1" IsHitTestVisible="False" />
                         <Line StartPoint="0,110" EndPoint="1000,110" Stroke="{StaticResource QuickLine}" StrokeThickness="1" IsHitTestVisible="False" />
                         <Line StartPoint="0,210" EndPoint="1000,210" Stroke="{StaticResource QuickLine}" StrokeThickness="1" IsHitTestVisible="False" />
@@ -357,6 +361,10 @@
                         <Ellipse IsVisible="{Binding IsLiveLoadHoverActive}" Canvas.Left="{Binding LiveLoadHoverMarkerLeft}" Canvas.Top="{Binding LiveLoadHoverStorageMarkerTop}" Width="8" Height="8" Fill="{StaticResource QuickText}" Stroke="{StaticResource QuickDisk}" StrokeThickness="2" IsHitTestVisible="False" />
                       </Canvas>
                     </Viewbox>
+                    <TextBlock x:Name="QuickTrendCoverage" Text="{Binding QuickOverviewTrendCoverageText}" IsVisible="{Binding IsQuickOverviewTrendCoverageVisible}" Classes="mono"
+                               FontSize="10" Foreground="{StaticResource QuickMuted}"
+                               Background="#E60B1822" Padding="5,3" Margin="8,8,0,0"
+                               HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" />
                     <Border x:Name="QuickTrendHoverTooltip" IsVisible="{Binding IsLiveLoadHoverActive}" IsHitTestVisible="False" HorizontalAlignment="Right" VerticalAlignment="Top"
                             Width="146" Padding="8,7" Margin="0,7,7,0" Background="#FA0A1721" BorderBrush="{StaticResource QuickLine}" BorderThickness="1" CornerRadius="7">
                       <StackPanel Spacing="3">

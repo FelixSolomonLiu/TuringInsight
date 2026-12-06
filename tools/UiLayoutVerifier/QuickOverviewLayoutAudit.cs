@@ -44,10 +44,11 @@ internal static class QuickOverviewLayoutAudit
                 ["CpuClockText"] = "5.90 GHz",
                 ["GpuClockText"] = "2.49 GHz",
                 ["CpuPowerText"] = "125 W",
+                ["GpuPowerText"] = "83 W",
                 ["QuickOverviewGpuMemoryText"] = "10.5/12.0 GiB",
                 ["MemoryUsedBytesText"] = "30.4 GiB",
                 ["MemoryCapacityText"] = "32.0 GiB",
-                ["QuickOverviewMemoryCapacityText"] = "30.4/32.0G",
+                ["QuickOverviewMemoryCapacityText"] = "30.4 / 32.0 GiB",
                 ["QuickOverviewMemoryCapacityFullText"] = "30.4/32.0 GiB",
                 ["MemoryConfiguredDataRateText"] = "3.2 GT/s",
                 ["QuickOverviewMemoryTemperatureText"] = english ? "N/A" : "未暴露",
@@ -61,7 +62,8 @@ internal static class QuickOverviewLayoutAudit
                 ["GpuFanRpmOnlyText"] = "3700 RPM",
                 ["CurrentAlertSummary"] = english ? "One warning requires attention" : "1 项提醒需要处理",
                 ["SystemUptimeText"] = english ? "2d 06h 23m" : "2天 06小时 23分钟",
-                ["QuickOverviewSensorQualityText"] = english ? "100 / 110 GOOD" : "100 / 110 正常",
+                ["QuickOverviewSensorQualityText"] = english ? "100 good / 10 other" : "100 正常 / 10 其他",
+                ["QuickOverviewTrendCoverageText"] = string.Empty,
                 ["QuickOverviewAlertStateText"] = english ? "1 WARNING" : "1 项提醒",
                 ["QuickOverviewLastSampleText"] = english ? "UPDATED 21:33:09" : "更新 21:33:09",
                 ["QuickOverviewShortcutDisplayText"] = "Ctrl + Shift + Space",
@@ -80,7 +82,7 @@ internal static class QuickOverviewLayoutAudit
                 ["LiveLoadHoverMemoryText"] = "72%",
                 ["LiveLoadHoverStorageText"] = "0%",
             };
-            var window = new QuickOverviewWindow { Width = 580, Height = layout == "Compact" ? 752 : 770 };
+            var window = new QuickOverviewWindow { Width = 580, Height = layout == "Compact" ? 728 : 754 };
             window.FindControl<Border>("EdgeHandle")!.IsVisible = false;
             window.FindControl<Border>("PanelRoot")!.IsVisible = true;
             var controls = window.GetLogicalDescendants().OfType<TextBlock>().ToArray();
@@ -108,6 +110,7 @@ internal static class QuickOverviewLayoutAudit
             {
                 previewRings[index].Value = ringValues[index];
             }
+            previewRings[2].FillBrush = Brush.Parse("#FF3B5C");
 
             var buttons = window.GetLogicalDescendants().OfType<Button>().ToArray();
             for (var index = 0; index < Math.Min(buttons.Length, sourceButtons.Length); index++)
@@ -152,10 +155,10 @@ internal static class QuickOverviewLayoutAudit
             var cards = window.GetLogicalDescendants().OfType<Border>().Where(border => border.Classes.Contains("quickCard")).ToArray();
             if (cards.Length == 7)
             {
-                cards[0].Height = cards[1].Height = layout == "Compact" ? 158 : 145;
-                cards[2].Height = cards[3].Height = layout == "Compact" ? 155 : 145;
-                cards[4].Height = cards[5].Height = layout == "Compact" ? 118 : 100;
-                cards[6].Height = layout == "Compact" ? 184 : 236;
+                cards[0].Height = cards[1].Height = 150;
+                cards[2].Height = cards[3].Height = 150;
+                cards[4].Height = cards[5].Height = 96;
+                cards[6].Height = layout == "Compact" ? 190 : 236;
                 Grid.SetRow(cards[2], layout == "Compact" ? 1 : 2);
                 Grid.SetRow(cards[3], layout == "Compact" ? 1 : 2);
                 Grid.SetRow(cards[4], layout == "Compact" ? 2 : 3);
@@ -175,6 +178,8 @@ internal static class QuickOverviewLayoutAudit
             }
 
             var chart = window.FindControl<Canvas>("QuickTrendChart")!;
+            chart.Children.OfType<Rectangle>().First().Width = 0;
+            window.FindControl<TextBlock>("QuickTrendCoverage")!.IsVisible = false;
             var hoverLines = chart.Children.OfType<Line>().Skip(3).ToArray();
             foreach (var line in hoverLines)
             {
@@ -263,6 +268,24 @@ internal static class QuickOverviewLayoutAudit
                         errors.Add("Gauge track and arc are not concentric.");
                     }
                 }
+            }
+            window.Width = 440;
+            window.Height = 728;
+            window.PreviewCardColumns(singleColumn: true, trendFirst: layout == "TrendFirst", panelWidth: 440);
+            Dispatcher.UIThread.RunJobs();
+            using (var narrowFrame = window.CaptureRenderedFrame() ??
+                throw new InvalidOperationException("No narrow quick overview frame."))
+            {
+                narrowFrame.Save(Path.Combine(output, name + "-narrow.png"), new PngBitmapEncoderOptions());
+            }
+            if (scrollViewer.Extent.Width > scrollViewer.Viewport.Width + 1)
+            {
+                errors.Add($"Narrow quick overview overflows horizontally: {scrollViewer.Extent.Width:0.0}/{scrollViewer.Viewport.Width:0.0}.");
+            }
+            if (cards.Any(card => Grid.GetColumn(card) != 0 || Grid.GetColumnSpan(card) != 1) ||
+                cards.Select(Grid.GetRow).Distinct().Count() != cards.Length)
+            {
+                errors.Add("Narrow quick overview did not place all cards in a single column.");
             }
             failures.AddRange(errors.Select(error => name + ": " + error));
             results.Add(new { name, cards = cards.Length, textBlocks = controls.Length, errors });

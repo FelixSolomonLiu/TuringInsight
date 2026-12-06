@@ -10,7 +10,12 @@ namespace HardwareDashboard.UI.ViewModels;
 
 public partial class MainViewModel
 {
+    private static readonly IBrush QuickOverviewNormalMemoryBrush = Brush.Parse("#7CFF6B");
     private bool _initializingQuickOverview;
+    private int _quickOverviewEstimatedSensorCount;
+    private int _quickOverviewStaleSensorCount;
+    private int _quickOverviewUnavailableSensorCount;
+    private int _quickOverviewErrorSensorCount;
     private readonly string[] _quickOverviewTrendTicks = ["--:--", "--:--", "--:--", "--:--", "--:--", "--:--"];
 
     [ObservableProperty] private bool _quickOverviewEnabled = true;
@@ -24,6 +29,7 @@ public partial class MainViewModel
     [ObservableProperty] private string _quickOverviewShortcut = "CtrlShiftSpace";
     [ObservableProperty] private bool _quickOverviewHotkeyRegistered = true;
     [ObservableProperty] private string _quickOverviewLayout = "Compact";
+    [ObservableProperty] private bool _quickOverviewShowExtraMetrics = true;
     [ObservableProperty] private string _quickOverviewEdgeHandleStyle = "LightSeam";
 
     public bool IsQuickOverviewLeft => QuickOverviewEdge == "Left";
@@ -36,11 +42,11 @@ public partial class MainViewModel
     public int QuickOverviewMiddleRow => IsQuickOverviewTrendFirst ? 2 : 1;
     public int QuickOverviewBottomRow => IsQuickOverviewTrendFirst ? 3 : 2;
     public int QuickOverviewTrendRow => IsQuickOverviewTrendFirst ? 1 : 3;
-    public double QuickOverviewPrimaryCardHeight => IsQuickOverviewTrendFirst ? 145d : 158d;
-    public double QuickOverviewMiddleCardHeight => IsQuickOverviewTrendFirst ? 145d : 155d;
-    public double QuickOverviewBottomCardHeight => IsQuickOverviewTrendFirst ? 100d : 118d;
-    public double QuickOverviewTrendCardHeight => IsQuickOverviewTrendFirst ? 236d : 184d;
-    public double QuickOverviewExpandedHeight => IsQuickOverviewTrendFirst ? 770d : 752d;
+    public double QuickOverviewPrimaryCardHeight => 150d;
+    public double QuickOverviewMiddleCardHeight => 150d;
+    public double QuickOverviewBottomCardHeight => 96d;
+    public double QuickOverviewTrendCardHeight => IsQuickOverviewTrendFirst ? 236d : 190d;
+    public double QuickOverviewExpandedHeight => IsQuickOverviewTrendFirst ? 754d : 728d;
     public bool IsQuickOverviewCtrlShiftShortcut => QuickOverviewShortcut == "CtrlShiftSpace";
     public bool IsQuickOverviewCtrlAltShortcut => QuickOverviewShortcut == "CtrlAltSpace";
     public string QuickOverviewShortcutDisplayText => QuickOverviewShortcut == "CtrlAltSpace"
@@ -56,10 +62,45 @@ public partial class MainViewModel
         GpuMemoryCompactText.Replace(" / ", "/", StringComparison.Ordinal);
 
     public string QuickOverviewMemoryCapacityText => MemoryCapacityUsageText
-        .Replace(" GiB / ", "/", StringComparison.Ordinal)
-        .Replace(" GiB", "G", StringComparison.Ordinal)
-        .Replace(" MiB / ", "/", StringComparison.Ordinal)
-        .Replace(" MiB", "M", StringComparison.Ordinal);
+        .Replace(" GiB / ", " / ", StringComparison.Ordinal)
+        .Replace(" MiB / ", " / ", StringComparison.Ordinal);
+
+    public IBrush QuickOverviewMemoryRingBrush => !IsCurrentReading(MemoryUtilizationSensorId)
+        ? GameHudSemanticPalette.Muted
+        : ReadoutMemoryUsage >= 90d ? GameHudSemanticPalette.Critical
+        : ReadoutMemoryUsage >= 75d ? GameHudSemanticPalette.Warning
+        : QuickOverviewNormalMemoryBrush;
+    public bool ShowQuickOverviewCpuFan => QuickOverviewShowExtraMetrics && IsCpuCoolingFanRpmAvailable;
+    public bool ShowQuickOverviewGpuPower => QuickOverviewShowExtraMetrics && IsGpuPowerAvailable;
+    public bool ShowQuickOverviewGpuFan => QuickOverviewShowExtraMetrics && IsGpuFanRpmAvailable;
+
+    public double QuickOverviewTrendUncollectedWidth
+    {
+        get
+        {
+            if (_liveLoadRenderedTimestamps.Length == 0) return 1000d;
+            var recorded = _liveLoadRenderedTimestamps[^1] - _liveLoadRenderedTimestamps[0];
+            return 1000d * (1d - Math.Clamp(recorded.TotalSeconds /
+                Math.Max(1d, LiveLoadWindow.TotalSeconds), 0d, 1d));
+        }
+    }
+
+    public string QuickOverviewTrendCoverageText
+    {
+        get
+        {
+            if (_liveLoadRenderedTimestamps.Length == 0)
+                return IsEnglishLanguage ? "Collecting samples" : "正在采集";
+            var recorded = _liveLoadRenderedTimestamps[^1] - _liveLoadRenderedTimestamps[0];
+            if (recorded >= LiveLoadWindow - TimeSpan.FromSeconds(5)) return string.Empty;
+            var seconds = Math.Max(0, (int)recorded.TotalSeconds);
+            return IsEnglishLanguage
+                ? $"Recorded {seconds / 60}:{seconds % 60:00} / {LiveLoadWindow.TotalMinutes:0} min"
+                : $"已记录 {seconds / 60}:{seconds % 60:00} / {LiveLoadWindow.TotalMinutes:0} 分钟";
+        }
+    }
+    public bool IsQuickOverviewTrendCoverageVisible =>
+        !string.IsNullOrEmpty(QuickOverviewTrendCoverageText);
 
     public string QuickOverviewMemoryCapacityFullText => MemoryCapacityUsageText
         .Replace(" GiB / ", "/", StringComparison.Ordinal)
@@ -123,9 +164,22 @@ public partial class MainViewModel
                 ? GameHudSemanticPalette.Warning
                 : GameHudSemanticPalette.Normal;
 
-    public string QuickOverviewSensorQualityText => IsEnglishLanguage
-        ? GoodSensorCountText
-        : GoodSensorCountText.Replace(" GOOD", " 正常", StringComparison.Ordinal);
+    public string QuickOverviewSensorQualityText
+    {
+        get
+        {
+            var parts = GoodSensorCountText.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 3 || !int.TryParse(parts[0], out var good) ||
+                !int.TryParse(parts[2], out var total)) return GoodSensorCountText;
+            var other = Math.Max(0, total - good);
+            return IsEnglishLanguage
+                ? $"{good} good / {other} other"
+                : $"{good} 正常 / {other} 其他";
+        }
+    }
+    public string QuickOverviewSensorQualityDetailText => IsEnglishLanguage
+        ? $"Estimated {_quickOverviewEstimatedSensorCount}, stale {_quickOverviewStaleSensorCount}, unavailable {_quickOverviewUnavailableSensorCount}, error {_quickOverviewErrorSensorCount}"
+        : $"估算 {_quickOverviewEstimatedSensorCount}、过期 {_quickOverviewStaleSensorCount}、未读 {_quickOverviewUnavailableSensorCount}、错误 {_quickOverviewErrorSensorCount}";
 
     public string QuickOverviewAlertStateText
     {
@@ -171,6 +225,7 @@ public partial class MainViewModel
             QuickOverviewShortcut = preferences.Shortcut;
             QuickOverviewLayout = preferences.Layout;
             QuickOverviewEdgeHandleStyle = preferences.EdgeHandleStyle;
+            QuickOverviewShowExtraMetrics = preferences.ShowExtraMetrics;
         }
         finally
         {
@@ -189,7 +244,8 @@ public partial class MainViewModel
         QuickOverviewAllowDuringGame,
         QuickOverviewShortcut,
         QuickOverviewLayout,
-        QuickOverviewEdgeHandleStyle);
+        QuickOverviewEdgeHandleStyle,
+        QuickOverviewShowExtraMetrics);
 
     [RelayCommand]
     private void SelectQuickOverviewEdge(string? edge) =>
@@ -223,6 +279,13 @@ public partial class MainViewModel
     partial void OnQuickOverviewHoverExpandEnabledChanged(bool value) => PersistQuickOverviewChange();
     partial void OnQuickOverviewAutoCollapseEnabledChanged(bool value) => PersistQuickOverviewChange();
     partial void OnQuickOverviewPinnedChanged(bool value) => PersistQuickOverviewChange();
+    partial void OnQuickOverviewShowExtraMetricsChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowQuickOverviewCpuFan));
+        OnPropertyChanged(nameof(ShowQuickOverviewGpuPower));
+        OnPropertyChanged(nameof(ShowQuickOverviewGpuFan));
+        PersistQuickOverviewChange();
+    }
     partial void OnQuickOverviewEdgeOffsetChanged(double value) => PersistQuickOverviewChange();
     partial void OnQuickOverviewEdgeHandleStyleChanged(string value)
     {
@@ -258,8 +321,11 @@ public partial class MainViewModel
     partial void OnQuickOverviewHotkeyRegisteredChanged(bool value) =>
         OnPropertyChanged(nameof(QuickOverviewHotkeyStatusText));
 
-    partial void OnGoodSensorCountTextChanged(string value) =>
+    partial void OnGoodSensorCountTextChanged(string value)
+    {
         OnPropertyChanged(nameof(QuickOverviewSensorQualityText));
+        OnPropertyChanged(nameof(QuickOverviewSensorQualityDetailText));
+    }
 
     partial void OnCurrentAlertCountTextChanged(string value) =>
         OnPropertyChanged(nameof(QuickOverviewAlertStateText));

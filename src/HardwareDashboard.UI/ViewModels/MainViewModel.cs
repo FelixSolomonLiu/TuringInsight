@@ -1994,6 +1994,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         ExpandMeterMaximum(ref _gpuPowerMeterMaximum, value, 100d, nameof(GpuPowerMeterMaximum));
         OnPropertyChanged(nameof(GpuPowerText));
         OnPropertyChanged(nameof(IsGpuPowerAvailable));
+        OnPropertyChanged(nameof(ShowQuickOverviewGpuPower));
         OnPropertyChanged(nameof(CombinedPowerText));
         OnPropertyChanged(nameof(CombinedPowerSourceText));
         NotifyGameHudHardwareValues();
@@ -2013,6 +2014,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(GpuFanText));
         OnPropertyChanged(nameof(GpuFanRpmOnlyText));
         OnPropertyChanged(nameof(IsGpuFanRpmAvailable));
+        OnPropertyChanged(nameof(ShowQuickOverviewGpuFan));
         OnPropertyChanged(nameof(GpuFanTooltipText));
         NotifyGameHudHardwareValues();
     }
@@ -2191,6 +2193,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     {
         OnPropertyChanged(nameof(CpuCoolingFanRpmText));
         OnPropertyChanged(nameof(IsCpuCoolingFanRpmAvailable));
+        OnPropertyChanged(nameof(ShowQuickOverviewCpuFan));
         OnPropertyChanged(nameof(CpuCoolingFanTooltipText));
         NotifyGameHudHardwareValues();
     }
@@ -3888,9 +3891,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             .ToString("HH:mm:ss", CultureInfo.InvariantCulture);
         SensorCountText = $"{snapshot.Sensors.Count} SENSORS";
         DeviceCountText = $"{snapshot.Devices.Count} DEVICES";
+        _quickOverviewEstimatedSensorCount = snapshot.Readings.Count(reading => reading.Quality == SensorQuality.Estimated);
+        _quickOverviewStaleSensorCount = snapshot.Readings.Count(reading => reading.Quality == SensorQuality.Stale);
+        _quickOverviewUnavailableSensorCount = snapshot.Readings.Count(reading => reading.Quality == SensorQuality.Unavailable);
+        _quickOverviewErrorSensorCount = snapshot.Readings.Count(reading => reading.Quality == SensorQuality.Error);
         GoodSensorCountText =
             $"{snapshot.Readings.Count(reading => reading.Quality == SensorQuality.Good)} / " +
             $"{snapshot.Readings.Count} GOOD";
+        OnPropertyChanged(nameof(QuickOverviewSensorQualityDetailText));
         FanControlCapabilityText =
             $"LOCKED / {snapshot.Devices.Count(device => device.Capabilities.HasFlag(HardwareCapability.FanControl))} DEVICES";
         var gpuProviderStatus = snapshot.Providers.FirstOrDefault(provider =>
@@ -4473,6 +4481,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CpuCoreLoadTooltipText));
         OnPropertyChanged(nameof(CpuCoolingFanRpmText));
         OnPropertyChanged(nameof(IsCpuCoolingFanRpmAvailable));
+        OnPropertyChanged(nameof(ShowQuickOverviewCpuFan));
         OnPropertyChanged(nameof(CpuCoolingFanTooltipText));
         OnPropertyChanged(nameof(CpuTemperatureSourceText));
         OnPropertyChanged(nameof(CpuTemperatureSourceValueText));
@@ -4491,6 +4500,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(GpuTemperatureText));
         OnPropertyChanged(nameof(GpuPowerText));
         OnPropertyChanged(nameof(IsGpuPowerAvailable));
+        OnPropertyChanged(nameof(ShowQuickOverviewGpuPower));
         OnPropertyChanged(nameof(GpuPowerMeterMaximum));
         OnPropertyChanged(nameof(GpuClockText));
         OnPropertyChanged(nameof(IsGpuClockAvailable));
@@ -4499,6 +4509,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(GpuFanText));
         OnPropertyChanged(nameof(GpuFanRpmOnlyText));
         OnPropertyChanged(nameof(IsGpuFanRpmAvailable));
+        OnPropertyChanged(nameof(ShowQuickOverviewGpuFan));
         OnPropertyChanged(nameof(GpuFanTooltipText));
         OnPropertyChanged(nameof(GpuSensorSourceText));
         OnPropertyChanged(nameof(IsGpuTemperatureAvailable));
@@ -4766,6 +4777,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         LiveStorageActivityTrendPoints = LiveLoadChartProjector.ToTimedPercentPoints(storage, timestamps, startsSegment, _liveLoadRenderIndices, LiveLoadWindow);
         OnPropertyChanged(nameof(QuickOverviewTrendStartText));
         OnPropertyChanged(nameof(QuickOverviewTrendEndText));
+        OnPropertyChanged(nameof(QuickOverviewTrendCoverageText));
+        OnPropertyChanged(nameof(IsQuickOverviewTrendCoverageVisible));
+        OnPropertyChanged(nameof(QuickOverviewTrendUncollectedWidth));
         OnPropertyChanged(nameof(QuickOverviewTrendTick0Text));
         OnPropertyChanged(nameof(QuickOverviewTrendTick1Text));
         OnPropertyChanged(nameof(QuickOverviewTrendTick2Text));

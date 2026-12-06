@@ -1,6 +1,6 @@
 # 图灵洞见 · TuringInsight
 
-当前源码版本由 [Directory.Build.props](Directory.Build.props) 定义。最新交付与验收见 [r152 执行记录](docs/r152-execution-status.md)，历史编号见 [50 项台账](docs/r148-execution-status.md)。HUD 行为见 [游戏 HUD 技术方案](docs/gaming-overlay-plan-v0.1.md)。
+当前源码版本由 [Directory.Build.props](Directory.Build.props) 定义。最新交付与验收见 [r153 执行记录](docs/r153-execution-status.md)，历史编号见 [50 项台账](docs/r148-execution-status.md)。HUD 行为见 [游戏 HUD 技术方案](docs/gaming-overlay-plan-v0.1.md)。
 
 图灵洞见（TuringInsight）是一个面向 Windows 10/11 的硬件信息与只读遥测桌面应用。项目采用科技感、低干扰的 Avalonia UI，并将普通权限的界面与未来可能需要特权的硬件代理隔离。Linux 与 macOS 仅保留架构研究，不属于当前发行范围。
 
@@ -119,7 +119,7 @@ dotnet run --project src/HardwareDashboard.Agent/HardwareDashboard.Agent.csproj 
 
 当前 UI 通过 `SamplingCoordinator` 合并本机系统、Windows GPU、Windows 物理磁盘和后备模拟 Provider。独立 Agent 默认保持确定性模拟模式，显式传入 `--local` 后使用相同的本机只读 Provider；UI 会自动启动随安装包部署的 Agent，记录启动/断线/权限降级/恢复审计，并在崩溃、管道断开和 Windows 唤醒后受限重连。恢复期间始终保留进程内只读采样，不会为了重试而反复弹出 UAC。详细规则见 [Windows Agent IPC](docs/windows-agent-ipc.md) 和 [r144 生命周期与稳定性说明](docs/r144-agent-lifecycle-and-stability.md)。
 
-自动测试覆盖传感器质量与单位、源间对照、历史与告警、配置迁移、Agent 单例与停流恢复、窗口布局及控制权限。当前版本的执行结果见 [r152 执行记录](docs/r152-execution-status.md)。
+自动测试覆盖传感器质量与单位、源间对照、历史与告警、配置迁移、Agent 单例与停流恢复、窗口布局及控制权限。当前版本的执行结果见 [r153 执行记录](docs/r153-execution-status.md)。
 
 更多平台命令、代码检查和调试说明见 [开发指南](docs/development.md)。
 

@@ -42,6 +42,11 @@
                         </WrapPanel>
                     </controls:SettingsRowPanel>
                     <controls:SettingsRowPanel>
+                        <TextBlock Text="{Binding Text[QuickOverviewExtraMetrics]}" FontSize="11" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Text[QuickOverviewExtraMetricsDescription]}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                        <CheckBox Grid.Column="2" IsChecked="{Binding QuickOverviewShowExtraMetrics, Mode=TwoWay}" />
+                    </controls:SettingsRowPanel>
+                    <controls:SettingsRowPanel>
                         <TextBlock Text="{Binding Text[QuickOverviewEdgeDock]}" FontSize="11" VerticalAlignment="Center" />
                         <WrapPanel Grid.Column="1">
                             <Button Content="{Binding Text[QuickOverviewLeft]}" Classes="profile" Classes.active="{Binding IsQuickOverviewLeft}" Command="{Binding SelectQuickOverviewEdgeCommand}" CommandParameter="Left" Margin="0,0,7,4" />

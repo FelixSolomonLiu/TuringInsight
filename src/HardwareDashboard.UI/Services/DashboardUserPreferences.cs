@@ -15,7 +15,8 @@ public sealed record QuickOverviewPreferences(
     bool AllowDuringGame = false,
     string Shortcut = "CtrlShiftSpace",
     string Layout = "Compact",
-    string EdgeHandleStyle = "LightSeam")
+    string EdgeHandleStyle = "LightSeam",
+    bool ShowExtraMetrics = true)
 {
     public static QuickOverviewPreferences Default { get; } = new();
 
