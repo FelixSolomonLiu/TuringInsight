@@ -259,6 +259,43 @@ public sealed record NetworkAdapterInventory
     public long? SpeedBitsPerSecond { get; }
 }
 
+public enum HardwareInventoryCategory
+{
+    Processor = 0,
+    Motherboard = 1,
+    Memory = 2,
+    Graphics = 3,
+    Display = 4,
+    Storage = 5,
+    Audio = 6,
+    Network = 7,
+}
+
+/// <summary>
+/// One privacy-safe hardware identity row. Serial numbers, addresses and user or
+/// machine identifiers are deliberately not represented by this model.
+/// </summary>
+public sealed record HardwareInventoryEntry
+{
+    public HardwareInventoryEntry(
+        HardwareInventoryCategory category,
+        string name,
+        string? detail = null)
+    {
+        Category = ModelGuard.DefinedEnum(category, nameof(category));
+        Name = ModelGuard.DisplayText(name, nameof(name));
+        Detail = string.IsNullOrWhiteSpace(detail)
+            ? null
+            : ModelGuard.DisplayText(detail, nameof(detail), 512);
+    }
+
+    public HardwareInventoryCategory Category { get; }
+
+    public string Name { get; }
+
+    public string? Detail { get; }
+}
+
 /// <summary>
 /// A privacy-minimized, read-only view of the local machine. It intentionally excludes
 /// host names, user names, serial numbers, MAC addresses and IP addresses.
@@ -274,7 +311,9 @@ public sealed class SystemInventorySnapshot
         IEnumerable<FixedDriveInventory> fixedDrives,
         InventoryReadStatus fixedDrivesStatus,
         IEnumerable<NetworkAdapterInventory> activeNetworkAdapters,
-        InventoryReadStatus networkAdaptersStatus)
+        InventoryReadStatus networkAdaptersStatus,
+        IEnumerable<HardwareInventoryEntry>? detailedHardware = null,
+        InventoryReadStatus? detailedHardwareStatus = null)
     {
         ArgumentNullException.ThrowIfNull(operatingSystem);
         ArgumentNullException.ThrowIfNull(machine);
@@ -287,6 +326,8 @@ public sealed class SystemInventorySnapshot
 
         var driveArray = fixedDrives.ToArray();
         var networkArray = activeNetworkAdapters.ToArray();
+        var detailedHardwareArray = detailedHardware?.ToArray() ?? [];
+        detailedHardwareStatus ??= InventoryReadStatus.Available;
 
         if (driveArray.Any(static drive => drive is null))
         {
@@ -298,6 +339,13 @@ public sealed class SystemInventorySnapshot
             throw new ArgumentException(
                 "Network adapter collections cannot contain null elements.",
                 nameof(activeNetworkAdapters));
+        }
+
+        if (detailedHardwareArray.Any(static entry => entry is null))
+        {
+            throw new ArgumentException(
+                "Detailed hardware collections cannot contain null elements.",
+                nameof(detailedHardware));
         }
 
         if (!fixedDrivesStatus.IsAvailable && driveArray.Length != 0)
@@ -314,6 +362,14 @@ public sealed class SystemInventorySnapshot
                 nameof(activeNetworkAdapters));
         }
 
+
+        if (!detailedHardwareStatus.IsAvailable && detailedHardwareArray.Length != 0)
+        {
+            throw new ArgumentException(
+                "An unavailable detailed hardware section cannot contain values.",
+                nameof(detailedHardware));
+        }
+
         CapturedAt = ModelGuard.Timestamp(capturedAt, nameof(capturedAt));
         OperatingSystem = operatingSystem;
         Machine = machine;
@@ -323,6 +379,8 @@ public sealed class SystemInventorySnapshot
         FixedDrivesStatus = fixedDrivesStatus;
         ActiveNetworkAdapters = Array.AsReadOnly(networkArray);
         NetworkAdaptersStatus = networkAdaptersStatus;
+        DetailedHardware = Array.AsReadOnly(detailedHardwareArray);
+        DetailedHardwareStatus = detailedHardwareStatus;
     }
 
     public DateTimeOffset CapturedAt { get; }
@@ -342,4 +400,8 @@ public sealed class SystemInventorySnapshot
     public ReadOnlyCollection<NetworkAdapterInventory> ActiveNetworkAdapters { get; }
 
     public InventoryReadStatus NetworkAdaptersStatus { get; }
+
+    public ReadOnlyCollection<HardwareInventoryEntry> DetailedHardware { get; }
+
+    public InventoryReadStatus DetailedHardwareStatus { get; }
 }

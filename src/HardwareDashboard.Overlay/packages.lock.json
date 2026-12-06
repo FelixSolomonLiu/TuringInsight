@@ -207,7 +207,7 @@
       "hardwaredashboard.contracts": {
         "type": "Project",
         "dependencies": {
-          "HardwareDashboard.Domain": "[1.0.0, )"
+          "HardwareDashboard.Domain": "[1.3.3, )"
         }
       },
       "hardwaredashboard.domain": {
@@ -420,7 +420,7 @@
       "hardwaredashboard.contracts": {
         "type": "Project",
         "dependencies": {
-          "HardwareDashboard.Domain": "[1.0.0, )"
+          "HardwareDashboard.Domain": "[1.3.3, )"
         }
       },
       "hardwaredashboard.domain": {

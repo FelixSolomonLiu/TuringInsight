@@ -8,7 +8,7 @@ namespace HardwareDashboard.Application;
 /// Provides read-only aggregate operating-system telemetry without elevation, drivers,
 /// external processes, network access, third-party packages, or hardware writes.
 /// </summary>
-public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider
+public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider, IDisposable
 {
     public const string ProviderId = "runtime-system";
     public const string CpuDeviceId = "runtime-system/cpu/0";
@@ -20,6 +20,9 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider
     public const string MemoryUsedBytesSensorId = "runtime-system/memory/0/data-size/used";
     public const string MemoryAvailableBytesSensorId = "runtime-system/memory/0/data-size/available";
     public const string MemoryTotalBytesSensorId = "runtime-system/memory/0/data-size/total";
+    public const string MemoryCommittedBytesSensorId = "runtime-system/memory/0/data-size/committed";
+    public const string MemoryCommitLimitBytesSensorId = "runtime-system/memory/0/data-size/commit-limit";
+    public const string MemoryCachedBytesSensorId = "runtime-system/memory/0/data-size/cached";
     public const string NetworkReceiveRateSensorId = "runtime-system/network/aggregate/rate/receive";
     public const string NetworkTransmitRateSensorId = "runtime-system/network/aggregate/rate/transmit";
     public const string SystemDriveFreeSpaceSensorId = "runtime-system/storage/system-drive/free-percent";
@@ -33,7 +36,12 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider
             HardwareDeviceKind.Cpu,
             HardwareCapability.Inventory |
             HardwareCapability.Telemetry |
-            HardwareCapability.Utilization),
+            HardwareCapability.Utilization,
+            properties: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["source"] = "Windows PDH Processor Information / % Processor Utility; fallback GetSystemTimes",
+                ["measurement"] = "Task Manager-aligned aggregate processor utility",
+            }),
         new(
             MemoryDeviceId,
             ProviderId,
@@ -67,7 +75,7 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider
             SensorKind.Utilization,
             SensorUnit.Percent,
             0,
-            100),
+            200),
         new(
             MemoryUtilizationSensorId,
             MemoryDeviceId,
@@ -94,6 +102,27 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider
             MemoryTotalBytesSensorId,
             MemoryDeviceId,
             "Memory Total Bytes",
+            SensorKind.DataSize,
+            SensorUnit.Byte,
+            0),
+        new(
+            MemoryCommittedBytesSensorId,
+            MemoryDeviceId,
+            "Memory Committed Bytes",
+            SensorKind.DataSize,
+            SensorUnit.Byte,
+            0),
+        new(
+            MemoryCommitLimitBytesSensorId,
+            MemoryDeviceId,
+            "Memory Commit Limit Bytes",
+            SensorKind.DataSize,
+            SensorUnit.Byte,
+            0),
+        new(
+            MemoryCachedBytesSensorId,
+            MemoryDeviceId,
+            "Memory System Cache Bytes",
             SensorKind.DataSize,
             SensorUnit.Byte,
             0),
@@ -129,22 +158,37 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider
 
     private readonly object _captureLock = new();
     private readonly ISystemTelemetryProbe _probe;
+    private readonly IProcessorUtilityTelemetryProbe _processorUtilityProbe;
     private readonly TimeProvider _timeProvider;
     private TimedCpuCounters? _previousCpuCounters;
     private TimedNetworkCounters? _previousNetworkCounters;
     private long _sequence = -1;
+    private int _disposeState;
 
     public RuntimeSystemTelemetryProvider(TimeProvider? timeProvider = null)
-        : this(new SystemTelemetryProbe(), timeProvider)
+        : this(
+            new SystemTelemetryProbe(),
+            ProcessorUtilityTelemetryProbeFactory.Create(),
+            timeProvider)
     {
     }
 
     internal RuntimeSystemTelemetryProvider(
         ISystemTelemetryProbe probe,
         TimeProvider? timeProvider = null)
+        : this(probe, new UnsupportedProcessorUtilityTelemetryProbe(), timeProvider)
+    {
+    }
+
+    internal RuntimeSystemTelemetryProvider(
+        ISystemTelemetryProbe probe,
+        IProcessorUtilityTelemetryProbe processorUtilityProbe,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(probe);
+        ArgumentNullException.ThrowIfNull(processorUtilityProbe);
         _probe = probe;
+        _processorUtilityProbe = processorUtilityProbe;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -154,6 +198,7 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider
 
     public ValueTask<HardwareSnapshot> CaptureAsync(CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposeState) != 0, this);
         cancellationToken.ThrowIfCancellationRequested();
 
         lock (_captureLock)
@@ -162,6 +207,7 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider
             var capturedAt = _timeProvider.GetUtcNow();
 
             var cpuProbe = SafeRead(_probe.ReadCpuTimeCounters, "CPU");
+            var cpuUtilityProbe = SafeReadProcessorUtility(_processorUtilityProbe);
             cancellationToken.ThrowIfCancellationRequested();
             var memoryProbe = SafeRead(_probe.ReadMemoryCounters, "memory");
             cancellationToken.ThrowIfCancellationRequested();
@@ -170,7 +216,7 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider
             var systemDriveProbe = SafeRead(_probe.ReadSystemDriveSpaceCounters, "system drive");
             cancellationToken.ThrowIfCancellationRequested();
 
-            var cpu = CreateCpuReading(cpuProbe, capturedAt);
+            var cpu = CreateCpuReading(cpuProbe, cpuUtilityProbe, capturedAt);
             var memory = CreateMemoryReading(memoryProbe, capturedAt);
             var network = CreateNetworkReadings(networkProbe, capturedAt);
             var systemDrive = CreateSystemDriveReading(systemDriveProbe, capturedAt);
@@ -198,6 +244,9 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider
                 memory.UsedBytes,
                 memory.AvailableBytes,
                 memory.TotalBytes,
+                memory.CommittedBytes,
+                memory.CommitLimitBytes,
+                memory.CachedBytes,
                 network.Receive,
                 network.Transmit,
                 systemDrive.Reading,
@@ -215,6 +264,46 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider
     }
 
     private CpuReadingResult CreateCpuReading(
+        ProbeResult<CpuTimeCounters> result,
+        ProbeResult<ProcessorUtilityProbeResult> utilityResult,
+        DateTimeOffset capturedAt)
+    {
+        var busyTimeReading = CreateBusyTimeCpuReading(result, capturedAt);
+        var utility = utilityResult.Value;
+        if (utilityResult.IsSuccess &&
+            utility.HasValue &&
+            utility.Value.Percent is >= 0 and <= 200 &&
+            double.IsFinite(utility.Value.Percent.Value))
+        {
+            return new CpuReadingResult(
+                Good(
+                    CpuUtilizationSensorId,
+                    utility.Value.Percent.Value,
+                    capturedAt,
+                    utility.Value.Diagnostic),
+                null);
+        }
+
+        if (busyTimeReading.Reading.Quality == SensorQuality.Good)
+        {
+            var diagnostic = utilityResult.IsSuccess
+                ? utilityResult.Value?.Diagnostic
+                : utilityResult.Diagnostic;
+            return busyTimeReading with
+            {
+                Reading = new SensorReading(
+                    busyTimeReading.Reading.SensorId,
+                    busyTimeReading.Reading.Value,
+                    busyTimeReading.Reading.Quality,
+                    busyTimeReading.Reading.SampledAt,
+                    diagnostic),
+            };
+        }
+
+        return busyTimeReading;
+    }
+
+    private CpuReadingResult CreateBusyTimeCpuReading(
         ProbeResult<CpuTimeCounters> result,
         DateTimeOffset capturedAt)
     {
@@ -284,6 +373,21 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider
             null);
     }
 
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposeState, 1) != 0)
+        {
+            return;
+        }
+
+        if (_processorUtilityProbe is IDisposable disposable)
+        {
+            disposable.Dispose();
+        }
+
+        GC.SuppressFinalize(this);
+    }
+
     private static MemoryReadingResult CreateMemoryReading(
         ProbeResult<MemoryCounters> result,
         DateTimeOffset capturedAt)
@@ -296,6 +400,9 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider
                 Unavailable(MemoryUsedBytesSensorId, capturedAt, diagnostic),
                 Unavailable(MemoryAvailableBytesSensorId, capturedAt, diagnostic),
                 Unavailable(MemoryTotalBytesSensorId, capturedAt, diagnostic),
+                Unavailable(MemoryCommittedBytesSensorId, capturedAt, diagnostic),
+                Unavailable(MemoryCommitLimitBytesSensorId, capturedAt, diagnostic),
+                Unavailable(MemoryCachedBytesSensorId, capturedAt, diagnostic),
                 diagnostic);
         }
 
@@ -308,6 +415,9 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider
                 Unavailable(MemoryUsedBytesSensorId, capturedAt, diagnostic),
                 Unavailable(MemoryAvailableBytesSensorId, capturedAt, diagnostic),
                 Unavailable(MemoryTotalBytesSensorId, capturedAt, diagnostic),
+                Unavailable(MemoryCommittedBytesSensorId, capturedAt, diagnostic),
+                Unavailable(MemoryCommitLimitBytesSensorId, capturedAt, diagnostic),
+                Unavailable(MemoryCachedBytesSensorId, capturedAt, diagnostic),
                 $"memory: {diagnostic}");
         }
 
@@ -318,6 +428,15 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider
             Good(MemoryUsedBytesSensorId, usedBytes, capturedAt),
             Good(MemoryAvailableBytesSensorId, counters.AvailableBytes, capturedAt),
             Good(MemoryTotalBytesSensorId, counters.TotalBytes, capturedAt),
+            counters.CommittedBytes.HasValue && counters.CommitLimitBytes.HasValue
+                ? Good(MemoryCommittedBytesSensorId, counters.CommittedBytes.Value, capturedAt)
+                : Unavailable(MemoryCommittedBytesSensorId, capturedAt, "Memory commit counters are unavailable."),
+            counters.CommittedBytes.HasValue && counters.CommitLimitBytes.HasValue
+                ? Good(MemoryCommitLimitBytesSensorId, counters.CommitLimitBytes.Value, capturedAt)
+                : Unavailable(MemoryCommitLimitBytesSensorId, capturedAt, "Memory commit counters are unavailable."),
+            counters.CachedBytes.HasValue
+                ? Good(MemoryCachedBytesSensorId, counters.CachedBytes.Value, capturedAt)
+                : Unavailable(MemoryCachedBytesSensorId, capturedAt, "Memory system-cache counter is unavailable."),
             null);
     }
 
@@ -448,12 +567,35 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider
         }
     }
 
-    private static SensorReading Good(string sensorId, double value, DateTimeOffset capturedAt) =>
+    private static ProbeResult<ProcessorUtilityProbeResult> SafeReadProcessorUtility(
+        IProcessorUtilityTelemetryProbe probe)
+    {
+        try
+        {
+            var result = probe.Capture();
+            return result.Percent is { } percent && (!double.IsFinite(percent) || percent < 0 || percent > 200)
+                ? ProbeResult<ProcessorUtilityProbeResult>.Unavailable(
+                    "CPU utility probe returned a value outside the supported range.")
+                : ProbeResult<ProcessorUtilityProbeResult>.Success(result);
+        }
+        catch (Exception exception)
+        {
+            return ProbeResult<ProcessorUtilityProbeResult>.Unavailable(
+                $"CPU utility probe failed ({exception.GetType().Name}).");
+        }
+    }
+
+    private static SensorReading Good(
+        string sensorId,
+        double value,
+        DateTimeOffset capturedAt,
+        string? diagnostic = null) =>
         new(
             sensorId,
             Math.Round(value, 2, MidpointRounding.AwayFromZero),
             SensorQuality.Good,
-            capturedAt);
+            capturedAt,
+            diagnostic);
 
     private static SensorReading Unavailable(
         string sensorId,
@@ -484,6 +626,9 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider
         SensorReading UsedBytes,
         SensorReading AvailableBytes,
         SensorReading TotalBytes,
+        SensorReading CommittedBytes,
+        SensorReading CommitLimitBytes,
+        SensorReading CachedBytes,
         string? FailureDiagnostic);
 
     private readonly record struct NetworkReadingResult(

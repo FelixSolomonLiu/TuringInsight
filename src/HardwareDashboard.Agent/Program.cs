@@ -49,6 +49,16 @@ internal static class Program
             shutdown.Cancel();
         };
 
+        if (options.ReplayPath is { } replayPath)
+        {
+            return await ReplayAsync(replayPath, options.Once, shutdown.Token);
+        }
+
+        if (options.ConnectPipeName is { } connectPipeName)
+        {
+            return await ReadLocalAgentAsync(connectPipeName, options.Once, shutdown.Token);
+        }
+
         var providers = options.Local
             ? CreateLocalProviders()
             : new IHardwareProvider[] { new SimulatedHardwareProvider(options.Seed) };
@@ -103,10 +113,78 @@ internal static class Program
         }
         finally
         {
-            foreach (var disposable in providers.OfType<IDisposable>())
+            try
             {
-                disposable.Dispose();
+                await coordinator.DisposeProvidersWhenIdleAsync().WaitAsync(TimeSpan.FromMilliseconds(500));
             }
+            catch (TimeoutException)
+            {
+                // The process owns these adapters. Windows releases native handles
+                // when the process exits if a provider never returns.
+                Console.Error.WriteLine("A provider was still finishing a capture at shutdown.");
+            }
+        }
+    }
+
+    private static async Task<int> ReadLocalAgentAsync(
+        string pipeName, bool once, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var client = new LocalAgentPipeClient(pipeName, "TuringInsight.Agent CLI");
+            do
+            {
+                var snapshot = await client.ReadSnapshotAsync(cancellationToken);
+                WriteSnapshot(snapshot.ToDto());
+            }
+            while (!once && !cancellationToken.IsCancellationRequested);
+
+            return 0;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return 0;
+        }
+        catch (Exception error) when (error is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine("The local read-only Agent connection failed.");
+            return 2;
+        }
+    }
+
+    private static async Task<int> ReplayAsync(string path, bool once, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var stream = File.OpenRead(path);
+            var emitted = false;
+            Console.Error.WriteLine("Offline replay. Snapshot timestamps are from the recording.");
+            await foreach (var snapshot in SnapshotReplay.ReadRecordingAsync(stream, cancellationToken))
+            {
+                WriteSnapshot(snapshot.ToDto());
+                emitted = true;
+                if (once)
+                {
+                    break;
+                }
+            }
+
+            if (!emitted)
+            {
+                throw new InvalidDataException("The recording did not contain a snapshot.");
+            }
+
+            return 0;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return 0;
+        }
+        catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException
+            or ArgumentException or NotSupportedException or System.Text.Json.JsonException)
+        {
+            Console.Error.WriteLine(error is InvalidDataException ? error.Message : "Cannot open the recording.");
+            return 2;
         }
     }
 
@@ -206,6 +284,8 @@ internal static class Program
         writer.WriteLine("Options:");
         writer.WriteLine("  --once              Emit one JSON snapshot and exit.");
         writer.WriteLine("  --stream            Emit newline-delimited JSON until cancelled (default).");
+        writer.WriteLine("  --replay PATH       Read a local JSON/NDJSON recording and emit its original snapshots.");
+        writer.WriteLine("  --connect NAME      Read the named local Agent pipe and emit JSON snapshots.");
         writer.WriteLine("  --interval-ms N     Sampling interval from 200 to 60000 ms.");
         writer.WriteLine("  --seed N            Deterministic simulator seed.");
         writer.WriteLine("  --local             Use supported local read-only providers instead of simulation.");
@@ -224,6 +304,8 @@ internal static class Program
         bool ShowHelp,
         bool Local,
         string? PipeName,
+        string? ReplayPath,
+        string? ConnectPipeName,
         int? ParentProcessId,
         int IntervalMilliseconds,
         int IdleExitMilliseconds,
@@ -238,6 +320,8 @@ internal static class Program
             var showHelp = false;
             var local = false;
             string? pipeName = null;
+            string? replayPath = null;
+            string? connectPipeName = null;
             int? parentProcessId = null;
             var intervalMilliseconds = 1_000;
             var idleExitMilliseconds = 30_000;
@@ -256,6 +340,15 @@ internal static class Program
                     case "--local":
                         local = true;
                         break;
+                    case "--replay":
+                        if (index + 1 >= args.Count || string.IsNullOrWhiteSpace(args[index + 1]))
+                        {
+                            options = Default;
+                            error = "--replay requires a file path.";
+                            return false;
+                        }
+                        replayPath = args[++index];
+                        break;
                     case "--pipe":
                         if (index + 1 >= args.Count || string.IsNullOrWhiteSpace(args[index + 1]))
                         {
@@ -265,6 +358,15 @@ internal static class Program
                         }
 
                         pipeName = args[++index];
+                        break;
+                    case "--connect":
+                        if (index + 1 >= args.Count || string.IsNullOrWhiteSpace(args[index + 1]))
+                        {
+                            options = Default;
+                            error = "--connect requires a non-empty local pipe name.";
+                            return false;
+                        }
+                        connectPipeName = args[++index];
                         break;
                     case "--parent-pid":
                         if (!TryReadInt(args, ref index, out var parentId) || parentId <= 0)
@@ -329,19 +431,33 @@ internal static class Program
                 return false;
             }
 
-            if (pipeName is not null && !OperatingSystem.IsWindows())
+            if (replayPath is not null && (local || pipeName is not null))
             {
                 options = Default;
-                error = "--pipe is currently available only on Windows.";
+                error = "--replay cannot be combined with live providers or a named pipe.";
                 return false;
             }
 
-            options = new AgentOptions(once, showHelp, local, pipeName, parentProcessId, intervalMilliseconds, idleExitMilliseconds, seed);
+            if (connectPipeName is not null && (local || pipeName is not null || replayPath is not null))
+            {
+                options = Default;
+                error = "--connect cannot be combined with a local provider, pipe server, or replay.";
+                return false;
+            }
+
+            if ((pipeName is not null || connectPipeName is not null) && !OperatingSystem.IsWindows())
+            {
+                options = Default;
+                error = "Local Agent named pipes are currently available only on Windows.";
+                return false;
+            }
+
+            options = new AgentOptions(once, showHelp, local, pipeName, replayPath, connectPipeName, parentProcessId, intervalMilliseconds, idleExitMilliseconds, seed);
             error = null;
             return true;
         }
 
-        private static AgentOptions Default { get; } = new(false, false, false, null, null, 1_000, 30_000, 0);
+        private static AgentOptions Default { get; } = new(false, false, false, null, null, null, null, 1_000, 30_000, 0);
 
         private static bool TryReadInt(
             IReadOnlyList<string> args,

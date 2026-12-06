@@ -15,7 +15,7 @@ public sealed class RuntimeSystemTelemetryProviderTests
     {
         var probe = new QueueSystemTelemetryProbe(
             [Success(new CpuTimeCounters(1_000, 600))],
-            [Success(new MemoryCounters(1_000, 250))],
+            [Success(new MemoryCounters(1_000, 250, 700, 1_500, 320))],
             [Success(new NetworkByteCounters(100, 200))]);
         var provider = new RuntimeSystemTelemetryProvider(probe, new MutableTimeProvider(FixedNow));
 
@@ -39,6 +39,9 @@ public sealed class RuntimeSystemTelemetryProviderTests
                 RuntimeSystemTelemetryProvider.MemoryUsedBytesSensorId,
                 RuntimeSystemTelemetryProvider.MemoryAvailableBytesSensorId,
                 RuntimeSystemTelemetryProvider.MemoryTotalBytesSensorId,
+                RuntimeSystemTelemetryProvider.MemoryCommittedBytesSensorId,
+                RuntimeSystemTelemetryProvider.MemoryCommitLimitBytesSensorId,
+                RuntimeSystemTelemetryProvider.MemoryCachedBytesSensorId,
                 RuntimeSystemTelemetryProvider.NetworkReceiveRateSensorId,
                 RuntimeSystemTelemetryProvider.NetworkTransmitRateSensorId,
                 RuntimeSystemTelemetryProvider.SystemDriveFreeSpaceSensorId,
@@ -53,6 +56,9 @@ public sealed class RuntimeSystemTelemetryProviderTests
         AssertReading(snapshot, RuntimeSystemTelemetryProvider.MemoryUsedBytesSensorId, 750, SensorQuality.Good);
         AssertReading(snapshot, RuntimeSystemTelemetryProvider.MemoryAvailableBytesSensorId, 250, SensorQuality.Good);
         AssertReading(snapshot, RuntimeSystemTelemetryProvider.MemoryTotalBytesSensorId, 1_000, SensorQuality.Good);
+        AssertReading(snapshot, RuntimeSystemTelemetryProvider.MemoryCommittedBytesSensorId, 700, SensorQuality.Good);
+        AssertReading(snapshot, RuntimeSystemTelemetryProvider.MemoryCommitLimitBytesSensorId, 1_500, SensorQuality.Good);
+        AssertReading(snapshot, RuntimeSystemTelemetryProvider.MemoryCachedBytesSensorId, 320, SensorQuality.Good);
         AssertReading(snapshot, RuntimeSystemTelemetryProvider.SystemDriveFreeSpaceSensorId, 25, SensorQuality.Good);
         AssertUnavailableWarmUp(snapshot, RuntimeSystemTelemetryProvider.CpuUtilizationSensorId);
         AssertUnavailableWarmUp(snapshot, RuntimeSystemTelemetryProvider.NetworkReceiveRateSensorId);
@@ -93,6 +99,26 @@ public sealed class RuntimeSystemTelemetryProviderTests
         AssertReading(snapshot, RuntimeSystemTelemetryProvider.NetworkTransmitRateSensorId, 300, SensorQuality.Good);
         AssertReading(snapshot, RuntimeSystemTelemetryProvider.SystemDriveFreeSpaceSensorId, 25, SensorQuality.Good);
         Assert.Equal(ProviderHealth.Healthy, Assert.Single(snapshot.Providers).Health);
+    }
+
+    [Fact]
+    public async Task ProcessorUtility_IsPreferredWhenWindowsExposesIt()
+    {
+        var probe = new QueueSystemTelemetryProbe(
+            [Success(new CpuTimeCounters(1_000, 600))],
+            [Success(new MemoryCounters(1_000, 250))],
+            [Success(new NetworkByteCounters(100, 200))]);
+        var provider = new RuntimeSystemTelemetryProvider(
+            probe,
+            new FixedProcessorUtilityProbe(64.25),
+            new MutableTimeProvider(FixedNow));
+
+        var snapshot = await provider.CaptureAsync();
+
+        AssertReading(snapshot, RuntimeSystemTelemetryProvider.CpuUtilizationSensorId, 64.25, SensorQuality.Good);
+        var cpu = snapshot.Readings.Single(reading =>
+            reading.SensorId == RuntimeSystemTelemetryProvider.CpuUtilizationSensorId);
+        Assert.Contains("Processor Utility", cpu.Diagnostic, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -216,7 +242,14 @@ public sealed class RuntimeSystemTelemetryProviderTests
         var cpu = LinuxProcTelemetryParser.ParseCpuTimeCounters(
             ["cpu  100 20 30 400 50 5 6 7 0 0", "cpu0 1 2 3 4"]);
         var memory = LinuxProcTelemetryParser.ParseMemoryCounters(
-            ["MemTotal:       1000 kB", "MemFree: 50 kB", "MemAvailable: 250 kB"]);
+            [
+                "MemTotal:       1000 kB",
+                "MemFree: 50 kB",
+                "MemAvailable: 250 kB",
+                "CommitLimit: 2000 kB",
+                "Committed_AS: 750 kB",
+                "Cached: 125 kB",
+            ]);
         var network = LinuxProcTelemetryParser.ParseNetworkByteCounters(
             [
                 "Inter-| Receive | Transmit",
@@ -228,7 +261,7 @@ public sealed class RuntimeSystemTelemetryProviderTests
         Assert.True(cpu.IsSuccess);
         Assert.Equal(new CpuTimeCounters(618, 450), cpu.Value);
         Assert.True(memory.IsSuccess);
-        Assert.Equal(new MemoryCounters(1_024_000, 256_000), memory.Value);
+        Assert.Equal(new MemoryCounters(1_024_000, 256_000, 768_000, 2_048_000, 128_000), memory.Value);
         Assert.True(network.IsSuccess);
         Assert.Equal(new NetworkByteCounters(400, 600, "eth0\nwlan0"), network.Value);
 
@@ -402,5 +435,11 @@ public sealed class RuntimeSystemTelemetryProviderTests
 
         public ProbeResult<DriveSpaceCounters> ReadSystemDriveSpaceCounters() =>
             throw new InvalidOperationException("System drive failed.");
+    }
+
+    private sealed class FixedProcessorUtilityProbe(double percent) : IProcessorUtilityTelemetryProbe
+    {
+        public ProcessorUtilityProbeResult Capture() =>
+            new(percent, "Windows Processor Information / % Processor Utility.");
     }
 }

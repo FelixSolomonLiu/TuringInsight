@@ -14,6 +14,8 @@ public sealed class RuntimeStorageTelemetryProvider : IHardwareProvider, IDispos
     public const string ActivitySensorId = "runtime-storage/physical/aggregate/utilization/active";
     public const string ReadRateSensorId = "runtime-storage/physical/aggregate/rate/read";
     public const string WriteRateSensorId = "runtime-storage/physical/aggregate/rate/write";
+    public const string ResponseTimeSensorId = "runtime-storage/physical/aggregate/latency/average";
+    public const string QueueLengthSensorId = "runtime-storage/physical/aggregate/queue/current";
 
     private static readonly HardwareDevice[] Devices =
     [
@@ -37,6 +39,8 @@ public sealed class RuntimeStorageTelemetryProvider : IHardwareProvider, IDispos
         new(ActivitySensorId, StorageDeviceId, "Physical Disk Active", SensorKind.Utilization, SensorUnit.Percent, 0, 100),
         new(ReadRateSensorId, StorageDeviceId, "Physical Disk Read", SensorKind.DataRate, SensorUnit.BytePerSecond, 0),
         new(WriteRateSensorId, StorageDeviceId, "Physical Disk Write", SensorKind.DataRate, SensorUnit.BytePerSecond, 0),
+        new(ResponseTimeSensorId, StorageDeviceId, "Average Disk Response Time", SensorKind.Unknown, SensorUnit.None, 0),
+        new(QueueLengthSensorId, StorageDeviceId, "Current Disk Queue Length", SensorKind.Unknown, SensorUnit.None, 0),
     ];
 
     private readonly object _captureLock = new();
@@ -79,12 +83,14 @@ public sealed class RuntimeStorageTelemetryProvider : IHardwareProvider, IDispos
                 Reading(ActivitySensorId, result.ActivityPercent, 0, 100, capturedAt, result.Diagnostic),
                 Reading(ReadRateSensorId, result.ReadBytesPerSecond, 0, null, capturedAt, result.Diagnostic),
                 Reading(WriteRateSensorId, result.WriteBytesPerSecond, 0, null, capturedAt, result.Diagnostic),
+                Reading(ResponseTimeSensorId, result.AverageResponseMilliseconds, 0, null, capturedAt, result.Diagnostic),
+                Reading(QueueLengthSensorId, result.CurrentQueueLength, 0, null, capturedAt, result.Diagnostic),
             };
             var goodCount = readings.Count(static reading => reading.Quality == SensorQuality.Good);
             var health = goodCount switch
             {
                 0 => ProviderHealth.Unavailable,
-                3 => ProviderHealth.Healthy,
+                5 => ProviderHealth.Healthy,
                 _ => ProviderHealth.Degraded,
             };
 
@@ -125,7 +131,10 @@ public sealed class RuntimeStorageTelemetryProvider : IHardwareProvider, IDispos
                 null,
                 null,
                 null,
-                $"Storage probe failed ({exception.GetType().Name}).");
+                $"Storage probe failed ({exception.GetType().Name}).",
+                null,
+                null,
+                null);
         }
     }
 

@@ -23,6 +23,7 @@ public sealed class LibreHardwareMonitorLoopbackProvider : IHardwareProvider, ID
     public const string CoolingDeviceId = "lhm-loopback/cooling/aggregate";
     public const string CpuTemperatureSensorId = "lhm-loopback/cpu/aggregate/temperature/package";
     public const string CpuPowerSensorId = "lhm-loopback/cpu/aggregate/power/package";
+    public const string CpuFanSensorId = "lhm-loopback/cpu/aggregate/fan/cpu";
     public const string StorageTemperatureSensorId = "lhm-loopback/storage/aggregate/temperature/max";
     public const string ChassisFanSensorId = "lhm-loopback/cooling/aggregate/fan/fastest";
 
@@ -47,6 +48,14 @@ public sealed class LibreHardwareMonitorLoopbackProvider : IHardwareProvider, ID
             SensorUnit.Watt,
             0,
             2_000),
+        new(
+            CpuFanSensorId,
+            CpuDeviceId,
+            "Verified CPU Fan",
+            SensorKind.FanSpeed,
+            SensorUnit.RevolutionsPerMinute,
+            0,
+            20_000),
         new(
             StorageTemperatureSensorId,
             StorageDeviceId,
@@ -230,6 +239,13 @@ public sealed class LibreHardwareMonitorLoopbackProvider : IHardwareProvider, ID
                 capturedAt,
                 "No CPU package-power sensor was exposed by LibreHardwareMonitor."),
             CreateReading(
+                CpuFanSensorId,
+                aggregate.CpuFan,
+                0,
+                20_000,
+                capturedAt,
+                "No verified CPU_FAN sensor was exposed by LibreHardwareMonitor."),
+            CreateReading(
                 StorageTemperatureSensorId,
                 aggregate.StorageTemperature,
                 -20,
@@ -254,11 +270,17 @@ public sealed class LibreHardwareMonitorLoopbackProvider : IHardwareProvider, ID
         var readings = aggregateReadings
             .Concat(catalogSnapshot.Readings)
             .ToArray();
-        var available = aggregateReadings.Count(static reading => reading.Quality == SensorQuality.Good);
-        var health = available == aggregateReadings.Length ? ProviderHealth.Healthy : ProviderHealth.Degraded;
-        var diagnostic = available == aggregateReadings.Length
+        var dashboardReadings = aggregateReadings
+            .Where(static reading => reading.SensorId != CpuFanSensorId)
+            .ToArray();
+        var available = dashboardReadings.Count(static reading => reading.Quality == SensorQuality.Good);
+        var cpuFanAvailable = aggregateReadings.Any(static reading =>
+            reading.SensorId == CpuFanSensorId && reading.Quality == SensorQuality.Good);
+        var health = available == dashboardReadings.Length ? ProviderHealth.Healthy : ProviderHealth.Degraded;
+        var diagnostic = health == ProviderHealth.Healthy
             ? null
-            : $"LibreHardwareMonitor exposed {available} of {aggregateReadings.Length} aggregate sensors and " +
+            : $"LibreHardwareMonitor exposed {available} of {dashboardReadings.Length} dashboard sensors; " +
+              $"CPU_FAN {(cpuFanAvailable ? "available" : "not exposed")} and " +
               $"{catalogSnapshot.Sensors.Length} catalog sensors.";
 
         return new HardwareSnapshot(
@@ -310,7 +332,8 @@ public sealed class LibreHardwareMonitorLoopbackProvider : IHardwareProvider, ID
             "LibreHardwareMonitor CPU sensors",
             HardwareDeviceKind.Cpu,
             aggregate.CpuTemperature,
-            aggregate.CpuPower),
+            aggregate.CpuPower,
+            aggregate.CpuFan),
         CreateDevice(
             StorageDeviceId,
             "LibreHardwareMonitor storage sensors",
@@ -639,6 +662,7 @@ internal sealed record LibreHardwareMonitorValue(
 internal sealed record LibreHardwareMonitorAggregate(
     LibreHardwareMonitorValue? CpuTemperatureValue = null,
     LibreHardwareMonitorValue? CpuPowerValue = null,
+    LibreHardwareMonitorValue? CpuFanValue = null,
     LibreHardwareMonitorValue? StorageTemperatureValue = null,
     LibreHardwareMonitorValue? ChassisFanValue = null)
 {
@@ -647,6 +671,9 @@ internal sealed record LibreHardwareMonitorAggregate(
 
     public LibreHardwareMonitorValue CpuPower { get; } =
         CpuPowerValue ?? new(SensorType: "Power");
+
+    public LibreHardwareMonitorValue CpuFan { get; } =
+        CpuFanValue ?? new(SensorType: "Fan");
 
     public LibreHardwareMonitorValue StorageTemperature { get; } =
         StorageTemperatureValue ?? new(SensorType: "Temperature");
@@ -670,12 +697,15 @@ internal static class LibreHardwareMonitorJsonParser
             value.Type == "Temperature" && IsStorage(value.Scope)).ToArray();
         var fans = values.Where(static value =>
             value.Type == "Fan" && !IsGpu(value.Scope)).ToArray();
+        var cpuFans = fans.Where(static value => FanTelemetryIdentity.IsVerifiedCpuFan(value.Name)).ToArray();
+        var chassisFans = fans.Where(static value => !FanTelemetryIdentity.IsVerifiedCpuFan(value.Name)).ToArray();
 
         return new LibreHardwareMonitorAggregate(
             SelectCpuTemperature(cpuTemperatures)?.ToValue(),
             SelectByNameThenMaximum(cpuPowers, "package")?.ToValue(),
+            cpuFans.MaxBy(static value => value.Value)?.ToValue(),
             storageTemperatures.MaxBy(static value => value.Value)?.ToValue(),
-            fans.MaxBy(static value => value.Value)?.ToValue());
+            chassisFans.MaxBy(static value => value.Value)?.ToValue());
     }
 
     private static void Traverse(

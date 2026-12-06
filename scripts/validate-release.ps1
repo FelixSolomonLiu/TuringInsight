@@ -1,11 +1,14 @@
 [CmdletBinding()]
 param(
-    [string]$ReleaseVersion = '1.3.3',
-    [string]$Revision = 'r77',
+    [string]$ReleaseVersion,
+    [string]$Revision,
     [switch]$RequireSignature
 )
 
 $ErrorActionPreference = 'Stop'
+$release = & (Join-Path $PSScriptRoot 'read-release-version.ps1')
+if (-not $PSBoundParameters.ContainsKey('ReleaseVersion')) { $ReleaseVersion = $release.Version }
+if (-not $PSBoundParameters.ContainsKey('Revision')) { $Revision = $release.Revision }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot

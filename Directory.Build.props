@@ -9,5 +9,12 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <Authors>TuringInsight Contributors</Authors>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <!-- Single source of truth for product-facing artifacts, scripts and release docs. -->
+    <TuringInsightVersion>1.3.3</TuringInsightVersion>
+    <TuringInsightRevision>152</TuringInsightRevision>
+    <Version>$(TuringInsightVersion)</Version>
+    <AssemblyVersion>$(TuringInsightVersion).0</AssemblyVersion>
+    <FileVersion>$(TuringInsightVersion).$(TuringInsightRevision)</FileVersion>
+    <InformationalVersion>$(TuringInsightVersion)+r$(TuringInsightRevision)</InformationalVersion>
   </PropertyGroup>
 </Project>

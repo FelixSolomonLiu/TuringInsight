@@ -35,6 +35,15 @@ public sealed class GameHudSemanticPaletteTests
     {
         Assert.Same(GameHudSemanticPalette.Muted, GameHudSemanticPalette.ForTemperature(null));
         Assert.Same(GameHudSemanticPalette.Muted, GameHudSemanticPalette.ForMemoryUtilization(null));
+        Assert.Same(GameHudSemanticPalette.Muted, GameHudSemanticPalette.ForMemoryDetails(null, 16_000_000_000));
+        Assert.Same(GameHudSemanticPalette.Muted, GameHudSemanticPalette.ForMemoryDataRate(null));
+    }
+
+    [Fact]
+    public void MemoryDetailAndRate_UseNormalTextWhenAvailable()
+    {
+        Assert.Same(GameHudSemanticPalette.Normal, GameHudSemanticPalette.ForMemoryDetails(8_000_000_000, 16_000_000_000));
+        Assert.Same(GameHudSemanticPalette.Normal, GameHudSemanticPalette.ForMemoryDataRate(3_200));
     }
 
     private static object BrushByName(string name) => name switch

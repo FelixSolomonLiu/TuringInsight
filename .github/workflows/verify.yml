@@ -23,4 +23,4 @@ jobs:
         run: dotnet test HardwareDashboard.sln -c Release --no-build --no-restore
       - name: Run Avalonia layout regression gate
         shell: pwsh
-        run: ./scripts/verify-ui-layout.ps1 -Revision r77
+        run: ./scripts/verify-ui-layout.ps1

@@ -81,6 +81,90 @@ public sealed class SamplingCoordinatorTests
         Assert.Equal(1, provider.MaximumConcurrency);
     }
 
+    [Fact]
+    public async Task CaptureOnce_RealProvidersUseOneSecondMinimumCollectionCadence()
+    {
+        var time = new MutableTimeProvider(FixedNow);
+        var provider = new CountingProvider(RuntimeSystemTelemetryProvider.ProviderId);
+        var coordinator = new SamplingCoordinator(
+            [provider],
+            TimeSpan.FromMilliseconds(250),
+            time);
+
+        await coordinator.CaptureOnceAsync();
+        time.Advance(TimeSpan.FromMilliseconds(250));
+        await coordinator.CaptureOnceAsync();
+        time.Advance(TimeSpan.FromMilliseconds(749));
+        await coordinator.CaptureOnceAsync();
+
+        Assert.Equal(1, provider.CaptureCount);
+
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        await coordinator.CaptureOnceAsync();
+
+        Assert.Equal(2, provider.CaptureCount);
+    }
+
+    [Fact]
+    public async Task CaptureOnce_ContinuesWhileOneProviderIsStalledWithoutOverlappingIt()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var faulty = new CallbackProvider(async token =>
+        {
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                await release.Task;
+                // This deliberately ignores the deadline. Its late sample must not
+                // enter future rounds.
+                return ProviderSnapshot(99);
+            }
+
+            token.ThrowIfCancellationRequested();
+            return ProviderSnapshot(100);
+        });
+        var good = new CountingProvider("healthy-probe");
+        var coordinator = new SamplingCoordinator([faulty, good]);
+
+        try
+        {
+            var first = await coordinator.CaptureOnceAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(4));
+            var second = await coordinator.CaptureOnceAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(1));
+            Assert.Equal(ProviderHealth.Unavailable, first.Providers.Single(p => p.ProviderId == faulty.Id).Health);
+            Assert.Equal(ProviderHealth.Unavailable, second.Providers.Single(p => p.ProviderId == faulty.Id).Health);
+            Assert.Equal(ProviderHealth.Healthy, second.Providers.Single(p => p.ProviderId == good.Id).Health);
+            Assert.Equal(1, Volatile.Read(ref calls));
+
+            release.SetResult();
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            HardwareSnapshot recovered;
+            do
+            {
+                await Task.Delay(20, deadline.Token);
+                recovered = await coordinator.CaptureOnceAsync(deadline.Token);
+            }
+            while (recovered.Providers.Single(p => p.ProviderId == faulty.Id).Health != ProviderHealth.Healthy);
+
+            Assert.Equal(2, Volatile.Read(ref calls));
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+
+        static HardwareSnapshot ProviderSnapshot(long sequence) =>
+            new(sequence, DateTimeOffset.UtcNow, [], [], [],
+                [new ProviderStatus("stalled-probe", "Stalled test probe", ProviderHealth.Healthy)]);
+    }
+
+    private sealed class CallbackProvider(Func<CancellationToken, ValueTask<HardwareSnapshot>> capture) : IHardwareProvider
+    {
+        public string Id => "stalled-probe";
+        public string DisplayName => "Stalled test probe";
+        public ValueTask<HardwareSnapshot> CaptureAsync(CancellationToken cancellationToken = default) =>
+            capture(cancellationToken);
+    }
+
     private sealed class FaultingProvider : IHardwareProvider
     {
         public string Id => "faulting";
@@ -127,9 +211,41 @@ public sealed class SamplingCoordinatorTests
         }
     }
 
+    private sealed class CountingProvider(string id) : IHardwareProvider
+    {
+        private long _sequence;
+
+        public string Id { get; } = id;
+
+        public string DisplayName => "Counting provider";
+
+        public int CaptureCount { get; private set; }
+
+        public ValueTask<HardwareSnapshot> CaptureAsync(CancellationToken cancellationToken = default)
+        {
+            CaptureCount++;
+            return ValueTask.FromResult(new HardwareSnapshot(
+                Interlocked.Increment(ref _sequence) - 1,
+                FixedNow,
+                [],
+                [],
+                [],
+                [new ProviderStatus(Id, DisplayName, ProviderHealth.Healthy)]));
+        }
+    }
+
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    private sealed class MutableTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        private DateTimeOffset _now = now;
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public void Advance(TimeSpan elapsed) => _now += elapsed;
     }
 
     private static class InterlockedExtensions

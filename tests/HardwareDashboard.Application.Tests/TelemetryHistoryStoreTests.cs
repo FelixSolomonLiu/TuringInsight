@@ -143,6 +143,33 @@ public sealed class TelemetryHistoryStoreTests
     }
 
     [Fact]
+    public async Task LongRange_RetainsEnvelopeAndWorstQualityFromHourlyRollup()
+    {
+        var path = TemporaryFilePath();
+        try
+        {
+            var store = new TelemetryHistoryStore(path, writeInterval: TimeSpan.Zero);
+            var older = FixedNow.AddDays(-2);
+            await store.AppendSnapshotAsync(CreateSnapshot(older, 10, SensorQuality.Good));
+            await store.AppendSnapshotAsync(CreateSnapshot(older.AddMinutes(10), 90, SensorQuality.Estimated));
+
+            var point = Assert.Single(await store.ReadSeriesAsync(
+                "provider/cpu/load",
+                FixedNow.AddDays(-3),
+                FixedNow.AddMinutes(1)));
+
+            Assert.Equal(50, point.Value);
+            Assert.Equal(10, point.DisplayMinimum);
+            Assert.Equal(90, point.DisplayMaximum);
+            Assert.Equal(SensorQuality.Estimated, point.Quality);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
     public async Task ListSensors_ReturnsStoredMetadata()
     {
         var path = TemporaryFilePath();
@@ -298,7 +325,10 @@ public sealed class TelemetryHistoryStoreTests
         }
     }
 
-    private static HardwareSnapshot CreateSnapshot(DateTimeOffset capturedAt, double value)
+    private static HardwareSnapshot CreateSnapshot(
+        DateTimeOffset capturedAt,
+        double value,
+        SensorQuality quality = SensorQuality.Good)
     {
         var provider = new ProviderStatus("provider", "Provider", ProviderHealth.Healthy);
         var device = new HardwareDevice(
@@ -325,8 +355,8 @@ public sealed class TelemetryHistoryStoreTests
             [device],
             [load, temperature],
             [
-                new SensorReading(load.Id, value, SensorQuality.Good, capturedAt),
-                new SensorReading(temperature.Id, 55, SensorQuality.Good, capturedAt),
+                new SensorReading(load.Id, value, quality, capturedAt),
+                new SensorReading(temperature.Id, 55, quality, capturedAt),
             ],
             [provider]);
     }

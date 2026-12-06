@@ -30,4 +30,10 @@ public static class GameHudSemanticPalette
         >= 75d => Warning,
         _ => Normal,
     };
+
+    public static IBrush ForMemoryDetails(double? usedBytes, double? totalBytes) =>
+        usedBytes is >= 0d && totalBytes is > 0d ? Normal : Muted;
+
+    public static IBrush ForMemoryDataRate(double? megaTransfersPerSecond) =>
+        megaTransfersPerSecond is > 0d ? Normal : Muted;
 }

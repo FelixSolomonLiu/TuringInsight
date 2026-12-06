@@ -16,6 +16,13 @@ public partial class App : Avalonia.Application
     private GameOverlayCoordinator? _gameOverlayCoordinator;
     private MainViewModel? _viewModel;
     private MainWindow? _mainWindow;
+    private QuickOverviewWindow? _quickOverviewWindow;
+    private TaskbarOverviewWindow? _taskbarOverviewWindow;
+    private QuickOverviewHotkey? _quickOverviewHotkey;
+    private readonly DispatcherTimer _trayTooltipTimer = new()
+    {
+        Interval = TimeSpan.FromSeconds(1),
+    };
 
     public override void Initialize()
     {
@@ -45,15 +52,26 @@ public partial class App : Avalonia.Application
                     string.Equals(argument, "--minimized", StringComparison.OrdinalIgnoreCase)),
             };
             desktop.MainWindow = _mainWindow;
+            _quickOverviewWindow = new QuickOverviewWindow(_viewModel);
+            _quickOverviewWindow.OpenFullDashboardRequested += (_, _) => _mainWindow?.ShowFromTray();
+            _taskbarOverviewWindow = new TaskbarOverviewWindow(_viewModel);
+            _taskbarOverviewWindow.OpenFullDashboardRequested += (_, _) => _mainWindow?.ShowFromTray();
+            _taskbarOverviewWindow.OpenEdgeOverviewRequested += (_, _) => _quickOverviewWindow?.OpenFromTray();
+            RegisterQuickOverviewHotkey();
+            Dispatcher.UIThread.Post(() => _quickOverviewWindow?.Show(), DispatcherPriority.Loaded);
             Program.SingleInstanceCoordinator?.StartActivationListener(OnExistingInstanceActivationRequested);
 
             _trayService = DesktopTrayServiceFactory.Create();
             _trayService.OpenRequested += OnTrayOpenRequested;
+            _trayService.QuickOverviewRequested += OnTrayQuickOverviewRequested;
+            _trayService.TaskbarOverviewRequested += OnTrayTaskbarOverviewRequested;
             _trayService.NotificationPauseToggleRequested += OnNotificationPauseToggleRequested;
             _trayService.ExitRequested += OnTrayExitRequested;
             _viewModel.AlertNotificationRequested += OnAlertNotificationRequested;
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
             _trayService.Start(CreateTrayText(), ToTrayState(_viewModel.CurrentAlertState), false);
+            _trayTooltipTimer.Tick += OnTrayTooltipTimerTick;
+            _trayTooltipTimer.Start();
             desktop.Exit += OnDesktopExit;
         }
 
@@ -78,6 +96,20 @@ public partial class App : Avalonia.Application
 
     private void OnTrayOpenRequested(object? sender, EventArgs args) =>
         Dispatcher.UIThread.Post(() => _mainWindow?.ShowFromTray());
+
+    private void OnTrayQuickOverviewRequested(object? sender, EventArgs args) =>
+        Dispatcher.UIThread.Post(() => _quickOverviewWindow?.OpenFromTray());
+
+    private void OnTrayTaskbarOverviewRequested(object? sender, TaskbarOverviewAnchor anchor) =>
+        Dispatcher.UIThread.Post(() => _taskbarOverviewWindow?.ToggleAt(anchor));
+
+    private void OnTrayTooltipTimerTick(object? sender, EventArgs args)
+    {
+        if (_trayService is not null)
+        {
+            _trayService.UpdateTooltip(CreateTrayText().ToolTip);
+        }
+    }
 
     private async Task<MinimizeToTrayPromptResult> ShowMinimizePromptAsync()
     {
@@ -118,6 +150,10 @@ public partial class App : Avalonia.Application
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
+        if (args.PropertyName is nameof(MainViewModel.QuickOverviewShortcut))
+        {
+            RegisterQuickOverviewHotkey();
+        }
         if (args.PropertyName is nameof(MainViewModel.CurrentAlertState)
             or nameof(MainViewModel.DesktopNotificationsPaused)
             or nameof(MainViewModel.DesktopNotificationsEnabled)
@@ -125,6 +161,20 @@ public partial class App : Avalonia.Application
         {
             UpdateTray();
         }
+    }
+
+    private void RegisterQuickOverviewHotkey()
+    {
+        _quickOverviewHotkey?.Dispose();
+        _quickOverviewHotkey = null;
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        _quickOverviewHotkey = new QuickOverviewHotkey(_viewModel.QuickOverviewShortcut, () =>
+            Dispatcher.UIThread.Post(() => _quickOverviewWindow?.ToggleFromShortcut()));
+        _viewModel.QuickOverviewHotkeyRegistered = _quickOverviewHotkey.IsRegistered;
     }
 
     private void UpdateTray()
@@ -144,11 +194,16 @@ public partial class App : Avalonia.Application
     {
         var text = _viewModel?.Text ?? new UiTextCatalog();
         return new DesktopTrayText(
-            $"{ProductBrand.EnglishName} · {_viewModel?.CurrentAlertState ?? "WAITING"}",
+            _viewModel is null
+                ? ProductBrand.EnglishName
+                : $"{text.Get("AppName")} · CPU {_viewModel.CpuGaugeValueText} " +
+                  $"GPU {_viewModel.GpuGaugeValueText} RAM {_viewModel.MemoryUsageText}",
             text.Get("OpenDashboard"),
             text.Get("PauseNotifications"),
             text.Get("ResumeNotifications"),
-            text.Get("ExitApplication"));
+            text.Get("ExitApplication"),
+            text.Get("QuickOverviewOpen"),
+            text.Get("TaskbarOverviewOpen"));
     }
 
     private static DesktopTrayState ToTrayState(string state) => state switch
@@ -160,6 +215,8 @@ public partial class App : Avalonia.Application
 
     private void OnDesktopExit(object? sender, ControlledApplicationLifetimeExitEventArgs args)
     {
+        _trayTooltipTimer.Stop();
+        _trayTooltipTimer.Tick -= OnTrayTooltipTimerTick;
         if (_viewModel is not null)
         {
             _viewModel.AlertNotificationRequested -= OnAlertNotificationRequested;
@@ -168,6 +225,12 @@ public partial class App : Avalonia.Application
 
         _trayService?.Dispose();
         _trayService = null;
+        _quickOverviewHotkey?.Dispose();
+        _quickOverviewHotkey = null;
+        _quickOverviewWindow?.DisposeWindow();
+        _quickOverviewWindow = null;
+        _taskbarOverviewWindow?.Close();
+        _taskbarOverviewWindow = null;
         _gameOverlayCoordinator?.Dispose();
         _gameOverlayCoordinator = null;
     }

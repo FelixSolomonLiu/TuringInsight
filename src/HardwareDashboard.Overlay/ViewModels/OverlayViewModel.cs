@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO.Pipes;
 using System.Text.Json;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -59,6 +60,7 @@ public partial class OverlayViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _showGameHudFans;
     [ObservableProperty] private bool _showGameHudMemoryDetails = true;
     [ObservableProperty] private bool _showGameHudMemoryDataRate = true;
+    [ObservableProperty] private HorizontalAlignment _hudContentHorizontalAlignment = HorizontalAlignment.Left;
     [ObservableProperty] private double _hudDesignWidth = 1320;
     [ObservableProperty] private double _hudDesignHeight = 40;
     [ObservableProperty] private double _hudOpacity = 0.78;
@@ -86,6 +88,8 @@ public partial class OverlayViewModel : ObservableObject, IDisposable
     [ObservableProperty] private IBrush _hudCpuTemperatureBrush = GameHudSemanticPalette.Muted;
     [ObservableProperty] private IBrush _hudGpuTemperatureBrush = GameHudSemanticPalette.Muted;
     [ObservableProperty] private IBrush _hudMemoryUtilizationBrush = GameHudSemanticPalette.Muted;
+    [ObservableProperty] private IBrush _hudMemoryDetailsBrush = GameHudSemanticPalette.Muted;
+    [ObservableProperty] private IBrush _hudMemoryDataRateBrush = GameHudSemanticPalette.Muted;
     [ObservableProperty] private string _hudCpuDiagnosticText = "CPU --";
     [ObservableProperty] private string _hudGpuDiagnosticText = "GPU --";
     [ObservableProperty] private string _hudMemoryDiagnosticText = "RAM --";
@@ -172,6 +176,7 @@ public partial class OverlayViewModel : ObservableObject, IDisposable
         IsGameHudHorizontal = snapshot.Layout == "Horizontal";
         IsGameHudVertical = snapshot.Layout == "Vertical";
         IsGameHudDiagnostic = snapshot.Layout == "Diagnostic";
+        HudContentHorizontalAlignment = GameHudLayoutSizing.ResolveContentAlignment(snapshot.Position);
         var designSize = GameHudLayoutSizing.ResolveDesignSize(snapshot);
         HudDesignWidth = designSize.Width;
         HudDesignHeight = designSize.Height;
@@ -210,17 +215,17 @@ public partial class OverlayViewModel : ObservableObject, IDisposable
             MetricReadoutCadence.Slow);
         RetargetNullable(nameof(_displayFrameTimeMilliseconds), snapshot.FrameTimeMilliseconds, value => _displayFrameTimeMilliseconds = value, MetricReadoutCadence.Fast);
         RetargetNullable(nameof(_displayCpuUtilizationPercent), snapshot.CpuUtilizationPercent, value => _displayCpuUtilizationPercent = value, MetricReadoutCadence.Fast);
-        RetargetNullable(nameof(_displayCpuTemperatureCelsius), snapshot.CpuTemperatureCelsius, value => _displayCpuTemperatureCelsius = value, MetricReadoutCadence.Slow, TemperatureRequiresImmediatePresentation);
-        RetargetNullable(nameof(_displayCpuClockMegahertz), snapshot.CpuClockMegahertz, value => _displayCpuClockMegahertz = value, MetricReadoutCadence.Medium);
-        RetargetNullable(nameof(_displayCpuPowerWatts), snapshot.CpuPowerWatts, value => _displayCpuPowerWatts = value, MetricReadoutCadence.Medium);
-        RetargetNullable(nameof(_displayCpuFanRpm), snapshot.CpuFanRpm, value => _displayCpuFanRpm = value, MetricReadoutCadence.Slow, FanStopRequiresImmediatePresentation);
+        RetargetNullable(nameof(_displayCpuTemperatureCelsius), snapshot.CpuTemperatureCelsius, value => _displayCpuTemperatureCelsius = value, MetricReadoutCadence.Fast, TemperatureRequiresImmediatePresentation);
+        RetargetNullable(nameof(_displayCpuClockMegahertz), snapshot.CpuClockMegahertz, value => _displayCpuClockMegahertz = value, MetricReadoutCadence.Fast);
+        RetargetNullable(nameof(_displayCpuPowerWatts), snapshot.CpuPowerWatts, value => _displayCpuPowerWatts = value, MetricReadoutCadence.Fast);
+        RetargetNullable(nameof(_displayCpuFanRpm), snapshot.CpuFanRpm, value => _displayCpuFanRpm = value, MetricReadoutCadence.Fast, FanStopRequiresImmediatePresentation);
         RetargetNullable(nameof(_displayGpuUtilizationPercent), snapshot.GpuUtilizationPercent, value => _displayGpuUtilizationPercent = value, MetricReadoutCadence.Fast);
-        RetargetNullable(nameof(_displayGpuTemperatureCelsius), snapshot.GpuTemperatureCelsius, value => _displayGpuTemperatureCelsius = value, MetricReadoutCadence.Slow, TemperatureRequiresImmediatePresentation);
-        RetargetNullable(nameof(_displayGpuClockMegahertz), snapshot.GpuClockMegahertz, value => _displayGpuClockMegahertz = value, MetricReadoutCadence.Medium);
-        RetargetNullable(nameof(_displayGpuPowerWatts), snapshot.GpuPowerWatts, value => _displayGpuPowerWatts = value, MetricReadoutCadence.Medium);
-        RetargetNullable(nameof(_displayGpuFanRpm), snapshot.GpuFanRpm, value => _displayGpuFanRpm = value, MetricReadoutCadence.Slow, FanStopRequiresImmediatePresentation);
-        RetargetNullable(nameof(_displayMemoryUtilizationPercent), snapshot.MemoryUtilizationPercent, value => _displayMemoryUtilizationPercent = value, MetricReadoutCadence.Slow);
-        RetargetNullable(nameof(_displayMemoryUsedBytes), snapshot.MemoryUsedBytes, value => _displayMemoryUsedBytes = value, MetricReadoutCadence.Slow);
+        RetargetNullable(nameof(_displayGpuTemperatureCelsius), snapshot.GpuTemperatureCelsius, value => _displayGpuTemperatureCelsius = value, MetricReadoutCadence.Fast, TemperatureRequiresImmediatePresentation);
+        RetargetNullable(nameof(_displayGpuClockMegahertz), snapshot.GpuClockMegahertz, value => _displayGpuClockMegahertz = value, MetricReadoutCadence.Fast);
+        RetargetNullable(nameof(_displayGpuPowerWatts), snapshot.GpuPowerWatts, value => _displayGpuPowerWatts = value, MetricReadoutCadence.Fast);
+        RetargetNullable(nameof(_displayGpuFanRpm), snapshot.GpuFanRpm, value => _displayGpuFanRpm = value, MetricReadoutCadence.Fast, FanStopRequiresImmediatePresentation);
+        RetargetNullable(nameof(_displayMemoryUtilizationPercent), snapshot.MemoryUtilizationPercent, value => _displayMemoryUtilizationPercent = value, MetricReadoutCadence.Fast);
+        RetargetNullable(nameof(_displayMemoryUsedBytes), snapshot.MemoryUsedBytes, value => _displayMemoryUsedBytes = value, MetricReadoutCadence.Fast);
     }
 
     private void ApplyMetricReadoutProfile(string profile) => _metricReadouts.Configure(profile);
@@ -267,13 +272,13 @@ public partial class OverlayViewModel : ObservableObject, IDisposable
             snapshot.ShowUtilization ? FormatUnit(_displayCpuUtilizationPercent, "0", "%") : null,
             snapshot.ShowTemperature ? FormatUnit(_displayCpuTemperatureCelsius, "0", "°C") : null,
             snapshot.ShowFrequency ? FormatClock(_displayCpuClockMegahertz) : null,
-            snapshot.ShowPower ? FormatUnit(_displayCpuPowerWatts, "0", "W") : null,
+            snapshot.ShowPower ? FormatPowerUnit(_displayCpuPowerWatts) : null,
             snapshot.ShowFans ? FormatUnit(_displayCpuFanRpm, "0", "RPM") : null);
         HudGpuText = JoinAvailable(
             snapshot.ShowUtilization ? FormatUnit(_displayGpuUtilizationPercent, "0", "%") : null,
             snapshot.ShowTemperature ? FormatUnit(_displayGpuTemperatureCelsius, "0", "°C") : null,
             snapshot.ShowFrequency ? FormatClock(_displayGpuClockMegahertz) : null,
-            snapshot.ShowPower ? FormatUnit(_displayGpuPowerWatts, "0", "W") : null,
+            snapshot.ShowPower ? FormatPowerUnit(_displayGpuPowerWatts) : null,
             snapshot.ShowFans ? FormatUnit(_displayGpuFanRpm, "0", "RPM") : null);
         HudMemoryText = JoinAvailable(
             snapshot.ShowUtilization ? FormatUnit(_displayMemoryUtilizationPercent, "0", "%") : null,
@@ -297,7 +302,7 @@ public partial class OverlayViewModel : ObservableObject, IDisposable
             snapshot.ShowUtilization || snapshot.ShowTemperature);
         HudCpuPowerPartText = HudPart(
             snapshot.ShowPower,
-            FormatUnit(_displayCpuPowerWatts, "0", "W"),
+            FormatPowerUnit(_displayCpuPowerWatts),
             snapshot.ShowUtilization || snapshot.ShowTemperature || snapshot.ShowFrequency);
         HudCpuFanPartText = HudPart(
             snapshot.ShowFans,
@@ -317,7 +322,7 @@ public partial class OverlayViewModel : ObservableObject, IDisposable
             snapshot.ShowUtilization || snapshot.ShowTemperature);
         HudGpuPowerPartText = HudPart(
             snapshot.ShowPower,
-            FormatUnit(_displayGpuPowerWatts, "0", "W"),
+            FormatPowerUnit(_displayGpuPowerWatts),
             snapshot.ShowUtilization || snapshot.ShowTemperature || snapshot.ShowFrequency);
         HudGpuFanPartText = HudPart(
             snapshot.ShowFans,
@@ -338,6 +343,11 @@ public partial class OverlayViewModel : ObservableObject, IDisposable
         HudCpuTemperatureBrush = GameHudSemanticPalette.ForTemperature(_displayCpuTemperatureCelsius);
         HudGpuTemperatureBrush = GameHudSemanticPalette.ForTemperature(_displayGpuTemperatureCelsius);
         HudMemoryUtilizationBrush = GameHudSemanticPalette.ForMemoryUtilization(_displayMemoryUtilizationPercent);
+        HudMemoryDetailsBrush = GameHudSemanticPalette.ForMemoryDetails(
+            _displayMemoryUsedBytes,
+            snapshot.MemoryTotalBytes);
+        HudMemoryDataRateBrush = GameHudSemanticPalette.ForMemoryDataRate(
+            snapshot.MemoryConfiguredDataRateMegaTransfersPerSecond);
         HudCpuDiagnosticText = $"CPU {HudCpuText}";
         HudGpuDiagnosticText = $"GPU {HudGpuText}";
         HudMemoryDiagnosticText = $"RAM {HudMemoryText}   {FormatBytes(_displayMemoryUsedBytes)} / {FormatBytes(snapshot.MemoryTotalBytes)}";
@@ -370,6 +380,13 @@ public partial class OverlayViewModel : ObservableObject, IDisposable
             ? $"{number.ToString(format, CultureInfo.InvariantCulture)}{unit}"
             : $"--{unit}";
 
+    internal static string FormatPowerUnit(double? watts) =>
+        watts is double value && double.IsFinite(value)
+            ? value > 0 && value < 0.01d
+                ? "<0.01W"
+                : $"{value.ToString(value > 0 && value < 0.5d ? "0.##" : "0", CultureInfo.InvariantCulture)}W"
+            : "--W";
+
     private static string FormatClock(double? megahertz) =>
         megahertz is double value && double.IsFinite(value)
             ? value >= 1000
@@ -396,7 +413,7 @@ public partial class OverlayViewModel : ObservableObject, IDisposable
     }
 
     private static string HudPart(bool enabled, string value, bool hasPrevious) =>
-        enabled ? $"{(hasPrevious ? "\u00A0/\u00A0" : string.Empty)}{value}" : string.Empty;
+        enabled ? $"{(hasPrevious ? "/" : string.Empty)}{value}" : string.Empty;
 
     public void Dispose()
     {

@@ -23,7 +23,9 @@ public sealed record DiagnosticReportInput(
     string SettingsPersistenceState,
     string HistoryPersistenceState,
     TimeSpan SamplingInterval,
-    TimeSpan HistoryWindow);
+    TimeSpan HistoryWindow,
+    string? HardwareAccessStatus = null,
+    string? CpuTemperatureDiagnostic = null);
 
 public sealed record DiagnosticReportResult(
     string JsonPath,
@@ -66,6 +68,9 @@ public sealed class DiagnosticReportExporter
         var latest = snapshots.LastOrDefault();
         var sensorCount = latest?.Sensors.Count ?? 0;
         var agentLogFileName = SafeFileName(input.AgentLogPath);
+        var uptime = SystemUptimeProbe.Capture();
+        var buildVersion = BuildIdentity.Current;
+        var exportedSnapshots = snapshots.Select(ToSupportSnapshot).ToArray();
 
         var payload = new
         {
@@ -77,6 +82,7 @@ public sealed class DiagnosticReportExporter
                 chineseName = ProductBrand.ChineseName,
                 englishName = ProductBrand.EnglishName,
                 userAgent = ProductBrand.UserAgent,
+                buildVersion,
             },
             runtime = new
             {
@@ -84,6 +90,9 @@ public sealed class DiagnosticReportExporter
                 osArchitecture = RuntimeInformation.OSArchitecture.ToString(),
                 processArchitecture = RuntimeInformation.ProcessArchitecture.ToString(),
                 framework = RuntimeInformation.FrameworkDescription,
+                uptime.KernelUptimeMinutes,
+                uptime.SignInUptimeMinutes,
+                uptime.FastStartupEnabled,
             },
             session = new
             {
@@ -97,6 +106,8 @@ public sealed class DiagnosticReportExporter
                 input.HistoryPersistenceState,
                 samplingIntervalSeconds = input.SamplingInterval.TotalSeconds,
                 historyWindowMinutes = input.HistoryWindow.TotalMinutes,
+                input.HardwareAccessStatus,
+                input.CpuTemperatureDiagnostic,
             },
             snapshotSummary = new
             {
@@ -104,9 +115,9 @@ public sealed class DiagnosticReportExporter
                 latestSequence = latest?.Sequence,
                 latestCapturedAt = latest?.CapturedAt,
                 latestSensorCount = sensorCount,
-                latestProviderStatuses = latest?.Providers,
+                latestProviderStatuses = exportedSnapshots.LastOrDefault()?.Providers,
             },
-            snapshots = snapshots.Select(static snapshot => snapshot.ToDto()).ToArray(),
+            snapshots = exportedSnapshots,
         };
 
         await WriteAtomicallyAsync(
@@ -115,22 +126,41 @@ public sealed class DiagnosticReportExporter
             cancellationToken).ConfigureAwait(false);
         await WriteAtomicallyAsync(
             textPath,
-            BuildTextReport(capturedAt, input, snapshots, latest),
+            BuildTextReport(capturedAt, input, snapshots, latest, uptime, buildVersion),
             cancellationToken).ConfigureAwait(false);
 
         return new DiagnosticReportResult(jsonPath, textPath, snapshots.Length, sensorCount);
+    }
+
+    private static HardwareSnapshotDto ToSupportSnapshot(HardwareSnapshot snapshot)
+    {
+        var serialized = snapshot.ToDto();
+        // Adapter-supplied metadata and diagnostic text can contain user paths or
+        // device identifiers. Keep the typed readings and health states.
+        return serialized with
+        {
+            Devices = serialized.Devices.Select(static device => device with { Properties = [] }).ToArray(),
+            Readings = serialized.Readings.Select(static reading => reading with { Diagnostic = null }).ToArray(),
+            Providers = serialized.Providers.Select(static provider => provider with { Diagnostic = null }).ToArray(),
+        };
     }
 
     private static string BuildTextReport(
         DateTimeOffset generatedAt,
         DiagnosticReportInput input,
         IReadOnlyCollection<HardwareSnapshot> snapshots,
-        HardwareSnapshot? latest)
+        HardwareSnapshot? latest,
+        SystemUptimeSnapshot uptime,
+        string buildVersion)
     {
         var builder = new StringBuilder();
         builder.AppendLine($"{ProductBrand.ChineseName} · {ProductBrand.EnglishName} diagnostic report");
         builder.AppendLine($"Generated (UTC): {generatedAt:O}");
         builder.AppendLine($"Runtime: {RuntimeInformation.OSDescription} · {RuntimeInformation.FrameworkDescription}");
+        builder.AppendLine($"Build: {buildVersion}");
+        builder.AppendLine($"Windows kernel uptime: {uptime.KernelUptimeMinutes} minutes (since last full restart; Fast Startup may preserve it across shutdown)");
+        builder.AppendLine($"Current sign-in: {(uptime.SignInUptimeMinutes is { } minutes ? minutes.ToString(CultureInfo.InvariantCulture) + " minutes" : "unavailable")}");
+        builder.AppendLine($"Fast Startup enabled: {(uptime.FastStartupEnabled is { } enabled ? enabled.ToString() : "unknown")}");
         builder.AppendLine("Privacy: no user name, host name, serial number, MAC address or IP address is included.");
         builder.AppendLine();
         builder.AppendLine($"Telemetry mode: {input.TelemetryMode}");
@@ -138,6 +168,8 @@ public sealed class DiagnosticReportExporter
         builder.AppendLine($"Sampling interval: {input.SamplingInterval.TotalSeconds:0.##} s");
         builder.AppendLine($"History window: {input.HistoryWindow.TotalMinutes:0} min");
         builder.AppendLine($"Agent: {input.AgentState} · enabled={input.AgentEnabled}");
+        builder.AppendLine($"Hardware access: {input.HardwareAccessStatus ?? "not supplied"}");
+        builder.AppendLine($"CPU temperature diagnosis: {input.CpuTemperatureDiagnostic ?? "not supplied"}");
         var agentLogFileName = SafeFileName(input.AgentLogPath);
         if (agentLogFileName is not null)
         {
@@ -159,7 +191,7 @@ public sealed class DiagnosticReportExporter
         builder.AppendLine("Providers:");
         foreach (var provider in latest.Providers.OrderBy(static provider => provider.ProviderId, StringComparer.Ordinal))
         {
-            builder.AppendLine($"- {provider.ProviderId}: {provider.Health} {provider.Diagnostic}".TrimEnd());
+            builder.AppendLine($"- {provider.ProviderId}: {provider.Health}");
         }
 
         builder.AppendLine("Unavailable or degraded readings:");
@@ -175,7 +207,7 @@ public sealed class DiagnosticReportExporter
         {
             foreach (var reading in problems)
             {
-                builder.AppendLine($"- {reading.SensorId}: {reading.Quality} {reading.Diagnostic}".TrimEnd());
+                builder.AppendLine($"- {reading.SensorId}: {reading.Quality}");
             }
         }
 

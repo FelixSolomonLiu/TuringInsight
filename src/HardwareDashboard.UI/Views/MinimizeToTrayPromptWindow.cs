@@ -29,6 +29,7 @@ public sealed class MinimizeToTrayPromptWindow : Window
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = new SolidColorBrush(Color.Parse("#070B0E"));
+        Icon = new WindowIcon("avares://TuringInsight/Assets/turing-insight-logo.ico");
         Title = text.Get("MinimizePromptTitle");
         KeyDown += OnKeyDown;
         Closing += OnClosing;

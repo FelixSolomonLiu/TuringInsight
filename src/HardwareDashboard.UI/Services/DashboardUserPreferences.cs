@@ -4,6 +4,32 @@ using System.Text.Json;
 
 namespace HardwareDashboard.UI.Services;
 
+public sealed record QuickOverviewPreferences(
+    bool Enabled = true,
+    bool EdgeDockEnabled = true,
+    bool HoverExpandEnabled = true,
+    bool AutoCollapseEnabled = true,
+    bool Pinned = false,
+    string Edge = "Right",
+    double EdgeOffset = 0.18,
+    bool AllowDuringGame = false,
+    string Shortcut = "CtrlShiftSpace",
+    string Layout = "Compact",
+    string EdgeHandleStyle = "LightSeam")
+{
+    public static QuickOverviewPreferences Default { get; } = new();
+
+    public QuickOverviewPreferences Normalize() => this with
+    {
+        Edge = Edge is "Left" or "Top" ? Edge : "Right",
+        EdgeOffset = double.IsFinite(EdgeOffset) ? Math.Clamp(EdgeOffset, 0d, 1d) : 0.18,
+        Pinned = Enabled && Pinned,
+        Shortcut = Shortcut is "CtrlAltSpace" ? Shortcut : "CtrlShiftSpace",
+        Layout = Layout is "TrendFirst" ? "TrendFirst" : "Compact",
+        EdgeHandleStyle = EdgeHandleStyle is "ContourTab" ? "ContourTab" : "LightSeam",
+    };
+}
+
 public sealed record GameOverlayPreferences(
     bool Enabled = false,
     bool SetupCompleted = false,
@@ -27,7 +53,9 @@ public sealed record GameOverlayPreferences(
     bool ShowTemperature = true,
     bool ShowFrequency = true,
     bool ShowMemoryDetails = true,
-    bool ShowMemoryDataRate = true)
+    bool ShowMemoryDataRate = true,
+    string IncludedProcesses = "",
+    string ExcludedProcesses = "")
 {
     public static GameOverlayPreferences Default { get; } = new();
 
@@ -59,7 +87,70 @@ public sealed record GameOverlayPreferences(
         ShowTemperature,
         ShowFrequency,
         ShowMemoryDetails,
-        ShowMemoryDataRate);
+        ShowMemoryDataRate,
+        NormalizeProcessList(IncludedProcesses),
+        NormalizeProcessList(ExcludedProcesses));
+
+    /// <summary>Empty inclusion list means any foreground application that has
+    /// confirmed real PresentMon frames; exclusions always win.</summary>
+    public bool IsProcessEligible(string processName)
+    {
+        var candidate = NormalizeProcessToken(processName);
+        if (candidate.Length == 0)
+        {
+            return false;
+        }
+
+        var excluded = ParseProcessList(ExcludedProcesses);
+        if (excluded.Contains(candidate, StringComparer.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var included = ParseProcessList(IncludedProcesses);
+        return included.Count == 0 || included.Contains(candidate, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static string NormalizeProcessList(string? source) => string.Join(
+        ", ",
+        ParseProcessList(source).Distinct(StringComparer.OrdinalIgnoreCase).Take(32));
+
+    private static IReadOnlyList<string> ParseProcessList(string? source) =>
+        (source ?? string.Empty)
+            .Split([',', ';', '\r', '\n', '\t', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(NormalizeProcessToken)
+            .Where(static token => token.Length is > 0 and <= 96)
+            .ToArray();
+
+    internal static string NormalizeProcessToken(string? processName)
+    {
+        var value = Path.GetFileName(processName?.Trim() ?? string.Empty);
+        return value.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            ? value[..^4]
+            : value;
+    }
+}
+
+public sealed record GameHudProcessProfile(string ProcessName, bool DisplayEnabled, GameOverlayPreferences Appearance)
+{
+    internal static IReadOnlyList<GameHudProcessProfile> NormalizeAll(IReadOnlyList<GameHudProcessProfile>? profiles) =>
+        (profiles ?? [])
+        .Where(static profile => profile is not null)
+        .Select(static profile => profile with
+        {
+            ProcessName = GameOverlayPreferences.NormalizeProcessToken(profile.ProcessName),
+            Appearance = (profile.Appearance ?? GameOverlayPreferences.Default).Normalize() with
+            {
+                Enabled = false,
+                SetupCompleted = false,
+                IncludedProcesses = string.Empty,
+                ExcludedProcesses = string.Empty,
+            },
+        })
+        .Where(static profile => profile.ProcessName.Length is > 0 and <= 96)
+        .DistinctBy(static profile => profile.ProcessName, StringComparer.OrdinalIgnoreCase)
+        .Take(32)
+        .ToArray();
 }
 
 public sealed record DashboardUserPreferences(
@@ -76,9 +167,11 @@ public sealed record DashboardUserPreferences(
     string Theme = "Cyan",
     int LiveLoadRangeMinutes = 5,
     GameOverlayPreferences? GameOverlay = null,
-    string MetricMotionProfile = "Balanced")
+    string MetricMotionProfile = "Balanced",
+    QuickOverviewPreferences? QuickOverview = null,
+    IReadOnlyList<GameHudProcessProfile>? GameHudProfiles = null)
 {
-    public const int CurrentSchemaVersion = 7;
+    public const int CurrentSchemaVersion = 8;
 
     public static DashboardUserPreferences Default { get; } = new(
         CurrentSchemaVersion,
@@ -93,7 +186,9 @@ public sealed record DashboardUserPreferences(
             false,
             "Cyan",
             5,
-            GameOverlayPreferences.Default);
+            GameOverlayPreferences.Default,
+            "Balanced",
+            QuickOverviewPreferences.Default);
 
     public DashboardUserPreferences Normalize()
     {
@@ -131,6 +226,7 @@ public sealed record DashboardUserPreferences(
             };
         }
 
+        var gameHudProfiles = GameHudProcessProfile.NormalizeAll(GameHudProfiles);
         return new DashboardUserPreferences(
             CurrentSchemaVersion,
             language,
@@ -145,7 +241,9 @@ public sealed record DashboardUserPreferences(
             theme,
             liveLoadRange,
             gameOverlay,
-            metricMotionProfile);
+            metricMotionProfile,
+            (QuickOverview ?? QuickOverviewPreferences.Default).Normalize(),
+            gameHudProfiles.Count == 0 ? null : gameHudProfiles);
     }
 
     /// <summary>

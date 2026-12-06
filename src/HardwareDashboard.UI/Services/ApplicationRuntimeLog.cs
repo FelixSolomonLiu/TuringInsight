@@ -17,6 +17,18 @@ internal static class ApplicationRuntimeLog
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
         ArgumentNullException.ThrowIfNull(exception);
+        WriteCore(source, $"{exception.GetType().Name}: {exception.Message}");
+    }
+
+    public static void Write(string source, string message)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(source);
+        ArgumentNullException.ThrowIfNull(message);
+        WriteCore(source, message);
+    }
+
+    private static void WriteCore(string source, string message)
+    {
         try
         {
             lock (Gate)
@@ -27,7 +39,7 @@ internal static class ApplicationRuntimeLog
                     File.Move(path, path + ".previous", overwrite: true);
                 }
 
-                var line = $"{DateTimeOffset.UtcNow:O} [{source}] {exception.GetType().Name}: {exception.Message}{Environment.NewLine}";
+                var line = $"{DateTimeOffset.UtcNow:O} [{source}] {message.Replace('\r', ' ').Replace('\n', ' ')}{Environment.NewLine}";
                 File.AppendAllText(path, line, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
             }
         }

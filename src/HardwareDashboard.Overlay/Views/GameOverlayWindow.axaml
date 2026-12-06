@@ -6,6 +6,7 @@
         Width="1320"
         Height="40"
         Background="Transparent"
+        Icon="avares://TuringInsight.Overlay/Assets/turing-insight-logo.ico"
         TransparencyLevelHint="Transparent"
         WindowDecorations="None"
         ShowInTaskbar="False"
@@ -13,7 +14,7 @@
         Topmost="True"
         CanResize="False"
         ExtendClientAreaToDecorationsHint="True">
-  <Viewbox Stretch="Uniform" StretchDirection="Both">
+  <Viewbox IsHitTestVisible="False" Stretch="Uniform" StretchDirection="Both">
     <controls:GameHudView Width="{Binding HudDesignWidth}" Height="{Binding HudDesignHeight}" />
   </Viewbox>
 </Window>

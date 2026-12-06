@@ -143,6 +143,22 @@ public sealed class RuntimeGpuTelemetryProviderTests
     }
 
     [Fact]
+    public async Task ZeroReportedGpuPower_IsNotPresentedAsMeasuredWatts()
+    {
+        using var provider = new RuntimeGpuTelemetryProvider(
+            new FixedGpuProbe(new GpuTelemetryProbeResult(
+                [new GpuAdapterTelemetry("a", "GPU A", null, 4_000, 30, 1_000)],
+                Supplemental: new GpuSupplementalTelemetry(55, 0, 1_500, 40, 0, Source: "Test NVML"))),
+            new FixedTimeProvider(FixedNow));
+
+        var snapshot = await provider.CaptureAsync();
+        var power = Assert.Single(snapshot.Readings, reading => reading.SensorId == RuntimeGpuTelemetryProvider.GpuPowerSensorId);
+        Assert.Equal(SensorQuality.Unavailable, power.Quality);
+        Assert.Null(power.Value);
+        AssertReading(snapshot, RuntimeGpuTelemetryProvider.GpuFanRpmSensorId, 0, SensorQuality.Good);
+    }
+
+    [Fact]
     public async Task ThrowingProbe_IsContainedAndCancellationIsObserved()
     {
         using var provider = new RuntimeGpuTelemetryProvider(

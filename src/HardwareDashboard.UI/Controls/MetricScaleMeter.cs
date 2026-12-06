@@ -29,6 +29,12 @@ public sealed class MetricScaleMeter : Control
     public static readonly StyledProperty<IBrush?> MarkerBrushProperty =
         AvaloniaProperty.Register<MetricScaleMeter, IBrush?>(nameof(MarkerBrush));
 
+    public static readonly StyledProperty<double> ReferenceValueProperty =
+        AvaloniaProperty.Register<MetricScaleMeter, double>(nameof(ReferenceValue));
+
+    public static readonly StyledProperty<bool> IsReferenceValueAvailableProperty =
+        AvaloniaProperty.Register<MetricScaleMeter, bool>(nameof(IsReferenceValueAvailable));
+
     private const double TrackHeight = 6;
 
     static MetricScaleMeter()
@@ -39,7 +45,9 @@ public sealed class MetricScaleMeter : Control
             IsValueAvailableProperty,
             TrackBrushProperty,
             FillBrushProperty,
-            MarkerBrushProperty);
+            MarkerBrushProperty,
+            ReferenceValueProperty,
+            IsReferenceValueAvailableProperty);
     }
 
     public double Value
@@ -78,6 +86,18 @@ public sealed class MetricScaleMeter : Control
         set => SetValue(MarkerBrushProperty, value);
     }
 
+    public double ReferenceValue
+    {
+        get => GetValue(ReferenceValueProperty);
+        set => SetValue(ReferenceValueProperty, value);
+    }
+
+    public bool IsReferenceValueAvailable
+    {
+        get => GetValue(IsReferenceValueAvailableProperty);
+        set => SetValue(IsReferenceValueAvailableProperty, value);
+    }
+
     public override void Render(DrawingContext context)
     {
         base.Render(context);
@@ -94,8 +114,8 @@ public sealed class MetricScaleMeter : Control
             return;
         }
 
-        var markerX = Math.Clamp(Value, 0, Maximum) / Maximum * width;
-        markerX = Math.Clamp(markerX, 1, width - 1);
+        var fillX = Math.Clamp(Value, 0, Maximum) / Maximum * width;
+        fillX = Math.Clamp(fillX, 1, width - 1);
         var color = FillBrush is ISolidColorBrush solid
             ? solid.Color
             : Color.Parse(TelemetryColorTokens.Cpu);
@@ -109,7 +129,12 @@ public sealed class MetricScaleMeter : Control
                 new(color, 1),
             },
         };
-        context.DrawRectangle(fill, null, new Rect(0, y, markerX, TrackHeight));
+        context.DrawRectangle(fill, null, new Rect(0, y, fillX, TrackHeight));
+        var markerValue = IsReferenceValueAvailable && double.IsFinite(ReferenceValue)
+            ? ReferenceValue
+            : Value;
+        var markerX = Math.Clamp(markerValue, 0, Maximum) / Maximum * width;
+        markerX = Math.Clamp(markerX, 1, width - 1);
         context.DrawLine(
             new Pen(MarkerBrush, 2),
             new Point(markerX, Math.Max(0, y - 2)),

@@ -1,0 +1,21 @@
+{
+  "packageId": "turinginsight-ai-integration",
+  "snapshotType": "uncommitted-workspace-source",
+  "validation": {
+    "command": "dotnet test HardwareDashboard.sln -c Release",
+    "layoutEvidence": "ui-review-evidence/"
+  },
+  "included": [
+    "src",
+    "tests",
+    "docs",
+    "scripts",
+    "installer",
+    ".github",
+    "tools",
+    "licenses",
+    "latest UI review evidence"
+  ],
+  "excluded": [".git", ".tooling", "bin", "obj", "work", "machine-local caches"],
+  "safety": "Telemetry is read-only. No PawnIO installation or fan-control write is performed by this package."
+}

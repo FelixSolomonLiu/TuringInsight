@@ -1,10 +1,13 @@
 [CmdletBinding()]
 param(
     [ValidatePattern('^r[0-9]+$')]
-    [string]$Revision = 'r77'
+    [string]$Revision
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $PSBoundParameters.ContainsKey('Revision')) {
+    $Revision = (& (Join-Path $PSScriptRoot 'read-release-version.ps1')).Revision
+}
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $bundledDotnet = Join-Path $repositoryRoot '.tooling\dotnet\dotnet.exe'
 $dotnet = if (Test-Path -LiteralPath $bundledDotnet -PathType Leaf) { $bundledDotnet } else { 'dotnet' }
@@ -42,4 +45,12 @@ foreach ($result in $pagesReport.results) {
         throw "Data-template page was tested without populated rows: $($result.name)"
     }
 }
-Write-Output "Full-page UI gate passed: 80 actual-control cases. $pagesReportPath"
+$pageCaseCount = @($pagesReport.results).Count
+Write-Output "Full-page UI gate passed: $pageCaseCount actual-control cases. $pagesReportPath"
+
+$quickReportPath = Join-Path $reviewDirectory 'quick-overview-report.json'
+$quickReport = Get-Content -Raw -LiteralPath $quickReportPath | ConvertFrom-Json
+if (-not $quickReport.passed -or @($quickReport.results).Count -ne 4 -or @($quickReport.failures).Count -ne 0) {
+    throw "Quick overview layout report is incomplete or failed: $quickReportPath"
+}
+Write-Output "Quick overview UI gate passed: A/B layouts in Chinese and English. $quickReportPath"

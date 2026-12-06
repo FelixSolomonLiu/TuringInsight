@@ -19,7 +19,12 @@ internal interface ISystemTelemetryProbe
 
 internal readonly record struct CpuTimeCounters(ulong Total, ulong Idle);
 
-internal readonly record struct MemoryCounters(ulong TotalBytes, ulong AvailableBytes);
+internal readonly record struct MemoryCounters(
+    ulong TotalBytes,
+    ulong AvailableBytes,
+    ulong? CommittedBytes = null,
+    ulong? CommitLimitBytes = null,
+    ulong? CachedBytes = null);
 
 internal readonly record struct NetworkByteCounters(
     ulong ReceivedBytes,
@@ -189,8 +194,42 @@ internal sealed class SystemTelemetryProbe : ISystemTelemetryProbe
                 "GlobalMemoryStatusEx returned inconsistent physical-memory counters.");
         }
 
-        return ProbeResult<MemoryCounters>.Success(
-            new MemoryCounters(status.TotalPhysical, status.AvailablePhysical));
+        ulong? committedBytes = null;
+        ulong? commitLimitBytes = null;
+        if (status.TotalPageFile > 0 && status.AvailablePageFile <= status.TotalPageFile)
+        {
+            commitLimitBytes = status.TotalPageFile;
+            committedBytes = status.TotalPageFile - status.AvailablePageFile;
+        }
+
+        ulong? cachedBytes = null;
+        var performance = new WindowsNativeMethods.PerformanceInformation
+        {
+            Size = (uint)Marshal.SizeOf<WindowsNativeMethods.PerformanceInformation>(),
+        };
+        if (WindowsNativeMethods.GetPerformanceInfo(ref performance, performance.Size))
+        {
+            try
+            {
+                var candidate = checked(
+                    performance.SystemCache.ToUInt64() * performance.PageSize.ToUInt64());
+                if (candidate <= status.TotalPhysical)
+                {
+                    cachedBytes = candidate;
+                }
+            }
+            catch (OverflowException)
+            {
+                // The primary physical-memory counters remain valid. Cache is optional.
+            }
+        }
+
+        return ProbeResult<MemoryCounters>.Success(new MemoryCounters(
+            status.TotalPhysical,
+            status.AvailablePhysical,
+            committedBytes,
+            commitLimitBytes,
+            cachedBytes));
     }
 
     private static ProbeResult<NetworkByteCounters> ReadWindowsNetworkByteCounters()
@@ -300,6 +339,25 @@ internal sealed class SystemTelemetryProbe : ISystemTelemetryProbe
             public ulong AvailableExtendedVirtual;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct PerformanceInformation
+        {
+            public uint Size;
+            public UIntPtr CommitTotal;
+            public UIntPtr CommitLimit;
+            public UIntPtr CommitPeak;
+            public UIntPtr PhysicalTotal;
+            public UIntPtr PhysicalAvailable;
+            public UIntPtr SystemCache;
+            public UIntPtr KernelTotal;
+            public UIntPtr KernelPaged;
+            public UIntPtr KernelNonPaged;
+            public UIntPtr PageSize;
+            public uint HandleCount;
+            public uint ProcessCount;
+            public uint ThreadCount;
+        }
+
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool GetSystemTimes(
@@ -310,6 +368,12 @@ internal sealed class SystemTelemetryProbe : ISystemTelemetryProbe
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx buffer);
+
+        [DllImport("psapi.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static extern bool GetPerformanceInfo(
+            ref PerformanceInformation performanceInformation,
+            uint size);
     }
 }
 
@@ -385,6 +449,9 @@ internal static class LinuxProcTelemetryParser
 
         ulong? totalKibibytes = null;
         ulong? availableKibibytes = null;
+        ulong? committedKibibytes = null;
+        ulong? commitLimitKibibytes = null;
+        ulong? cachedKibibytes = null;
         foreach (var line in lines)
         {
             if (TryParseMemoryValue(line, "MemTotal:", out var total))
@@ -395,10 +462,17 @@ internal static class LinuxProcTelemetryParser
             {
                 availableKibibytes = available;
             }
-
-            if (totalKibibytes.HasValue && availableKibibytes.HasValue)
+            else if (TryParseMemoryValue(line, "Committed_AS:", out var committed))
             {
-                break;
+                committedKibibytes = committed;
+            }
+            else if (TryParseMemoryValue(line, "CommitLimit:", out var commitLimit))
+            {
+                commitLimitKibibytes = commitLimit;
+            }
+            else if (TryParseMemoryValue(line, "Cached:", out var cached))
+            {
+                cachedKibibytes = cached;
             }
         }
 
@@ -418,8 +492,28 @@ internal static class LinuxProcTelemetryParser
                     "/proc/meminfo returned inconsistent physical-memory counters.");
             }
 
-            return ProbeResult<MemoryCounters>.Success(
-                new MemoryCounters(totalBytes, availableBytes));
+            var committedBytes = committedKibibytes.HasValue
+                ? checked(committedKibibytes.Value * BytesPerKibibyte)
+                : (ulong?)null;
+            var commitLimitBytes = commitLimitKibibytes.HasValue
+                ? checked(commitLimitKibibytes.Value * BytesPerKibibyte)
+                : (ulong?)null;
+            var cachedBytes = cachedKibibytes.HasValue
+                ? checked(cachedKibibytes.Value * BytesPerKibibyte)
+                : (ulong?)null;
+            if (committedBytes.HasValue && commitLimitBytes.HasValue &&
+                (commitLimitBytes.Value == 0 || committedBytes.Value > commitLimitBytes.Value))
+            {
+                committedBytes = null;
+                commitLimitBytes = null;
+            }
+
+            return ProbeResult<MemoryCounters>.Success(new MemoryCounters(
+                totalBytes,
+                availableBytes,
+                committedBytes,
+                commitLimitBytes,
+                cachedBytes));
         }
         catch (OverflowException)
         {

@@ -17,11 +17,16 @@ public sealed class RuntimeLibreHardwareMonitorProvider : IHardwareProvider, IDi
 {
     public const string ProviderId = "lhm-runtime";
     public const string CpuDeviceId = "lhm-runtime/cpu/aggregate";
+    public const string GpuDeviceId = "lhm-runtime/gpu/aggregate";
     public const string StorageDeviceId = "lhm-runtime/storage/aggregate";
     public const string CoolingDeviceId = "lhm-runtime/cooling/aggregate";
     public const string CpuTemperatureSensorId = "lhm-runtime/cpu/aggregate/temperature/package";
     public const string CpuPowerSensorId = "lhm-runtime/cpu/aggregate/power/package";
     public const string CpuClockSensorId = "lhm-runtime/cpu/aggregate/clock/average";
+    public const string CpuMaxCoreUsageSensorId = "lhm-runtime/cpu/aggregate/utilization/core-max";
+    public const string CpuFanSensorId = "lhm-runtime/cpu/aggregate/fan/cpu";
+    public const string GpuPowerSensorId = "lhm-runtime/gpu/aggregate/power/board";
+    public const string GpuFanSensorId = "lhm-runtime/gpu/aggregate/fan/fastest";
     public const string StorageTemperatureSensorId = "lhm-runtime/storage/aggregate/temperature/max";
     public const string ChassisFanSensorId = "lhm-runtime/cooling/aggregate/fan/fastest";
 
@@ -33,8 +38,16 @@ public sealed class RuntimeLibreHardwareMonitorProvider : IHardwareProvider, IDi
             "Local CPU sensors",
             HardwareDeviceKind.Cpu,
             HardwareCapability.Inventory | HardwareCapability.Telemetry |
-            HardwareCapability.Temperature | HardwareCapability.Power | HardwareCapability.Clock,
-            properties: ReadOnlyProperties("CPU package temperature, power, and average core clock selected from direct LibreHardwareMonitor readings.")),
+            HardwareCapability.Temperature | HardwareCapability.Power | HardwareCapability.Clock | HardwareCapability.FanSpeed,
+            properties: ReadOnlyProperties("CPU package temperature, power, average core clock, and verified CPU_FAN selected from direct LibreHardwareMonitor readings.")),
+        new(
+            GpuDeviceId,
+            ProviderId,
+            "Local GPU sensors",
+            HardwareDeviceKind.Gpu,
+            HardwareCapability.Inventory | HardwareCapability.Telemetry |
+            HardwareCapability.Power | HardwareCapability.FanSpeed,
+            properties: ReadOnlyProperties("GPU board power and fastest GPU fan selected from direct LibreHardwareMonitor readings.")),
         new(
             StorageDeviceId,
             ProviderId,
@@ -56,6 +69,10 @@ public sealed class RuntimeLibreHardwareMonitorProvider : IHardwareProvider, IDi
         new(CpuTemperatureSensorId, CpuDeviceId, "CPU Package Temperature", SensorKind.Temperature, SensorUnit.Celsius, -20, 125),
         new(CpuPowerSensorId, CpuDeviceId, "CPU Package Power", SensorKind.Power, SensorUnit.Watt, 0, 2_000),
         new(CpuClockSensorId, CpuDeviceId, "CPU Average Core Clock", SensorKind.Clock, SensorUnit.Megahertz, 0, 20_000),
+        new(CpuMaxCoreUsageSensorId, CpuDeviceId, "CPU Maximum Core Load", SensorKind.Utilization, SensorUnit.Percent, 0, 100),
+        new(CpuFanSensorId, CpuDeviceId, "Verified CPU Fan", SensorKind.FanSpeed, SensorUnit.RevolutionsPerMinute, 0, 20_000),
+        new(GpuPowerSensorId, GpuDeviceId, "GPU Board Power", SensorKind.Power, SensorUnit.Watt, 0, 2_000),
+        new(GpuFanSensorId, GpuDeviceId, "Fastest GPU Fan", SensorKind.FanSpeed, SensorUnit.RevolutionsPerMinute, 0, 20_000),
         new(StorageTemperatureSensorId, StorageDeviceId, "Storage Maximum Temperature", SensorKind.Temperature, SensorUnit.Celsius, -20, 100),
         new(ChassisFanSensorId, CoolingDeviceId, "Fastest Non-GPU Fan", SensorKind.FanSpeed, SensorUnit.RevolutionsPerMinute, 0, 20_000),
     ];
@@ -64,6 +81,7 @@ public sealed class RuntimeLibreHardwareMonitorProvider : IHardwareProvider, IDi
     private readonly Computer _computer = new()
     {
         IsCpuEnabled = true,
+        IsGpuEnabled = true,
         IsMotherboardEnabled = true,
         IsStorageEnabled = true,
     };
@@ -151,6 +169,16 @@ public sealed class RuntimeLibreHardwareMonitorProvider : IHardwareProvider, IDi
 
     private static void CollectSensors(IHardware hardware, ICollection<RuntimeLhmSensor> destination)
     {
+        // LHM's NVIDIA Update() calls NVML in-process. On some driver versions
+        // NvmlDeviceGetPowerUsage raises an uncatchable 0xC0000005 and takes the
+        // whole elevated Agent (including CPU readings) down. NVIDIA telemetry
+        // is collected by the independent GPU provider; retain LHM CPU,
+        // motherboard, storage, AMD and Intel GPU fallback sensors here.
+        if (!ShouldCollectHardware(hardware.HardwareType))
+        {
+            return;
+        }
+
         hardware.Update();
         var hardwareType = hardware.HardwareType.ToString();
         var hardwareName = hardware.Name;
@@ -177,7 +205,10 @@ public sealed class RuntimeLibreHardwareMonitorProvider : IHardwareProvider, IDi
         }
     }
 
-    private static HardwareSnapshot CreateSnapshot(
+    internal static bool ShouldCollectHardware(HardwareType hardwareType) =>
+        hardwareType != HardwareType.GpuNvidia;
+
+    internal static HardwareSnapshot CreateSnapshot(
         long sequence,
         DateTimeOffset capturedAt,
         RuntimeLhmAggregate aggregate,
@@ -188,22 +219,31 @@ public sealed class RuntimeLibreHardwareMonitorProvider : IHardwareProvider, IDi
             Reading(CpuTemperatureSensorId, aggregate.CpuTemperature, 1, 125, capturedAt, CpuTemperatureUnavailableDiagnostic()),
             Reading(CpuPowerSensorId, aggregate.CpuPower, 0.01, 2_000, capturedAt, "CPU package power is not exposed by this system."),
             Reading(CpuClockSensorId, aggregate.CpuClock, 1, 20_000, capturedAt, "CPU average core clock is not exposed by this system."),
+            Reading(CpuMaxCoreUsageSensorId, aggregate.CpuMaxCoreUsage, 0, 100, capturedAt, "Per-core CPU utilization is not exposed by this system."),
+            Reading(CpuFanSensorId, aggregate.CpuFan, 0, 20_000, capturedAt, "No verified CPU_FAN sensor is exposed by this system."),
+            Reading(GpuPowerSensorId, aggregate.GpuPower, 0.01, 2_000, capturedAt, "GPU board power is not exposed by LibreHardwareMonitor on this system."),
+            Reading(GpuFanSensorId, aggregate.GpuFan, 0, 20_000, capturedAt, "GPU fan RPM is not exposed by LibreHardwareMonitor on this system."),
             Reading(StorageTemperatureSensorId, aggregate.StorageTemperature, -20, 100, capturedAt, "Storage temperature is not exposed by this system."),
             Reading(ChassisFanSensorId, aggregate.ChassisFan, 0, 20_000, capturedAt, "No non-GPU fan RPM is exposed by this system."),
         };
         var catalog = RuntimeLhmCatalog.Create(sourceSensors, capturedAt);
         var readings = aggregateReadings.Concat(catalog.Readings).ToArray();
-        var goodCount = aggregateReadings.Count(static reading => reading.Quality == SensorQuality.Good);
+        var dashboardReadings = aggregateReadings
+            .Where(static reading => reading.SensorId != CpuFanSensorId)
+            .ToArray();
+        var goodCount = dashboardReadings.Count(static reading => reading.Quality == SensorQuality.Good);
+        var cpuFanAvailable = aggregateReadings.Any(static reading =>
+            reading.SensorId == CpuFanSensorId && reading.Quality == SensorQuality.Good);
         var catalogGoodCount = catalog.Readings.Count(static reading => reading.Quality == SensorQuality.Good);
         var health = goodCount switch
         {
-            5 => ProviderHealth.Healthy,
+            8 => ProviderHealth.Healthy,
             _ when goodCount > 0 || catalogGoodCount > 0 => ProviderHealth.Degraded,
             _ => ProviderHealth.Unavailable,
         };
         var diagnostic = health == ProviderHealth.Healthy
             ? null
-            : $"{goodCount}/5 dashboard metrics and {catalogGoodCount} direct catalog readings are readable.";
+            : $"{goodCount}/8 dashboard metrics, CPU_FAN {(cpuFanAvailable ? "available" : "not exposed")}, and {catalogGoodCount} direct catalog readings are readable.";
         return new HardwareSnapshot(
             sequence,
             capturedAt,
@@ -283,6 +323,10 @@ internal sealed record RuntimeLhmAggregate(
     RuntimeLhmSensor? CpuTemperature,
     RuntimeLhmSensor? CpuPower,
     RuntimeLhmSensor? CpuClock,
+    RuntimeLhmSensor? CpuMaxCoreUsage,
+    RuntimeLhmSensor? CpuFan,
+    RuntimeLhmSensor? GpuPower,
+    RuntimeLhmSensor? GpuFan,
     RuntimeLhmSensor? StorageTemperature,
     RuntimeLhmSensor? ChassisFan);
 
@@ -294,7 +338,9 @@ internal static class RuntimeLhmSensorSelector
             sensor.HardwareType.Equals("Cpu", StringComparison.OrdinalIgnoreCase)).ToArray();
         var storageSensors = sensors.Where(static sensor =>
             sensor.HardwareType.Equals("Storage", StringComparison.OrdinalIgnoreCase)).ToArray();
-        var chassisFanSensors = sensors.Where(static sensor =>
+        var gpuSensors = sensors.Where(static sensor =>
+            sensor.HardwareType.Contains("Gpu", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var nonGpuFanSensors = sensors.Where(static sensor =>
             sensor.SensorType.Equals("Fan", StringComparison.OrdinalIgnoreCase) &&
             !sensor.HardwareType.Contains("Gpu", StringComparison.OrdinalIgnoreCase)).ToArray();
 
@@ -302,12 +348,28 @@ internal static class RuntimeLhmSensorSelector
             SelectCpuTemperature(cpuSensors),
             SelectCpuPower(cpuSensors),
             SelectCpuClock(cpuSensors),
+            SelectCpuMaxCoreUsage(cpuSensors),
+            nonGpuFanSensors
+                .Where(static sensor => FanTelemetryIdentity.IsVerifiedCpuFan(sensor.SensorName))
+                .Where(static sensor => IsInRange(sensor.Value, 0, 20_000))
+                .MaxBy(static sensor => sensor.Value),
+            gpuSensors
+                .Where(static sensor => sensor.SensorType.Equals("Power", StringComparison.OrdinalIgnoreCase))
+                .Where(static sensor => IsInRange(sensor.Value, 0.01, 2_000))
+                .OrderByDescending(static sensor => GpuPowerNameScore(sensor.SensorName))
+                .ThenByDescending(static sensor => sensor.Value)
+                .FirstOrDefault(),
+            gpuSensors
+                .Where(static sensor => sensor.SensorType.Equals("Fan", StringComparison.OrdinalIgnoreCase))
+                .Where(static sensor => IsInRange(sensor.Value, 0, 20_000))
+                .MaxBy(static sensor => sensor.Value),
             storageSensors
                 .Where(static sensor => sensor.SensorType.Equals("Temperature", StringComparison.OrdinalIgnoreCase))
                 .Where(static sensor => !IsTemperatureThreshold(sensor.SensorName))
                 .Where(static sensor => IsInRange(sensor.Value, -20, 100))
                 .MaxBy(static sensor => sensor.Value),
-            chassisFanSensors
+            nonGpuFanSensors
+                .Where(static sensor => !FanTelemetryIdentity.IsVerifiedCpuFan(sensor.SensorName))
                 .Where(static sensor => IsInRange(sensor.Value, 0, 20_000))
                 .MaxBy(static sensor => sensor.Value));
     }
@@ -336,6 +398,23 @@ internal static class RuntimeLhmSensorSelector
             .ThenByDescending(static sensor => sensor.Value)
             .FirstOrDefault();
 
+    private static RuntimeLhmSensor? SelectCpuMaxCoreUsage(IEnumerable<RuntimeLhmSensor> sensors)
+    {
+        var loads = sensors
+            .Where(static sensor => sensor.SensorType.Equals("Load", StringComparison.OrdinalIgnoreCase))
+            .Where(static sensor => IsInRange(sensor.Value, 0, 100))
+            .ToArray();
+        return loads
+            .Where(static sensor =>
+                sensor.SensorName.Equals("CPU Core Max", StringComparison.OrdinalIgnoreCase) ||
+                sensor.SensorName.Equals("Core Max", StringComparison.OrdinalIgnoreCase))
+            .MaxBy(static sensor => sensor.Value) ??
+            loads
+                .Where(static sensor => sensor.SensorName.StartsWith("CPU Core #", StringComparison.OrdinalIgnoreCase) ||
+                                        sensor.SensorName.StartsWith("Core #", StringComparison.OrdinalIgnoreCase))
+                .MaxBy(static sensor => sensor.Value);
+    }
+
     private static int TemperatureNameScore(string name)
     {
         if (name.Contains("tctl", StringComparison.OrdinalIgnoreCase) ||
@@ -360,6 +439,17 @@ internal static class RuntimeLhmSensorSelector
         }
 
         return name.Contains("ppt", StringComparison.OrdinalIgnoreCase) ? 200 : 0;
+    }
+
+    private static int GpuPowerNameScore(string name)
+    {
+        if (name.Contains("board", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("total", StringComparison.OrdinalIgnoreCase))
+        {
+            return 300;
+        }
+
+        return name.Contains("core", StringComparison.OrdinalIgnoreCase) ? 100 : 0;
     }
 
     private static int ClockNameScore(string name)
@@ -466,7 +556,8 @@ internal sealed record RuntimeLhmCatalog(
     private static RuntimeLhmCatalogSensor? TryMap(RuntimeLhmSensor source)
     {
         if (!double.IsFinite(source.Value) ||
-            (source.HardwareType.Equals("Cpu", StringComparison.OrdinalIgnoreCase) &&
+            ((source.HardwareType.Equals("Cpu", StringComparison.OrdinalIgnoreCase) ||
+              source.HardwareType.Contains("Gpu", StringComparison.OrdinalIgnoreCase)) &&
              source.SensorType is "Temperature" or "Power" && source.Value <= 0))
         {
             return null;

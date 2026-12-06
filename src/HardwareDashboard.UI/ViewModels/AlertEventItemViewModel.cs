@@ -1,13 +1,33 @@
+using HardwareDashboard.UI.Services;
+
 namespace HardwareDashboard.UI.ViewModels;
 
 public sealed record AlertEventItemViewModel(
     string TimeText,
     string Severity,
-    string Message)
+    string Message,
+    DateTimeOffset? CapturedAt = null,
+    string? SensorId = null)
 {
     public bool IsNormal => Severity is "INFO" or "NORMAL";
 
     public bool IsWarning => Severity == "WARNING";
 
     public bool IsCritical => Severity is "CRITICAL" or "ERROR";
+
+    internal static AlertEventItemViewModel[] MergeRecent(
+        IEnumerable<AlertEventItemViewModel> liveNewestFirst,
+        IEnumerable<AlertEventItemViewModel> storedNewestFirst,
+        int capacity) => liveNewestFirst
+        .Concat(storedNewestFirst)
+        .OrderByDescending(item => item.CapturedAt)
+        // SQLite stores whole milliseconds and caps the message length.
+        .DistinctBy(item => (
+            CapturedAtMs: item.CapturedAt?.ToUnixTimeMilliseconds(),
+            FallbackTime: item.CapturedAt is null ? item.TimeText : null,
+            item.Severity,
+            item.SensorId,
+            Message: TelemetryAlertEvent.TruncateMessage(item.Message)))
+        .Take(capacity)
+        .ToArray();
 }

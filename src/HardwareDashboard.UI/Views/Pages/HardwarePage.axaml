@@ -5,178 +5,167 @@
              x:Class="HardwareDashboard.UI.Views.Pages.HardwarePage"
              x:DataType="vm:MainViewModel">
     <StackPanel Spacing="12" MinHeight="430">
-        <Border Classes="panel" Padding="16,12" Background="{StaticResource TableHeaderBrush}">
-            <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Spacing="4">
-                    <TextBlock Text="{Binding Text[LocalSystemInventory]}" Classes="kicker"  TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding Text[InventoryTitle]}" FontSize="15" FontWeight="SemiBold"  TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding Text[InventoryPrivacy]}"
-                               Classes="muted" FontSize="11"  TextWrapping="Wrap" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Spacing="3" HorizontalAlignment="Right"
-                            VerticalAlignment="Center">
-                    <TextBlock Text="{Binding LocalInventoryStatusText}" Classes="mono"
-                               Foreground="{StaticResource SuccessBrush}" FontSize="10"
-                               FontWeight="SemiBold" HorizontalAlignment="Right"  TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding LocalInventoryCapturedText}" Classes="mono muted"
-                               FontSize="10" HorizontalAlignment="Right"  TextWrapping="Wrap" />
-                </StackPanel>
-            </Grid>
+        <!-- Uptime intentionally stays on Overview; this page starts with identity only. -->
+        <Border Classes="panel" Padding="0">
+            <controls:AdaptiveMetricsPanel>
+                <Border Padding="18,16" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,0">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <Border Width="34" Height="34" CornerRadius="8"
+                                Background="{StaticResource AccentDimBrush}">
+                            <TextBlock Text="◈" Foreground="{StaticResource AccentBrush}"
+                                       FontSize="17" HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Text[HardwareModelInfo]}" Classes="kicker" />
+                            <TextBlock Text="{Binding LocalMachineText}" FontSize="14"
+                                       FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Text[VendorModel]}" Classes="mono muted"
+                                       FontSize="11" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Border Padding="18,16">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                        <Border Width="34" Height="34" CornerRadius="8"
+                                Background="{StaticResource AccentDimBrush}">
+                            <TextBlock Text="⊞" Foreground="{StaticResource AccentBrush}"
+                                       FontSize="18" HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Text[HardwareSystemInfo]}" Classes="kicker" />
+                            <TextBlock Text="{Binding LocalOperatingSystemText}" FontSize="14"
+                                       FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding LocalArchitectureText}" Classes="mono muted"
+                                       FontSize="11" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </controls:AdaptiveMetricsPanel>
         </Border>
 
-        <Border Classes="panel" Padding="0">
-        <controls:AdaptiveMetricsPanel>
-            <Border Padding="16,14" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,0">
-                <StackPanel Spacing="6">
-                    <TextBlock Text="{Binding Text[OperatingSystemKicker]}" Classes="kicker"  TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding LocalOperatingSystemText}" FontSize="11"
-                               FontWeight="SemiBold" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding LocalArchitectureText}" Classes="mono muted"
-                               FontSize="10" TextWrapping="Wrap" />
-                </StackPanel>
-            </Border>
-            <Border Grid.Column="1" Padding="16,14" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,0">
-                <StackPanel Spacing="6">
-                    <TextBlock Text="{Binding Text[Processor]}" Classes="kicker"  TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding LocalProcessorText}" FontSize="11"
-                               FontWeight="SemiBold" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding Text[RealInventoryNoLoadData]}" Classes="mono muted" FontSize="10"  TextWrapping="Wrap" />
-                </StackPanel>
-            </Border>
-            <Border Grid.Column="2" Padding="16,14" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,0">
-                <StackPanel Spacing="6">
-                    <TextBlock Text="{Binding Text[PhysicalMemory]}" Classes="kicker"  TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding LocalMemoryText}" Classes="metric-value" FontSize="18"
-                               FontWeight="SemiBold"  TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding Text[TotalInstalled]}" Classes="mono muted" FontSize="10"  TextWrapping="Wrap" />
-                </StackPanel>
-            </Border>
-            <Border Grid.Column="3" Padding="16,14">
-                <StackPanel Spacing="6">
-                    <TextBlock Text="{Binding Text[Machine]}" Classes="kicker"  TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding LocalMachineText}" FontSize="10"
-                               FontWeight="SemiBold" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding Text[VendorModel]}" Classes="mono muted" FontSize="10"  TextWrapping="Wrap" />
-                </StackPanel>
-            </Border>
-        </controls:AdaptiveMetricsPanel>
-        </Border>
-
-        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-            <Border Classes="panel" Padding="16">
-                <StackPanel Spacing="12">
+        <Border Classes="panel" Padding="18,14">
+            <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="4">
-                        <TextBlock Text="{Binding Text[FixedStorage]}" Classes="kicker"  TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding Text[FixedDrives]}" FontSize="14" FontWeight="SemiBold"  TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Text[HardwareDetails]}" FontSize="15"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Text[HardwareDetailsDescription]}"
+                                   Classes="muted" FontSize="11" TextWrapping="Wrap" />
                     </StackPanel>
-                    <ItemsControl ItemsSource="{Binding LocalFixedDrives}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:SystemDriveItemViewModel">
-                                <Border BorderBrush="{StaticResource HairlineBrush}"
-                                        BorderThickness="0,1,0,0" Padding="0,9">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="3">
-                                            <TextBlock Text="{Binding Name}" Classes="mono" FontSize="10"  TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding AvailableText}" Classes="mono muted" FontSize="10"  TextWrapping="Wrap" />
-                                        </StackPanel>
-                                        <TextBlock Grid.Column="1" Text="{Binding CapacityText}" Classes="mono"
-                                                   FontSize="10" VerticalAlignment="Center"  TextWrapping="Wrap" />
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
-
-            <Border Grid.Column="1" Classes="panel" Padding="16">
-                <StackPanel Spacing="12">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="{Binding Text[ActiveNetwork]}" Classes="kicker"  TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding Text[ActiveAdapters]}" FontSize="14" FontWeight="SemiBold"  TextWrapping="Wrap" />
+                    <StackPanel Grid.Column="1" HorizontalAlignment="Right" Spacing="2"
+                                VerticalAlignment="Center">
+                        <TextBlock Text="{Binding LocalInventoryStatusText}" Classes="mono"
+                                   Foreground="{StaticResource SuccessBrush}" FontSize="11"
+                                   FontWeight="SemiBold" HorizontalAlignment="Right" />
+                        <TextBlock Text="{Binding LocalInventoryCapturedText}" Classes="mono muted"
+                                   FontSize="11" HorizontalAlignment="Right" />
                     </StackPanel>
-                    <ItemsControl ItemsSource="{Binding LocalNetworkAdapters}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:SystemNetworkItemViewModel">
-                                <Border BorderBrush="{StaticResource HairlineBrush}"
-                                        BorderThickness="0,1,0,0" Padding="0,9">
-                                    <Grid ColumnDefinitions="*,Auto">
-                                        <StackPanel Spacing="3">
-                                            <TextBlock Text="{Binding Name}" FontSize="10"
-                                                       TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding StateText}" Classes="mono muted" FontSize="10"  TextWrapping="Wrap" />
-                                        </StackPanel>
-                                        <TextBlock Grid.Column="1" Text="{Binding SpeedText}" Classes="mono"
-                                                   FontSize="10" VerticalAlignment="Center"  TextWrapping="Wrap" />
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
-        </Grid>
-
-        <Border Height="1" Background="{StaticResource HairlineBrush}" Margin="0,4" />
-
-        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
-            <Border Classes="panel" Padding="16,12">
-                <StackPanel Spacing="5">
-                    <TextBlock Text="{Binding Text[ProviderDevices]}" Classes="kicker"  TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding DeviceCountText}" Classes="metric-value" FontSize="21" FontWeight="SemiBold"  TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding DeviceInventorySourceText}" Classes="mono muted" FontSize="10"  TextWrapping="Wrap" />
-                </StackPanel>
-            </Border>
-            <Border Grid.Column="1" Classes="panel" Padding="16,12">
-                <StackPanel Spacing="5">
-                    <TextBlock Text="{Binding Text[SensorDescriptors]}" Classes="kicker"  TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding SensorCountText}" Classes="metric-value" FontSize="21" FontWeight="SemiBold"  TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding TelemetryModeShortText}" Classes="mono muted" FontSize="10"  TextWrapping="Wrap" />
-                </StackPanel>
-            </Border>
-            <Border Grid.Column="2" Classes="panel" Padding="16,12">
-                <StackPanel Spacing="5">
-                    <TextBlock Text="{Binding Text[DataQuality]}" Classes="kicker"  TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding GoodSensorCountText}" Classes="metric-value" FontSize="21" FontWeight="SemiBold"  TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding Text[CurrentSnapshot]}" Classes="mono muted" FontSize="10"  TextWrapping="Wrap" />
-                </StackPanel>
-            </Border>
-        </Grid>
-
-        <Border Classes="panel" Padding="0">
-            <Grid RowDefinitions="Auto,*">
-                <Grid Background="{StaticResource TableHeaderBrush}" ColumnDefinitions="120,1.25*,1.1*,1.7*" Margin="16,11">
-                    <TextBlock Text="{Binding Text[Type]}" Classes="mono muted" FontSize="11"  TextWrapping="Wrap" />
-                    <TextBlock Grid.Column="1" Text="{Binding Text[ProviderDevice]}" Classes="mono muted" FontSize="11"  TextWrapping="Wrap" />
-                    <TextBlock Grid.Column="2" Text="{Binding Text[VendorModel]}" Classes="mono muted" FontSize="11"  TextWrapping="Wrap" />
-                    <TextBlock Grid.Column="3" Text="{Binding Text[DeclaredCapabilities]}" Classes="mono muted" FontSize="11"  TextWrapping="Wrap" />
                 </Grid>
-                <ItemsControl Grid.Row="1" ItemsSource="{Binding HardwareDevices}">
+
+                <ItemsControl ItemsSource="{Binding LocalHardwareGroups}">
                     <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:HardwareDeviceItemViewModel">
-                            <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0"
-                                    Padding="16,12">
-                                <Grid ColumnDefinitions="120,1.25*,1.1*,1.7*">
-                                    <StackPanel Spacing="3">
-                                        <TextBlock Text="{Binding Kind}" Classes="mono"
-                                                   Foreground="{StaticResource AccentBrush}" FontSize="11"  TextWrapping="Wrap" />
-                                        <TextBlock Text="{Binding Id}" Classes="mono dim" FontSize="9"
-                                                   TextWrapping="Wrap" />
-                                    </StackPanel>
-                                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="11"
-                                               VerticalAlignment="Center" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Column="2" Text="{Binding ManufacturerAndModel}"
-                                               Classes="mono muted" FontSize="11" VerticalAlignment="Center"
-                                               TextWrapping="Wrap" />
-                                    <TextBlock Grid.Column="3" Text="{Binding Capabilities}"
-                                               Classes="mono muted" FontSize="10" VerticalAlignment="Center"
-                                               TextWrapping="Wrap" />
+                        <DataTemplate x:DataType="vm:SystemHardwareGroupViewModel">
+                            <Border BorderBrush="{StaticResource HairlineBrush}"
+                                    BorderThickness="0,1,0,0" Padding="0,11">
+                                <Grid ColumnDefinitions="112,*" ColumnSpacing="14">
+                                    <Grid ColumnDefinitions="3,*" ColumnSpacing="10">
+                                        <Border Width="3" CornerRadius="2"
+                                                Background="{StaticResource AccentBrush}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Label}"
+                                                   FontSize="11" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource AccentBrush}"
+                                                   VerticalAlignment="Top" TextWrapping="Wrap" />
+                                    </Grid>
+                                    <ItemsControl Grid.Column="1" ItemsSource="{Binding Items}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:SystemHardwareDetailItemViewModel">
+                                                <StackPanel Margin="0,0,0,7" Spacing="2">
+                                                    <TextBlock Text="{Binding Name}" FontSize="12"
+                                                               FontWeight="SemiBold" TextWrapping="Wrap"
+                                                               Classes.muted="{Binding IsUnavailable}" />
+                                                    <TextBlock Text="{Binding Detail}" IsVisible="{Binding HasDetail}"
+                                                               Classes="mono muted" FontSize="11"
+                                                               TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </Grid>
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-            </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Existing provider inventory remains available without cluttering the main summary. -->
+        <Border Classes="panel" Padding="14,10">
+            <Expander IsExpanded="False">
+                <Expander.Header>
+                    <TextBlock Text="{Binding Text[HardwareProviderDetails]}" Classes="kicker"
+                               TextWrapping="Wrap" />
+                </Expander.Header>
+                <StackPanel Spacing="10" Margin="0,12,0,0">
+                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                        <Border Background="{StaticResource PanelDeepBrush}" CornerRadius="8" Padding="12,10">
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="{Binding Text[ProviderDevices]}" Classes="kicker" />
+                                <TextBlock Text="{Binding DeviceCountText}" Classes="metric-value"
+                                           FontSize="18" FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="1" Background="{StaticResource PanelDeepBrush}" CornerRadius="8" Padding="12,10">
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="{Binding Text[SensorDescriptors]}" Classes="kicker" />
+                                <TextBlock Text="{Binding SensorCountText}" Classes="metric-value"
+                                           FontSize="18" FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Background="{StaticResource PanelDeepBrush}" CornerRadius="8" Padding="12,10">
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="{Binding Text[DataQuality]}" Classes="kicker" />
+                                <TextBlock Text="{Binding GoodSensorCountText}" Classes="metric-value"
+                                           FontSize="18" FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="120,1.25*,1.1*,1.7*" Margin="2,8,2,0">
+                        <TextBlock Text="{Binding Text[Type]}" Classes="mono muted" FontSize="11" />
+                        <TextBlock Grid.Column="1" Text="{Binding Text[ProviderDevice]}" Classes="mono muted" FontSize="11" />
+                        <TextBlock Grid.Column="2" Text="{Binding Text[VendorModel]}" Classes="mono muted" FontSize="11" />
+                        <TextBlock Grid.Column="3" Text="{Binding Text[DeclaredCapabilities]}" Classes="mono muted" FontSize="11" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding HardwareDevices}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:HardwareDeviceItemViewModel">
+                                <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0"
+                                        Padding="2,10">
+                                    <Grid ColumnDefinitions="120,1.25*,1.1*,1.7*">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{Binding Kind}" Classes="mono"
+                                                       Foreground="{StaticResource AccentBrush}" FontSize="11" />
+                                            <TextBlock Text="{Binding Id}" Classes="mono dim" FontSize="11"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="11"
+                                                   VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Column="2" Text="{Binding ManufacturerAndModel}"
+                                                   Classes="mono muted" FontSize="11" VerticalAlignment="Center"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock Grid.Column="3" Text="{Binding Capabilities}"
+                                                   Classes="mono muted" FontSize="11" VerticalAlignment="Center"
+                                                   TextWrapping="Wrap" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Expander>
         </Border>
     </StackPanel>
 </UserControl>

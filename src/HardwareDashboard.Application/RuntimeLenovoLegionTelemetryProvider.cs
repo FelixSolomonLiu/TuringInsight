@@ -23,6 +23,8 @@ public sealed class RuntimeLenovoLegionTelemetryProvider : IHardwareProvider
     public const string GpuTemperatureSensorId = "runtime-lenovo-legion/gpu/0/temperature/core";
     public const string CpuFanRpmSensorId = "runtime-lenovo-legion/cooling/0/fan/0/rpm";
     public const string GpuFanRpmSensorId = "runtime-lenovo-legion/cooling/0/fan/1/rpm";
+    public const string FirmwareAccessDeniedDiagnostic =
+        "Lenovo firmware WMI access was denied; enable and approve the read-only elevated Agent.";
 
     private static readonly HardwareDevice[] Devices =
     [
@@ -224,13 +226,12 @@ internal sealed class WindowsLenovoLegionTelemetryProbe : ILenovoLegionTelemetry
         }
         catch (UnauthorizedAccessException)
         {
-            return LenovoLegionTelemetryProbeResult.Unavailable(
-                "Lenovo firmware WMI access was denied; enable and approve the read-only elevated Agent.");
+            return LenovoLegionTelemetryProbeResult.Unavailable(RuntimeLenovoLegionTelemetryProvider.FirmwareAccessDeniedDiagnostic);
         }
         catch (ManagementException exception)
         {
             var detail = exception.ErrorCode == ManagementStatus.AccessDenied
-                ? "Lenovo firmware WMI access was denied; enable and approve the read-only elevated Agent."
+                ? RuntimeLenovoLegionTelemetryProvider.FirmwareAccessDeniedDiagnostic
                 : $"Lenovo firmware WMI query failed ({exception.ErrorCode}).";
             return LenovoLegionTelemetryProbeResult.Unavailable(detail);
         }

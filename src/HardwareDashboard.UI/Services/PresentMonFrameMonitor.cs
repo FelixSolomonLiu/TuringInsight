@@ -106,14 +106,13 @@ public sealed class PresentMonFrameMonitor : IDisposable
         startInfo.ArgumentList.Add(processId.ToString(CultureInfo.InvariantCulture));
         startInfo.ArgumentList.Add("--output_stdout");
         startInfo.ArgumentList.Add("--no_console_stats");
-        startInfo.ArgumentList.Add("--exclude_dropped");
         startInfo.ArgumentList.Add("--v1_metrics");
-        // The HUD only consumes MsBetweenPresents. Disabling the unused GPU,
-        // input and display pipelines prevents high-event-rate machines from
-        // overflowing the ETW consumer before a frame row reaches stdout.
+        // Prefer the frame interval that reached the display. Keeping presented
+        // frames as a fallback avoids a blank HUD in titles that do not expose
+        // display changes through the compositor. Do not exclude dropped frames:
+        // filtering them can leave a real, low-FPS game with no CSV rows at all.
         startInfo.ArgumentList.Add("--no_track_gpu");
         startInfo.ArgumentList.Add("--no_track_input");
-        startInfo.ArgumentList.Add("--no_track_display");
         startInfo.ArgumentList.Add("--set_circular_buffer_size");
         startInfo.ArgumentList.Add("32768");
         startInfo.ArgumentList.Add("--terminate_on_proc_exit");
@@ -154,7 +153,7 @@ public sealed class PresentMonFrameMonitor : IDisposable
             TrimUnsafe(now);
             var samples = _samples.ToArray();
             var recent = samples
-                .Where(sample => now - sample.CapturedAt <= TimeSpan.FromSeconds(1))
+                .Where(sample => sample.CapturedAt <= now && now - sample.CapturedAt <= TimeSpan.FromSeconds(1))
                 .Select(static sample => sample.FrameTimeMilliseconds)
                 .Where(static value => value > 0.05 && value < 1000)
                 .ToArray();
@@ -165,7 +164,7 @@ public sealed class PresentMonFrameMonitor : IDisposable
             double? fps = recent.Length == 0 ? null : 1000d / recent.Average();
             double? frameTime = recent.Length == 0 ? null : recent.Average();
             double? onePercentLow = null;
-            if (all.Length >= 30)
+            if (recent.Length > 0 && all.Length >= 30)
             {
                 Array.Sort(all);
                 var worstCount = Math.Max(1, (int)Math.Ceiling(all.Length * 0.01));
@@ -180,10 +179,18 @@ public sealed class PresentMonFrameMonitor : IDisposable
                 samples.FirstOrDefault()?.CapturedAt,
                 samples.LastOrDefault()?.CapturedAt,
                 samples.Length,
-                _state,
+                DescribeCaptureState(_state, samples.Length, recent.Length),
                 _diagnostic);
         }
     }
+
+    internal static string DescribeCaptureState(string state, int frameCount, int recentFrameCount) => state switch
+    {
+        "STARTING" or "CAPTURING" when recentFrameCount == 0 && frameCount > 0 => "FRAME_STREAM_STALE",
+        "STARTING" or "CAPTURING" when recentFrameCount == 0 => "WAITING_FOR_FRAMES",
+        "ERROR" or "EXITED" => "CAPTURE_STOPPED",
+        _ => state,
+    };
 
     public void Stop()
     {
@@ -252,6 +259,7 @@ public sealed class PresentMonFrameMonitor : IDisposable
                         .ToDictionary(static group => group.Key, static group => group.First().index, StringComparer.OrdinalIgnoreCase);
                     lock (_gate)
                     {
+                        if (cancellationToken.IsCancellationRequested) return;
                         _state = "CAPTURING";
                     }
                     continue;
@@ -265,6 +273,7 @@ public sealed class PresentMonFrameMonitor : IDisposable
                 var now = DateTimeOffset.UtcNow;
                 lock (_gate)
                 {
+                    if (cancellationToken.IsCancellationRequested) return;
                     _samples.Enqueue(new FrameSample(now, frameTime));
                     TrimUnsafe(now);
                     _state = "CAPTURING";
@@ -273,16 +282,18 @@ public sealed class PresentMonFrameMonitor : IDisposable
 
             await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
             await errorTask.ConfigureAwait(false);
-            if (!cancellationToken.IsCancellationRequested && process.ExitCode != 0)
+            if (!cancellationToken.IsCancellationRequested)
             {
-                var state = process.ExitCode == 5 || _diagnostic.Contains("access denied", StringComparison.OrdinalIgnoreCase)
+                var state = process.ExitCode == 0
+                    ? "EXITED"
+                    : process.ExitCode == 5 || _diagnostic.Contains("access denied", StringComparison.OrdinalIgnoreCase)
                     ? "PERMISSION_REQUIRED"
                     : _diagnostic.Contains("1450", StringComparison.OrdinalIgnoreCase)
                         ? "TRACE_SESSION_CONFLICT"
                         : "ERROR";
                 lock (_gate)
                 {
-                    _state = state;
+                    if (!cancellationToken.IsCancellationRequested) _state = state;
                 }
             }
         }
@@ -291,7 +302,14 @@ public sealed class PresentMonFrameMonitor : IDisposable
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException)
         {
-            SetFailure("ERROR", exception.Message);
+            lock (_gate)
+            {
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    _state = "ERROR";
+                    _diagnostic = exception.Message;
+                }
+            }
         }
     }
 
@@ -322,7 +340,7 @@ public sealed class PresentMonFrameMonitor : IDisposable
         {
             lock (_gate)
             {
-                _diagnostic = diagnostic.ToString().Trim();
+                if (!cancellationToken.IsCancellationRequested) _diagnostic = diagnostic.ToString().Trim();
             }
         }
     }
@@ -441,12 +459,12 @@ public sealed class PresentMonFrameMonitor : IDisposable
         _ = stop.WaitForExit(2000);
     }
 
-    private static bool TryReadFrameTime(
+    internal static bool TryReadFrameTime(
         IReadOnlyDictionary<string, int> columns,
         IReadOnlyList<string> values,
         out double frameTime)
     {
-        foreach (var name in new[] { "MsBetweenPresents", "msBetweenPresents", "MsBetweenDisplayChange" })
+        foreach (var name in new[] { "MsBetweenDisplayChange", "MsBetweenPresents", "msBetweenPresents" })
         {
             if (columns.TryGetValue(name, out var index) && index < values.Count &&
                 double.TryParse(values[index], NumberStyles.Float, CultureInfo.InvariantCulture, out frameTime) &&

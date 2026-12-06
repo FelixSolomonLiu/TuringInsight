@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Globalization;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using HardwareDashboard.Application;
+using HardwareDashboard.Domain;
+
+namespace HardwareDashboard.UI.Views;
+
+public sealed record SnapshotReplayRow(string Name, string Value, string Quality);
+
+public partial class SnapshotReplayWindow : Window
+{
+    private readonly List<HardwareSnapshot> _frames = [];
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly DispatcherTimer _playback = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly bool _english;
+
+    public SnapshotReplayWindow()
+    {
+        InitializeComponent();
+    }
+
+    public SnapshotReplayWindow(string path, bool english)
+        : this()
+    {
+        _english = english;
+        Title = english ? "Recorded telemetry · TuringInsight" : "快照回放 · 图灵洞见";
+        SnapshotStatus.Text = english ? "Loading recorded frames…" : "正在读取快照…";
+        PlayButton.Content = english ? "Play (1 frame/s)" : "播放（每秒一帧）";
+        PreviousButton.Content = english ? "Previous frame" : "上一帧";
+        NextButton.Content = english ? "Next frame" : "下一帧";
+        FrameSlider.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == RangeBase.ValueProperty)
+            {
+                RenderFrame((int)FrameSlider.Value);
+            }
+        };
+        _playback.Tick += (_, _) =>
+        {
+            if (FrameSlider.Value >= _frames.Count - 1) StopPlayback();
+            else FrameSlider.Value++;
+        };
+        Opened += async (_, _) => await ReadFramesAsync(path, _lifetime.Token);
+        Closed += (_, _) =>
+        {
+            _lifetime.Cancel();
+            _lifetime.Dispose();
+            StopPlayback();
+        };
+    }
+
+    private async Task ReadFramesAsync(string path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+                bufferSize: 16 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            if (file.Length > SnapshotReplay.MaximumFileBytes)
+            {
+                SnapshotStatus.Text = _english ? "Recording exceeds 32 MiB." : "录制文件超过 32 MiB。";
+                return;
+            }
+
+            var frames = await Task.Run(async () =>
+            {
+                var loaded = new List<HardwareSnapshot>();
+                await foreach (var frame in SnapshotReplay.ReadRecordingAsync(file, cancellationToken))
+                {
+                    loaded.Add(frame);
+                }
+                return loaded;
+            }, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            _frames.AddRange(frames);
+            if (_frames.Count == 0)
+            {
+                SnapshotStatus.Text = _english ? "No recorded frames." : "录制文件没有快照。";
+                return;
+            }
+
+            FrameSlider.Maximum = Math.Max(1, _frames.Count - 1);
+            FrameSlider.IsEnabled = PlayButton.IsEnabled = _frames.Count > 1;
+            RenderFrame(0);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
+            or System.Text.Json.JsonException)
+        {
+            _frames.Clear();
+            SnapshotStatus.Text = _english
+                ? $"Recording could not be loaded ({error.GetType().Name})."
+                : $"无法读取录制文件（{error.GetType().Name}）。";
+        }
+    }
+
+    private void RenderFrame(int index)
+    {
+        if (index < 0 || index >= _frames.Count) return;
+        var snapshot = _frames[index];
+        var readings = snapshot.Readings.ToDictionary(static reading => reading.SensorId, StringComparer.Ordinal);
+        ReadingsList.ItemsSource = snapshot.Sensors.Select(sensor =>
+        {
+            var reading = readings[sensor.Id];
+            var value = reading.Value is double measured
+                ? $"{measured.ToString("G6", CultureInfo.InvariantCulture)} {sensor.Unit}"
+                : "—";
+            return new SnapshotReplayRow(sensor.Name, value, reading.Quality.ToString());
+        }).ToArray();
+        var time = snapshot.CapturedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss.fff zzz", CultureInfo.InvariantCulture);
+        SnapshotStatus.Text = _english
+            ? $"Recorded {time} · frame {index + 1}/{_frames.Count} · sequence {snapshot.Sequence}"
+            : $"录制于 {time} · 第 {index + 1}/{_frames.Count} 帧 · 序号 {snapshot.Sequence}";
+        PreviousButton.IsEnabled = index > 0;
+        NextButton.IsEnabled = index < _frames.Count - 1;
+    }
+
+    private void OnPlayClick(object? sender, RoutedEventArgs args)
+    {
+        if (_playback.IsEnabled)
+        {
+            StopPlayback();
+            return;
+        }
+        if (FrameSlider.Value >= _frames.Count - 1) FrameSlider.Value = 0;
+        _playback.Start();
+        PlayButton.Content = _english ? "Pause" : "暂停";
+    }
+
+    private void OnPreviousClick(object? sender, RoutedEventArgs args) => FrameSlider.Value--;
+
+    private void OnNextClick(object? sender, RoutedEventArgs args) => FrameSlider.Value++;
+
+    private void StopPlayback()
+    {
+        _playback.Stop();
+        PlayButton.Content = _english ? "Play (1 frame/s)" : "播放（每秒一帧）";
+    }
+}

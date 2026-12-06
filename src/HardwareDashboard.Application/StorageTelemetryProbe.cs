@@ -14,7 +14,10 @@ internal readonly record struct StorageTelemetryProbeResult(
     double? ActivityPercent,
     double? ReadBytesPerSecond,
     double? WriteBytesPerSecond,
-    string? Diagnostic = null);
+    string? Diagnostic = null,
+    double? AverageResponseMilliseconds = null,
+    double? CurrentQueueLength = null,
+    string? ScopeName = null);
 
 internal static class StorageTelemetryProbeFactory
 {
@@ -43,6 +46,8 @@ internal sealed class WindowsStorageTelemetryProbe : IStorageTelemetryProbe, IDi
     private nint _activityCounter;
     private nint _readCounter;
     private nint _writeCounter;
+    private nint _responseCounter;
+    private nint _queueCounter;
     private string? _initializationDiagnostic;
     private bool _hasCollected;
     private int _disposeState;
@@ -72,16 +77,27 @@ internal sealed class WindowsStorageTelemetryProbe : IStorageTelemetryProbe, IDi
             var activity = Read(_activityCounter);
             var read = Read(_readCounter);
             var write = Read(_writeCounter);
+            var responseSeconds = Read(_responseCounter);
+            var queue = Read(_queueCounter);
             var warmUp = !_hasCollected;
             _hasCollected = true;
-            var diagnostic = warmUp && (!activity.HasValue || !read.HasValue || !write.HasValue)
+            var diagnostic = warmUp && (!activity.HasValue || !read.HasValue || !write.HasValue ||
+                                         !responseSeconds.HasValue || !queue.HasValue)
                 ? WarmUpDiagnostic
-                : JoinDiagnostics(activity.Diagnostic, read.Diagnostic, write.Diagnostic);
+                : JoinDiagnostics(
+                    activity.Diagnostic,
+                    read.Diagnostic,
+                    write.Diagnostic,
+                    responseSeconds.Diagnostic,
+                    queue.Diagnostic);
             return new(
                 activity.Value,
                 read.Value,
                 write.Value,
-                diagnostic);
+                diagnostic,
+                responseSeconds.Value * 1_000d,
+                queue.Value,
+                "_Total physical disks");
         }
     }
 
@@ -128,6 +144,18 @@ internal sealed class WindowsStorageTelemetryProbe : IStorageTelemetryProbe, IDi
         if (!Add(@"\PhysicalDisk(_Total)\Disk Write Bytes/sec", out _writeCounter, out status))
         {
             Fail("PdhAddEnglishCounter(Disk Write Bytes/sec)", status);
+            return;
+        }
+
+        if (!Add(@"\PhysicalDisk(_Total)\Avg. Disk sec/Transfer", out _responseCounter, out status))
+        {
+            Fail("PdhAddEnglishCounter(Avg. Disk sec/Transfer)", status);
+            return;
+        }
+
+        if (!Add(@"\PhysicalDisk(_Total)\Current Disk Queue Length", out _queueCounter, out status))
+        {
+            Fail("PdhAddEnglishCounter(Current Disk Queue Length)", status);
         }
     }
 

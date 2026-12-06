@@ -1,0 +1,126 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="HardwareDashboard.UI.Views.TaskbarOverviewWindow"
+        x:CompileBindings="False"
+        Width="372" Height="510" CanResize="False"
+        WindowDecorations="None" ShowInTaskbar="False" Topmost="True"
+        Background="Transparent" TransparencyLevelHint="Transparent"
+        Icon="avares://TuringInsight/Assets/turing-insight-logo.ico">
+  <Window.Resources>
+    <SolidColorBrush x:Key="FlyoutText" Color="#E8F4F8" />
+    <SolidColorBrush x:Key="FlyoutMuted" Color="#8DAAB6" />
+    <SolidColorBrush x:Key="FlyoutCpu" Color="#00D9FF" />
+    <SolidColorBrush x:Key="FlyoutGpu" Color="#B66CFF" />
+    <SolidColorBrush x:Key="FlyoutMemory" Color="#7CFF6B" />
+    <SolidColorBrush x:Key="FlyoutDisk" Color="#FF8A34" />
+    <SolidColorBrush x:Key="FlyoutNetwork" Color="#397BFF" />
+  </Window.Resources>
+  <Window.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
+      <Setter Property="Foreground" Value="{StaticResource FlyoutText}" />
+    </Style>
+    <Style Selector="TextBlock.value">
+      <Setter Property="FontFamily" Value="{StaticResource MetricFontFamily}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="18" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="Foreground" Value="{StaticResource FlyoutMuted}" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+    <Style Selector="Border.tile">
+      <Setter Property="Background" Value="#101D27" />
+      <Setter Property="BorderBrush" Value="#304758" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="12" />
+    </Style>
+    <Style Selector="Button.flyoutAction">
+      <Setter Property="Background" Value="#163043" />
+      <Setter Property="BorderBrush" Value="#365A70" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="9,5" />
+      <Setter Property="Foreground" Value="{StaticResource FlyoutText}" />
+      <Setter Property="FontSize" Value="11" />
+    </Style>
+  </Window.Styles>
+
+  <Border Margin="4" Padding="16" Background="#F409151E" BorderBrush="#456277"
+          BorderThickness="1" CornerRadius="14" BoxShadow="0 10 26 0 #66000000">
+    <Grid RowDefinitions="Auto,12,*,12,Auto,12,Auto">
+      <Grid ColumnDefinitions="*,Auto,Auto">
+        <StackPanel Spacing="2">
+          <TextBlock Text="{Binding Text[QuickOverviewTitle]}" FontWeight="SemiBold" FontSize="18" />
+          <TextBlock Text="{Binding QuickOverviewLastSampleText}" Classes="label" />
+        </StackPanel>
+        <Button Grid.Column="1" Classes="flyoutAction" Margin="0,0,7,0"
+                Content="{Binding Text[QuickOverviewOpenFull]}" Click="OnOpenFullClicked" />
+        <Button Grid.Column="2" Classes="flyoutAction" Content="×" Click="OnCloseClicked" />
+      </Grid>
+
+      <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled">
+      <Grid ColumnDefinitions="*,*" RowDefinitions="116,8,116,8,100">
+        <Border Classes="tile" Grid.Row="0" Grid.Column="0" Margin="0,0,5,0">
+          <StackPanel Spacing="6">
+            <TextBlock Text="CPU" Foreground="{StaticResource FlyoutCpu}" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding CpuGaugeValueText}" Classes="value" />
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[QuickOverviewTemperature]}" Classes="label" /><TextBlock Grid.Column="1" Text="{Binding QuickOverviewCpuTemperatureText}" FontSize="11" /></Grid>
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[QuickOverviewFrequency]}" Classes="label" /><TextBlock Grid.Column="1" Text="{Binding CpuClockText}" FontSize="11" /></Grid>
+          </StackPanel>
+        </Border>
+        <Border Classes="tile" Grid.Row="0" Grid.Column="1" Margin="5,0,0,0">
+          <StackPanel Spacing="6">
+            <TextBlock Text="GPU" Foreground="{StaticResource FlyoutGpu}" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding GpuGaugeValueText}" Classes="value" />
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[QuickOverviewTemperature]}" Classes="label" /><TextBlock Grid.Column="1" Text="{Binding GpuTemperatureText}" FontSize="11" /></Grid>
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[QuickOverviewFrequency]}" Classes="label" /><TextBlock Grid.Column="1" Text="{Binding GpuClockText}" FontSize="11" /></Grid>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="tile" Grid.Row="2" Grid.Column="0" Margin="0,0,5,0">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding Text[Memory]}" Foreground="{StaticResource FlyoutMemory}" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding MemoryUsageText}" Classes="value" />
+            <TextBlock Text="{Binding QuickOverviewMemoryCapacityFullText}" Classes="label" TextTrimming="CharacterEllipsis" />
+            <TextBlock Text="{Binding QuickOverviewMemoryTemperatureText}" Classes="label" />
+          </StackPanel>
+        </Border>
+        <Border Classes="tile" Grid.Row="2" Grid.Column="1" Margin="5,0,0,0">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding Text[QuickOverviewStorage]}" Foreground="{StaticResource FlyoutDisk}" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding StorageActiveText}" Classes="value" />
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[QuickOverviewRead]}" Classes="label" /><TextBlock Grid.Column="1" Text="{Binding QuickOverviewStorageReadText}" FontSize="11" /></Grid>
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[QuickOverviewWrite]}" Classes="label" /><TextBlock Grid.Column="1" Text="{Binding QuickOverviewStorageWriteText}" FontSize="11" /></Grid>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="tile" Grid.Row="4" Grid.Column="0" Margin="0,0,5,0">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding Text[QuickOverviewNetwork]}" Foreground="{StaticResource FlyoutNetwork}" FontWeight="SemiBold" />
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[QuickOverviewDownload]}" Classes="label" /><TextBlock Grid.Column="1" Text="{Binding NetworkReceiveText}" FontSize="11" /></Grid>
+            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[QuickOverviewUpload]}" Classes="label" /><TextBlock Grid.Column="1" Text="{Binding NetworkTransmitText}" FontSize="11" /></Grid>
+          </StackPanel>
+        </Border>
+        <Border Classes="tile" Grid.Row="4" Grid.Column="1" Margin="5,0,0,0">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding Text[QuickOverviewSystem]}" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding QuickOverviewSensorQualityText}" Classes="label" />
+            <TextBlock Text="{Binding QuickOverviewAlertStateText}" FontSize="11" />
+            <TextBlock Text="{Binding SystemUptimeText}" Classes="label" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SystemUptimeExplanationText}" />
+          </StackPanel>
+        </Border>
+      </Grid>
+      </ScrollViewer>
+
+      <Border Grid.Row="4" Height="1" Background="#304758" />
+      <Grid Grid.Row="6" ColumnDefinitions="*,Auto">
+        <TextBlock Text="{Binding Text[TaskbarOverviewHint]}" Classes="label" />
+        <Button Grid.Column="1" Classes="flyoutAction"
+                Content="{Binding Text[QuickOverviewOpen]}" Click="OnOpenEdgeClicked" />
+      </Grid>
+    </Grid>
+  </Border>
+</Window>

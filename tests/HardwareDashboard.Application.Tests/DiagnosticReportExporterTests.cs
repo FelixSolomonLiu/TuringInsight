@@ -25,7 +25,9 @@ public sealed class DiagnosticReportExporterTests
                 "SAVED",
                 "HEALTHY",
                 TimeSpan.FromSeconds(1),
-                TimeSpan.FromMinutes(5)));
+                TimeSpan.FromMinutes(5),
+                HardwareAccessStatus: "DRIVER NOT DETECTED",
+                CpuTemperatureDiagnostic: "Direct CPU temperature unavailable"));
 
             Assert.Equal(1, result.SnapshotCount);
             Assert.Equal(1, result.SensorCount);
@@ -37,10 +39,22 @@ public sealed class DiagnosticReportExporterTests
             Assert.Equal("RealOnly", json.RootElement.GetProperty("session").GetProperty("telemetryMode").GetString());
             Assert.True(json.RootElement.GetProperty("session").GetProperty("agentLogAvailable").GetBoolean());
             Assert.Equal("agent.log", json.RootElement.GetProperty("session").GetProperty("agentLogFileName").GetString());
+            Assert.False(string.IsNullOrWhiteSpace(json.RootElement.GetProperty("product").GetProperty("buildVersion").GetString()));
+            Assert.True(json.RootElement.GetProperty("runtime").GetProperty("kernelUptimeMinutes").GetInt64() >= 0);
+            Assert.True(json.RootElement.GetProperty("runtime").TryGetProperty("signInUptimeMinutes", out _));
+            Assert.True(json.RootElement.GetProperty("runtime").TryGetProperty("fastStartupEnabled", out _));
+            Assert.Equal("DRIVER NOT DETECTED", json.RootElement.GetProperty("session").GetProperty("hardwareAccessStatus").GetString());
+            var exported = json.RootElement.GetProperty("snapshots")[0];
+            Assert.Empty(exported.GetProperty("devices")[0].GetProperty("properties").EnumerateObject());
+            Assert.Equal(JsonValueKind.Null, exported.GetProperty("readings")[0].GetProperty("diagnostic").ValueKind);
+            Assert.Equal(JsonValueKind.Null, exported.GetProperty("providers")[0].GetProperty("diagnostic").ValueKind);
+            Assert.DoesNotContain("ExampleHost", json.RootElement.GetRawText(), StringComparison.Ordinal);
 
             var text = await File.ReadAllTextAsync(result.TextPath);
             Assert.Contains("Privacy:", text, StringComparison.Ordinal);
             Assert.Contains("runtime/cpu/utilization", text, StringComparison.Ordinal);
+            Assert.Contains("Windows kernel uptime", text, StringComparison.Ordinal);
+            Assert.Contains("Direct CPU temperature unavailable", text, StringComparison.Ordinal);
             Assert.DoesNotContain("ExampleHost", text, StringComparison.Ordinal);
             Assert.DoesNotContain("C:\\Users\\Example", text, StringComparison.Ordinal);
         }
@@ -84,10 +98,11 @@ public sealed class DiagnosticReportExporterTests
         return new HardwareSnapshot(
             7,
             now,
-            [new HardwareDevice("runtime/cpu", "runtime", "CPU", HardwareDeviceKind.Cpu, HardwareCapability.Telemetry)],
+            [new HardwareDevice("runtime/cpu", "runtime", "CPU", HardwareDeviceKind.Cpu, HardwareCapability.Telemetry,
+                properties: new Dictionary<string, string> { ["host"] = "ExampleHost" })],
             [new SensorDescriptor("runtime/cpu/utilization", "runtime/cpu", "CPU Total", SensorKind.Utilization, SensorUnit.Percent, 0, 100)],
-            [new SensorReading("runtime/cpu/utilization", null, SensorQuality.Unavailable, now, "Warm-up")],
-            [new ProviderStatus("runtime", "Runtime", ProviderHealth.Degraded, "Warm-up")]);
+            [new SensorReading("runtime/cpu/utilization", null, SensorQuality.Unavailable, now, "Warm-up on ExampleHost")],
+            [new ProviderStatus("runtime", "Runtime", ProviderHealth.Degraded, "Device query on ExampleHost")]);
     }
 
     private sealed class FixedTimeProvider : TimeProvider

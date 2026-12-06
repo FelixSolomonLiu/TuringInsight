@@ -1,10 +1,10 @@
 # 图灵洞见 · TuringInsight
 
-当前便携候选修订为 **1.3.3 r60**。游戏 HUD 已拆分为“手动显示”和“进入游戏自动开启”两套独立控制：隐藏时仍可轻量检测游戏，本局手动关闭不会在当前游戏中反复弹回，下一款游戏会恢复自动显示。当前结果见 [r60 执行记录](docs/r60-execution-status.md) 与 [游戏 HUD 技术方案](docs/gaming-overlay-plan-v0.1.md)。
+当前源码版本由 [Directory.Build.props](Directory.Build.props) 定义。最新交付与验收见 [r152 执行记录](docs/r152-execution-status.md)，历史编号见 [50 项台账](docs/r148-execution-status.md)。HUD 行为见 [游戏 HUD 技术方案](docs/gaming-overlay-plan-v0.1.md)。
 
 图灵洞见（TuringInsight）是一个面向 Windows 10/11 的硬件信息与只读遥测桌面应用。项目采用科技感、低干扰的 Avalonia UI，并将普通权限的界面与未来可能需要特权的硬件代理隔离。Linux 与 macOS 仅保留架构研究，不属于当前发行范围。
 
-> 当前状态：1.3.3 Windows x64 便携候选版 r60。FPS、帧时间和 1% Low 只接受 PresentMon 真实帧事件；无权限或无游戏时保持 `--`。HUD 可手动显示/隐藏，也可在确认真实游戏帧后自动显示；所有硬件接口保持只读。
+> Windows x64 候选版的 FPS、帧时间和 1% Low 来自 PresentMon 帧事件；无权限或无游戏时保持 `--`。HUD 可手动显示/隐藏，也可在确认游戏帧后自动显示；硬件接口保持只读。
 
 ## 设计目标
 
@@ -56,11 +56,11 @@ docs/
 
 ## 快速开始
 
-### Windows 便携发行
+### Windows 安装向导与便携发行
 
-1.3.3 只提供 x64 便携包，不使用 MSI、安装向导或管理员安装。解压后运行 `TuringInsight.exe` 即可；删除解压目录不会卸载或停止任何系统服务，因为本产品不安装服务、驱动或计划任务。
+1.3.3 提供 Windows x64 EXE 安装向导与 ZIP 便携包，不使用 MSI。安装向导支持简体中文和 English、用户级安装以及可选桌面快捷方式；便携版解压后运行 `TuringInsight.exe` 即可。两者均不安装系统服务、驱动或计划任务。
 
-当前可复现的 r45 便携构建由 `scripts/build-portable.ps1` 生成；它会创建独立目录、ZIP、SHA-256、同包执行状态、实际控件渲染报告/审阅图和 91–120、121–150 路线图。构建与验证方式见 [便携发行文档](docs/installer.md)。窗口首次最小化时会询问是否放入托盘，可勾选“记住我的选择”，也可在设置中修改。开机启动默认关闭，只能由用户在设置中启用。
+安装包由 `scripts/build-installer.ps1` 基于同修订号便携载荷生成；便携包由 `scripts/build-portable.ps1` 生成。当前发行说明与构建方式见 [Windows 发行文档](docs/installer.md)。窗口首次最小化时会询问是否放入托盘，可勾选“记住我的选择”，也可在设置中修改。开机启动默认关闭，只能由用户在设置中启用。
 
 ### 前置条件
 
@@ -117,9 +117,9 @@ dotnet run --project src/HardwareDashboard.Agent/HardwareDashboard.Agent.csproj 
 dotnet run --project src/HardwareDashboard.Agent/HardwareDashboard.Agent.csproj -- --local --pipe TuringInsight.Agent.v1 --interval-ms 1000
 ```
 
-当前 UI 通过 `SamplingCoordinator` 合并本机系统、Windows GPU、Windows 物理磁盘和后备模拟 Provider。独立 Agent 默认保持确定性模拟模式，显式传入 `--local` 后使用相同的本机只读 Provider；现在已具备只读命名管道握手、1 MiB 帧上限、当前用户限制和客户端断线重连基础，UI 自动接管 Agent 进程仍在后续增量中。详细规则见 [Windows Agent IPC](docs/windows-agent-ipc.md)。
+当前 UI 通过 `SamplingCoordinator` 合并本机系统、Windows GPU、Windows 物理磁盘和后备模拟 Provider。独立 Agent 默认保持确定性模拟模式，显式传入 `--local` 后使用相同的本机只读 Provider；UI 会自动启动随安装包部署的 Agent，记录启动/断线/权限降级/恢复审计，并在崩溃、管道断开和 Windows 唤醒后受限重连。恢复期间始终保留进程内只读采样，不会为了重试而反复弹出 UAC。详细规则见 [Windows Agent IPC](docs/windows-agent-ipc.md) 和 [r144 生命周期与稳定性说明](docs/r144-agent-lifecycle-and-stability.md)。
 
-当前 Release 基线为 0 警告、0 错误、229/229 自动测试通过；覆盖自定义规则、SQLite 历史、传感器收藏、长期曲线、同刻对照导出与导入、单位换算、隐私边界、越界/过期/未来样本处理、LHM Control 排除、实时图快照对齐、配置迁移、窗口位置、Agent 单例与退避、布局契约和显式控制拒绝。
+自动测试覆盖传感器质量与单位、源间对照、历史与告警、配置迁移、Agent 单例与停流恢复、窗口布局及控制权限。当前版本的执行结果见 [r152 执行记录](docs/r152-execution-status.md)。
 
 更多平台命令、代码检查和调试说明见 [开发指南](docs/development.md)。
 
@@ -139,7 +139,7 @@ dotnet run --project src/HardwareDashboard.Agent/HardwareDashboard.Agent.csproj 
 - **已完成基线：**总览、性能、散热监控、硬件信息、传感器、平台能力、历史与告警、设置八页导航；缺失/过期传感器不再显示为虚假 0。
 - **已完成增量：**`SensorStale`、`FanDisconnected`、`InvalidReading`、`Hotplug` 故障场景；设置页可在内存中即时切换正常/过期/断连场景。
 - **已完成增量：**采样间隔可在 0.5/1/2 秒间即时切换；历史窗口可在 5/10/30 分钟间切换，容量、图表标签和缓冲裁剪同步更新。
-- **M1.1 待完成：**快照文件回放、休眠恢复场景与 CI。
+- **M1.1 已完成：**Windows 唤醒后清空采样连续性基线、恢复视觉刷新和 Agent 受限重连；CI 已构建、测试并运行布局回归门。
 - UI 与 Agent 使用和未来真实 provider 相同的 Contracts。
 - 无管理员提示、无网络请求、无系统服务、无驱动、无设备写入。
 - **已完成增量：**版本化语义控制请求/结果契约与只读策略，明确返回 `ReadOnly`/`Unsupported`，不能表达成功写入。
@@ -164,8 +164,8 @@ dotnet run --project src/HardwareDashboard.Agent/HardwareDashboard.Agent.csproj 
 ### M3：受保护的本地 Agent
 
 - **已完成第一步：**Windows 当前用户命名管道、版本握手、只读 welcome、长度受限快照帧和断开重连。
-- 完成 UI 自动接管 Agent、安装/升级/卸载策略、审计日志和未来 Unix socket 适配。
-- 明确 Agent 安装、升级、卸载和权限降级策略。
+- **已完成增量：**UI 自动接管随应用部署的 Agent；崩溃、断线与 Windows 唤醒统一进入限速恢复流程，失败时降级为进程内只读采样。
+- **已完成增量：**Agent 不作为 Windows 服务独立安装；它随主程序安装、升级与卸载，安装包会验证 `TuringInsight.Agent.exe` 和主程序同版本部署。生命周期审计写入用户本地日志，未记录遥测值。
 - 完成写入威胁模型，但仍不对普通用户开放控制。
 
 ### M4：白名单控制试点
@@ -190,6 +190,10 @@ dotnet run --project src/HardwareDashboard.Agent/HardwareDashboard.Agent.csproj 
 - 贡献须使用 DCO sign-off，参见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 - 涉及权限、驱动、EC/SMBus、风扇或功耗写入的改动必须先提交设计和安全评审。
 - 安全问题请不要直接公开利用细节，参见 [SECURITY.md](SECURITY.md)。
+
+## AI 对接包
+
+面向后续 AI 审查、自动化维护和跨电脑诊断的入口见 [docs/AI_INTEGRATION.md](docs/AI_INTEGRATION.md)。可复现的源码、测试、协议契约和 UI 回归证据包由 `scripts/build-ai-integration-package.ps1` 生成。
 
 ## 许可证
 

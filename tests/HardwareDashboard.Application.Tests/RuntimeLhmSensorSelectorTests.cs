@@ -7,6 +7,69 @@ namespace HardwareDashboard.Application.Tests;
 
 public sealed class RuntimeLhmSensorSelectorTests
 {
+    [Theory]
+    [InlineData(LibreHardwareMonitor.Hardware.HardwareType.GpuNvidia, false)]
+    [InlineData(LibreHardwareMonitor.Hardware.HardwareType.GpuAmd, true)]
+    [InlineData(LibreHardwareMonitor.Hardware.HardwareType.Cpu, true)]
+    public void DirectProvider_AvoidsKnownCrashingNvidiaUpdateWithoutLosingCpuAndAmdSensors(
+        LibreHardwareMonitor.Hardware.HardwareType hardwareType,
+        bool shouldCollect)
+    {
+        Assert.Equal(shouldCollect, RuntimeLibreHardwareMonitorProvider.ShouldCollectHardware(hardwareType));
+    }
+
+    [Fact]
+    public void DirectProvider_EnablesGpuSensorEnumerationForPowerAndFanFallback()
+    {
+        using var provider = new RuntimeLibreHardwareMonitorProvider();
+        var field = typeof(RuntimeLibreHardwareMonitorProvider).GetField(
+            "_computer",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(field);
+        var computer = Assert.IsType<LibreHardwareMonitor.Hardware.Computer>(field.GetValue(provider));
+        Assert.True(computer.IsGpuEnabled);
+    }
+
+    [Fact]
+    public void Select_ExposesRealDesktopGpuPowerAndFanReadings()
+    {
+        var aggregate = RuntimeLhmSensorSelector.Select(
+        [
+            Sensor("gpu/power/core", "GPU Core Power", "Power", "GpuAmd", 48),
+            Sensor("gpu/power/board", "GPU Board Power", "Power", "GpuAmd", 83),
+            Sensor("gpu/fan/0", "GPU Fan", "Fan", "GpuAmd", 1_450),
+            Sensor("board/fan/0", "Chassis Fan", "Fan", "SuperIO", 900),
+        ]);
+
+        Assert.Equal(83, aggregate.GpuPower?.Value);
+        Assert.Equal(1_450, aggregate.GpuFan?.Value);
+        Assert.Equal(900, aggregate.ChassisFan?.Value);
+    }
+
+    [Fact]
+    public void DirectSnapshot_ContainsSelectedGpuPowerAndFanReadings()
+    {
+        RuntimeLhmSensor[] source =
+        [
+            Sensor("gpu/power/board", "GPU Board Power", "Power", "GpuAmd", 83),
+            Sensor("gpu/fan/0", "GPU Fan", "Fan", "GpuAmd", 1_450),
+        ];
+        var capturedAt = new DateTimeOffset(2026, 10, 8, 12, 0, 0, TimeSpan.Zero);
+
+        var snapshot = RuntimeLibreHardwareMonitorProvider.CreateSnapshot(
+            1,
+            capturedAt,
+            RuntimeLhmSensorSelector.Select(source),
+            source);
+
+        var power = Assert.Single(snapshot.Readings, reading => reading.SensorId == RuntimeLibreHardwareMonitorProvider.GpuPowerSensorId);
+        var fan = Assert.Single(snapshot.Readings, reading => reading.SensorId == RuntimeLibreHardwareMonitorProvider.GpuFanSensorId);
+        Assert.Equal(83, power.Value);
+        Assert.Equal(SensorQuality.Good, power.Quality);
+        Assert.Equal(1_450, fan.Value);
+        Assert.Equal(SensorQuality.Good, fan.Quality);
+    }
+
     [Fact]
     public void Select_PrefersTctlPackagePowerMaximumStorageAndNonGpuFan()
     {
@@ -18,6 +81,9 @@ public sealed class RuntimeLhmSensorSelectorTests
             Sensor("cpu/power/package", "CPU Package Power", "Power", "Cpu", 42),
             Sensor("cpu/clock/effective", "Cores (Average Effective)", "Clock", "Cpu", 750),
             Sensor("cpu/clock/average", "Cores (Average)", "Clock", "Cpu", 3_625),
+            Sensor("cpu/load/total", "CPU Total", "Load", "Cpu", 24),
+            Sensor("cpu/load/core-max", "CPU Core Max", "Load", "Cpu", 67),
+            Sensor("cpu/load/core-1", "CPU Core #1", "Load", "Cpu", 51),
             Sensor("storage/temperature/0", "Drive Temperature", "Temperature", "Storage", 48),
             Sensor("storage/temperature/1", "Drive Temperature", "Temperature", "Storage", 61),
             Sensor("storage/temperature/warning", "Warning Temperature", "Temperature", "Storage", 83),
@@ -29,8 +95,22 @@ public sealed class RuntimeLhmSensorSelectorTests
         Assert.Equal("CPU (Tctl/Tdie)", aggregate.CpuTemperature?.SensorName);
         Assert.Equal(42, aggregate.CpuPower?.Value);
         Assert.Equal(3_625, aggregate.CpuClock?.Value);
+        Assert.Equal(67, aggregate.CpuMaxCoreUsage?.Value);
         Assert.Equal(61, aggregate.StorageTemperature?.Value);
         Assert.Equal("Chassis Fan", aggregate.ChassisFan?.SensorName);
+    }
+
+    [Fact]
+    public void Select_DoesNotReportVerifiedCpuFanAsChassisFan()
+    {
+        var aggregate = RuntimeLhmSensorSelector.Select(
+        [
+            Sensor("motherboard/fan/cpu", "CPU_FAN", "Fan", "SuperIO", 1_800),
+            Sensor("motherboard/fan/chassis", "CHA_FAN1", "Fan", "SuperIO", 1_050),
+        ]);
+
+        Assert.Equal("CHA_FAN1", aggregate.ChassisFan?.SensorName);
+        Assert.Equal("CPU_FAN", aggregate.CpuFan?.SensorName);
     }
 
     [Fact]
@@ -41,6 +121,7 @@ public sealed class RuntimeLhmSensorSelectorTests
             Sensor("cpu/temperature/0", "CPU Package", "Temperature", "Cpu", 150),
             Sensor("cpu/power/0", "CPU Package Power", "Power", "Cpu", -1),
             Sensor("cpu/clock/0", "Cores (Average)", "Clock", "Cpu", 25_000),
+            Sensor("cpu/load/core-max", "CPU Core Max", "Load", "Cpu", 150),
             Sensor("storage/temperature/0", "Drive Temperature", "Temperature", "Storage", 130),
             Sensor("board/fan/0", "Chassis Fan", "Fan", "SuperIO", 25_000),
         ]);
@@ -48,6 +129,7 @@ public sealed class RuntimeLhmSensorSelectorTests
         Assert.Null(aggregate.CpuTemperature);
         Assert.Null(aggregate.CpuPower);
         Assert.Null(aggregate.CpuClock);
+        Assert.Null(aggregate.CpuMaxCoreUsage);
         Assert.Null(aggregate.StorageTemperature);
         Assert.Null(aggregate.ChassisFan);
     }

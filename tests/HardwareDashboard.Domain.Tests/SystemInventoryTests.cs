@@ -76,6 +76,22 @@ public sealed class SystemInventoryTests
     }
 
     [Fact]
+    public void DetailedHardware_NormalizesSafeIdentityWithoutSensitiveFields()
+    {
+        var entry = new HardwareInventoryEntry(
+            HardwareInventoryCategory.Memory,
+            "Kingston Module",
+            "8 GiB · DDR4 · 3200 MT/s");
+
+        Assert.Equal(HardwareInventoryCategory.Memory, entry.Category);
+        Assert.Equal("Kingston Module", entry.Name);
+        Assert.Equal("8 GiB · DDR4 · 3200 MT/s", entry.Detail);
+        Assert.Throws<ArgumentException>(() => new HardwareInventoryEntry(
+            HardwareInventoryCategory.Memory,
+            "   "));
+    }
+
+    [Fact]
     public void UnavailableSections_MustBeEmpty()
     {
         var unavailable = new InventoryReadStatus(

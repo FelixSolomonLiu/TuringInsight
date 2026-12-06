@@ -1,45 +1,35 @@
-# Windows 便携发行
+# Windows 发行：安装向导与便携包
 
-图灵洞见（TuringInsight）1.3.3 使用 **Windows x64 便携包**发行。当前版本不生成、不提供、不验证 MSI；历史 MSI 文件不属于当前发行物。
+图灵洞见（TuringInsight）1.3.3 面向 Windows 10 1809 及以上、Windows 11 的 x64 设备。当前提供带向导的 EXE 安装包与 ZIP 便携包；不使用 MSI。
 
-## 使用方式
+## EXE 安装向导
 
-1. 解压 `TuringInsight-1.3.3-win-x64-portable-r45.zip` 到用户可写目录。
-2. 双击 `TuringInsight.exe`。
-3. 若不再使用，先从托盘菜单选择“退出”，再删除整个解压目录。
+运行 `TuringInsight-<版本>-win-x64-setup-<修订>.exe` 后，按向导选择语言（简体中文或 English）、接受许可证、确认安装位置与开始菜单文件夹，再决定是否创建桌面快捷方式。默认安装到当前用户的 `%LOCALAPPDATA%\Programs\TuringInsight`，无需管理员权限。安装完毕可自行选择是否立即启动，默认不勾选。
 
-程序配置、历史与 Agent 日志独立存放在当前用户的应用数据目录。删除便携目录不会删除这些数据；设置页提供相应的数据维护入口。
+安装程序会在图灵洞见仍在运行时要求先关闭；不会强制结束正在运行的窗口。卸载入口位于开始菜单及 Windows“已安装的应用”。安装和卸载不安装驱动、服务、计划任务，也不会自动开启开机启动。
 
-便携包不会安装服务、驱动、计划任务、文件关联、开始菜单快捷方式或开机启动项，不要求管理员权限。开机启动只能由用户在设置中显式启用；首次最小化时可选择托盘行为并记住选择。
+卸载程序默认只移除安装目录和快捷方式。配置、历史记录及 Agent 日志位于当前用户应用数据目录，不由卸载器自动清除，以免误删用户数据；如需清理，请先在应用设置页检查数据维护入口。
 
-## 构建
+## ZIP 便携包
 
-从当前源码构建 r45 便携发行物：
+解压 `TuringInsight-<版本>-win-x64-portable-<修订>.zip` 到用户可写目录，再运行 `TuringInsight.exe`。退出程序后可以删除解压目录；用户配置与历史记录同样独立存放，不随便携目录删除。便携包不会创建快捷方式或系统卸载入口。
 
-```powershell
-.\scripts\build-portable.ps1 -ReleaseVersion 1.3.3 -Revision r45
-```
+## 从源码构建
 
-该脚本拒绝覆盖已有目标，生成：
-
-- `outputs/TuringInsight-1.3.3-win-x64-portable-r45/`
-- `outputs/TuringInsight-1.3.3-win-x64-portable-r45.zip`
-- `outputs/TuringInsight-1.3.3-win-x64-portable-r45-SHA256SUMS.txt`
-
-输出目录包含主程序、只读 Agent、许可证、第三方告知、产品说明、发布说明、执行状态、91–120 路线图和 Windows 兼容性回归清单。
-
-## 实际控件渲染
-
-构建前自动执行 scripts/verify-ui-layout.ps1。报告和中英文审阅图位于包内 UI_REVIEW；它们明确使用排版压力样本，不能作为实测遥测数据。
-
-## 自动验证
+安装包使用现有同修订号的便携目录作为完整载荷；若目录不存在，脚本先构建便携版。构建安装包需要 Inno Setup 6 的 `ISCC.exe`：
 
 ```powershell
-.\scripts\validate-release.ps1 -ReleaseVersion 1.3.3 -Revision r45
+.\scripts\build-installer.ps1
 ```
 
-验证会检查 ZIP 内容与 SHA-256，并以 `--once --seed 42` 启动便携 Agent 以确认协议快照结构。它不替代 [Windows 兼容性回归清单](windows-compatibility-regression.md) 中的 Win10/Win11、睡眠恢复、DPI、多显示器、托盘或 HWiNFO 实机检查。
+脚本拒绝覆盖已有发行物，并生成安装 EXE 与 SHA-256 校验文件。便携版单独构建：
 
-## 签名状态
+```powershell
+.\scripts\build-portable.ps1
+```
 
-当前 EXE 与 ZIP 未进行 Authenticode 签名。公开分发前如需要签名，应先完成最终构建、签名所有最终二进制，再生成并发布对应 SHA-256；签名后不得修改包内容。
+安装向导使用 [Inno Setup](https://jrsoftware.org/isinfo.php)；简体中文向导翻译来自 [kira-96/Inno-Setup-Chinese-Simplified-Translation](https://github.com/kira-96/Inno-Setup-Chinese-Simplified-Translation)，固定到提交 `1ff90acc4ed4aee82b1cda43253243deee3daed4`。其 MIT 许可证保存在源码的 `installer/Languages/LICENSE`，并随安装包安装到 `LICENSES/Inno-Setup-Chinese-Translation-MIT.txt`。
+
+## 验证与签名
+
+可用 `Get-FileHash -Algorithm SHA256` 比对校验文件。构建成功只代表安装包可生成、完整载荷被打入；仍需在目标设备上确认安装、快捷方式、运行、卸载及 Win10/Win11 兼容性。未提供证书时，安装包没有 Authenticode 签名，Windows 可能显示未知发布者或 SmartScreen 提示；不要把未签名包称作已签名正式发行物。本机 Inno Setup 编译器标注为“Non-commercial use only”；若要商业分发，须先核对并满足其现行许可要求。

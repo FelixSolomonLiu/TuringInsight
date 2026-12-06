@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Globalization;
+using System.Management;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using HardwareDashboard.Domain;
@@ -12,8 +14,12 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
         @"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\BIOS";
     private const string WindowsProcessorRegistryPath =
         @"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0";
+    private const string WindowsCurrentVersionRegistryPath =
+        @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion";
 
-    public string OperatingSystemDescription => RuntimeInformation.OSDescription;
+    public string OperatingSystemDescription => OperatingSystem.IsWindows()
+        ? ReadWindowsOperatingSystemDescription()
+        : RuntimeInformation.OSDescription;
 
     public string OperatingSystemVersion => Environment.OSVersion.Version.ToString();
 
@@ -196,6 +202,393 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
             .OrderBy(static adapter => adapter.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
+
+    // Every System.Management call below is protected by the explicit Windows guard.
+    // CA1416 cannot follow that guard through the query projector delegates.
+#pragma warning disable CA1416
+    public IReadOnlyList<HardwareInventoryEntry> ReadDetailedHardware(
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!OperatingSystem.IsWindows())
+        {
+            return [];
+        }
+
+        var entries = new List<HardwareInventoryEntry>();
+
+        AddWindowsManagementRows(
+            @"root\cimv2",
+            "SELECT Name, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed FROM Win32_Processor",
+            cancellationToken,
+            row =>
+            {
+                var name = ManagementText(row, "Name");
+                if (name is null)
+                {
+                    return null;
+                }
+
+                var details = new List<string>();
+                AddCountDetail(details, ManagementUInt64(row, "NumberOfCores"), "cores");
+                AddCountDetail(details, ManagementUInt64(row, "NumberOfLogicalProcessors"), "threads");
+                var maxClock = ManagementUInt64(row, "MaxClockSpeed");
+                if (maxClock is > 0)
+                {
+                    details.Add($"{maxClock.Value.ToString(CultureInfo.InvariantCulture)} MHz max");
+                }
+
+                return new HardwareInventoryEntry(
+                    HardwareInventoryCategory.Processor,
+                    name,
+                    JoinDetails(details));
+            },
+            entries);
+
+        AddWindowsManagementRows(
+            @"root\cimv2",
+            "SELECT Manufacturer, Product FROM Win32_BaseBoard",
+            cancellationToken,
+            row => CreateEntry(
+                HardwareInventoryCategory.Motherboard,
+                ManagementText(row, "Manufacturer"),
+                ManagementText(row, "Product")),
+            entries);
+
+        AddWindowsManagementRows(
+            @"root\cimv2",
+            "SELECT Manufacturer, SMBIOSBIOSVersion FROM Win32_BIOS",
+            cancellationToken,
+            row =>
+            {
+                var version = ManagementText(row, "SMBIOSBIOSVersion");
+                return version is null
+                    ? null
+                    : new HardwareInventoryEntry(
+                        HardwareInventoryCategory.Motherboard,
+                        $"BIOS {version}",
+                        ManagementText(row, "Manufacturer"));
+            },
+            entries);
+
+        AddWindowsManagementRows(
+            @"root\cimv2",
+            "SELECT Manufacturer, PartNumber, Capacity, ConfiguredClockSpeed, Speed, SMBIOSMemoryType FROM Win32_PhysicalMemory",
+            cancellationToken,
+            row =>
+            {
+                var manufacturer = ManagementText(row, "Manufacturer");
+                var partNumber = ManagementText(row, "PartNumber");
+                var capacity = ManagementUInt64(row, "Capacity");
+                var configuredSpeed = ManagementUInt64(row, "ConfiguredClockSpeed") ?? ManagementUInt64(row, "Speed");
+                var memoryType = MemoryTypeText(ManagementUInt64(row, "SMBIOSMemoryType"));
+                var name = JoinNonEmpty(manufacturer, partNumber) ?? "Memory module";
+                var details = new List<string>();
+                if (capacity is > 0)
+                {
+                    details.Add(FormatCapacity(capacity.Value));
+                }
+                if (memoryType is not null)
+                {
+                    details.Add(memoryType);
+                }
+                if (configuredSpeed is > 0)
+                {
+                    details.Add($"{configuredSpeed.Value.ToString(CultureInfo.InvariantCulture)} MT/s");
+                }
+
+                return new HardwareInventoryEntry(
+                    HardwareInventoryCategory.Memory,
+                    name,
+                    JoinDetails(details));
+            },
+            entries);
+
+        AddWindowsManagementRows(
+            @"root\cimv2",
+            "SELECT Name, VideoProcessor, DriverVersion FROM Win32_VideoController",
+            cancellationToken,
+            row =>
+            {
+                var name = ManagementText(row, "Name");
+                if (name is null)
+                {
+                    return null;
+                }
+
+                return new HardwareInventoryEntry(
+                    HardwareInventoryCategory.Graphics,
+                    name,
+                    JoinNonEmpty(ManagementText(row, "VideoProcessor"), ManagementText(row, "DriverVersion")));
+            },
+            entries);
+
+        AddWindowsManagementRows(
+            @"root\wmi",
+            "SELECT UserFriendlyName, ManufacturerName FROM WmiMonitorID WHERE Active = True",
+            cancellationToken,
+            row =>
+            {
+                var name = DecodeManagementCharacterArray(row["UserFriendlyName"]);
+                var manufacturer = DecodeManagementCharacterArray(row["ManufacturerName"]);
+                return name is null
+                    ? null
+                    : new HardwareInventoryEntry(HardwareInventoryCategory.Display, name, manufacturer);
+            },
+            entries);
+
+        AddWindowsManagementRows(
+            @"root\cimv2",
+            "SELECT Model, Size, InterfaceType, MediaType FROM Win32_DiskDrive",
+            cancellationToken,
+            row =>
+            {
+                var model = ManagementText(row, "Model");
+                if (model is null)
+                {
+                    return null;
+                }
+
+                var details = new List<string>();
+                var size = ManagementUInt64(row, "Size");
+                if (size is > 0)
+                {
+                    details.Add(FormatCapacity(size.Value));
+                }
+                var interfaceType = ManagementText(row, "InterfaceType");
+                if (interfaceType is not null)
+                {
+                    details.Add(interfaceType);
+                }
+                var mediaType = ManagementText(row, "MediaType");
+                if (mediaType is not null)
+                {
+                    details.Add(mediaType);
+                }
+
+                return new HardwareInventoryEntry(
+                    HardwareInventoryCategory.Storage,
+                    model,
+                    JoinDetails(details));
+            },
+            entries);
+
+        AddWindowsManagementRows(
+            @"root\cimv2",
+            "SELECT Name, Manufacturer, Status FROM Win32_SoundDevice",
+            cancellationToken,
+            row =>
+            {
+                var name = ManagementText(row, "Name");
+                return name is null
+                    ? null
+                    : new HardwareInventoryEntry(
+                        HardwareInventoryCategory.Audio,
+                        name,
+                        JoinNonEmpty(ManagementText(row, "Manufacturer"), ManagementText(row, "Status")));
+            },
+            entries);
+
+        AddWindowsManagementRows(
+            @"root\cimv2",
+            "SELECT Name, AdapterType, Speed, NetEnabled FROM Win32_NetworkAdapter WHERE PhysicalAdapter = True",
+            cancellationToken,
+            row =>
+            {
+                var name = ManagementText(row, "Name");
+                if (name is null)
+                {
+                    return null;
+                }
+
+                var details = new List<string>();
+                var adapterType = ManagementText(row, "AdapterType");
+                if (adapterType is not null)
+                {
+                    details.Add(adapterType);
+                }
+                var speed = ManagementUInt64(row, "Speed");
+                if (speed is > 0)
+                {
+                    details.Add(FormatLinkSpeed((long)Math.Min(speed.Value, (ulong)long.MaxValue)));
+                }
+                details.Add(ManagementBoolean(row, "NetEnabled") == true ? "active" : "inactive");
+                return new HardwareInventoryEntry(
+                    HardwareInventoryCategory.Network,
+                    name,
+                    JoinDetails(details));
+            },
+            entries);
+
+        return entries
+            .DistinctBy(static entry => (entry.Category, entry.Name, entry.Detail))
+            .OrderBy(static entry => entry.Category)
+            .ThenBy(static entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private static string ReadWindowsOperatingSystemDescription()
+    {
+        var productName = ReadWindowsRegistryText(WindowsCurrentVersionRegistryPath, "ProductName")
+            ?? "Microsoft Windows";
+        var buildText = ReadWindowsRegistryText(WindowsCurrentVersionRegistryPath, "CurrentBuildNumber");
+        if (int.TryParse(buildText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var build) &&
+            build >= 22000 && productName.Contains("Windows 10", StringComparison.OrdinalIgnoreCase))
+        {
+            productName = productName.Replace("Windows 10", "Windows 11", StringComparison.OrdinalIgnoreCase);
+        }
+
+        var displayVersion = ReadWindowsRegistryText(WindowsCurrentVersionRegistryPath, "DisplayVersion");
+        return JoinNonEmpty(productName, displayVersion) ?? productName;
+    }
+
+    private static void AddWindowsManagementRows(
+        string namespacePath,
+        string query,
+        CancellationToken cancellationToken,
+        Func<ManagementBaseObject, HardwareInventoryEntry?> projector,
+        ICollection<HardwareInventoryEntry> destination)
+    {
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(namespacePath, query);
+            using var results = searcher.Get();
+            foreach (ManagementBaseObject row in results)
+            {
+                using (row)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var entry = projector(row);
+                    if (entry is not null)
+                    {
+                        destination.Add(entry);
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is ManagementException
+            or UnauthorizedAccessException
+            or InvalidOperationException
+            or COMException)
+        {
+            // One unavailable WMI class must not hide independently readable hardware groups.
+        }
+    }
+
+    private static HardwareInventoryEntry? CreateEntry(
+        HardwareInventoryCategory category,
+        string? first,
+        string? second)
+    {
+        var name = JoinNonEmpty(first, second);
+        return name is null ? null : new HardwareInventoryEntry(category, name);
+    }
+
+    private static string? ManagementText(ManagementBaseObject row, string propertyName)
+    {
+        var value = row[propertyName]?.ToString()?.Trim();
+        return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
+    private static ulong? ManagementUInt64(ManagementBaseObject row, string propertyName)
+    {
+        var value = row[propertyName];
+        if (value is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Convert.ToUInt64(value, CultureInfo.InvariantCulture);
+        }
+        catch (Exception exception) when (exception is FormatException or InvalidCastException or OverflowException)
+        {
+            return null;
+        }
+    }
+
+    private static bool? ManagementBoolean(ManagementBaseObject row, string propertyName)
+    {
+        var value = row[propertyName];
+        if (value is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Convert.ToBoolean(value, CultureInfo.InvariantCulture);
+        }
+        catch (Exception exception) when (exception is FormatException or InvalidCastException)
+        {
+            return null;
+        }
+    }
+#pragma warning restore CA1416
+
+    private static string? DecodeManagementCharacterArray(object? value)
+    {
+        if (value is not ushort[] characters)
+        {
+            return null;
+        }
+
+        var text = new string(characters
+            .TakeWhile(static character => character != 0)
+            .Select(static character => (char)character)
+            .ToArray()).Trim();
+        return text.Length == 0 ? null : text;
+    }
+
+    private static void AddCountDetail(ICollection<string> details, ulong? value, string suffix)
+    {
+        if (value is > 0)
+        {
+            details.Add($"{value.Value.ToString(CultureInfo.InvariantCulture)} {suffix}");
+        }
+    }
+
+    private static string? MemoryTypeText(ulong? value) => value switch
+    {
+        20 => "DDR",
+        21 => "DDR2",
+        24 => "DDR3",
+        26 => "DDR4",
+        34 => "DDR5",
+        35 => "LPDDR5",
+        _ => null,
+    };
+
+    private static string FormatCapacity(ulong bytes)
+    {
+        const double gibibyte = 1024d * 1024d * 1024d;
+        return bytes >= gibibyte
+            ? $"{bytes / gibibyte:0.#} GiB"
+            : $"{bytes / (1024d * 1024d):0.#} MiB";
+    }
+
+    private static string FormatLinkSpeed(long bitsPerSecond)
+    {
+        const double gigabit = 1_000_000_000d;
+        const double megabit = 1_000_000d;
+        return bitsPerSecond >= gigabit
+            ? $"{bitsPerSecond / gigabit:0.#} Gbps"
+            : $"{bitsPerSecond / megabit:0.#} Mbps";
+    }
+
+    private static string? JoinNonEmpty(params string?[] values)
+    {
+        var available = values.Where(static value => !string.IsNullOrWhiteSpace(value)).ToArray();
+        return available.Length == 0 ? null : string.Join(" · ", available);
+    }
+
+    private static string? JoinDetails(IReadOnlyCollection<string> values) =>
+        values.Count == 0 ? null : string.Join(" · ", values);
 
     private static string? ReadWindowsRegistryText(string keyName, string valueName)
     {

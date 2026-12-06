@@ -15,7 +15,9 @@ public sealed class MetricMotionController : IDisposable
     public static readonly TimeSpan StandardDuration = TimeSpan.FromMilliseconds(180);
     public static readonly TimeSpan ThroughputDuration = TimeSpan.FromMilliseconds(220);
 
-    private static readonly TimeSpan FrameInterval = TimeSpan.FromMilliseconds(1000d / 30d);
+    // Gauges and rails animate at the display-friendly cadence. Numeric
+    // readouts keep their independent readable hold intervals.
+    private static readonly TimeSpan FrameInterval = TimeSpan.FromMilliseconds(1000d / 60d);
     private readonly Dictionary<string, Channel> _channels = new(StringComparer.Ordinal);
     private readonly DispatcherTimer _timer;
     private bool _disposed;
@@ -28,8 +30,7 @@ public sealed class MetricMotionController : IDisposable
 
     public MetricMotionController()
     {
-        _timer = new DispatcherTimer { Interval = FrameInterval };
-        _timer.Tick += OnTick;
+        _timer = new DispatcherTimer(FrameInterval, DispatcherPriority.Render, OnTick);
     }
 
     public event EventHandler? FrameAdvanced;

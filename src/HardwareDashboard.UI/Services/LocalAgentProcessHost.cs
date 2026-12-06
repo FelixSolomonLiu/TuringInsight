@@ -50,6 +50,16 @@ public sealed class LocalAgentProcessHost : IDisposable
 
     public string LogPath => _log.Path;
 
+    /// <summary>Writes lifecycle-only audit information without including telemetry values.</summary>
+    public void WriteAudit(string message) => _log.Write(message);
+
+    /// <summary>
+    /// Raised only for an Agent process that exits while this host is still
+    /// active. UI shutdown deliberately suppresses the event, so callers can
+    /// distinguish an unexpected Agent loss from normal ownership cleanup.
+    /// </summary>
+    public event EventHandler<AgentProcessExitedEventArgs>? Exited;
+
     public AgentProcessStartResult TryStart()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -132,8 +142,11 @@ public sealed class LocalAgentProcessHost : IDisposable
             or InvalidOperationException
             or NotSupportedException)
         {
-            _log.Write($"Agent start failed: {exception.GetType().Name}.");
-            return new AgentProcessStartResult(false, "START FAILED", exception.GetType().Name, null, LogPath);
+            var reason = exception is System.ComponentModel.Win32Exception win32
+                ? $"Win32Exception (native code {win32.NativeErrorCode})"
+                : exception.GetType().Name;
+            _log.Write($"Agent start failed: {reason}.");
+            return new AgentProcessStartResult(false, "START FAILED", reason, null, LogPath);
         }
     }
 
@@ -195,9 +208,25 @@ public sealed class LocalAgentProcessHost : IDisposable
 
     private void OnExited(object? sender, EventArgs args)
     {
-        if (sender is Process process)
+        if (sender is not Process process)
         {
-            _log.Write($"Agent exited with code {process.ExitCode}.");
+            return;
+        }
+
+        int? exitCode;
+        try
+        {
+            exitCode = process.ExitCode;
+        }
+        catch (InvalidOperationException)
+        {
+            exitCode = null;
+        }
+
+        _log.Write($"Agent exited with code {exitCode?.ToString() ?? "unknown"}.");
+        if (!_disposed)
+        {
+            Exited?.Invoke(this, new AgentProcessExitedEventArgs(process.Id, exitCode));
         }
     }
 
@@ -234,3 +263,5 @@ public sealed record AgentProcessStartResult(
     string? Diagnostic,
     int? ProcessId = null,
     string? LogPath = null);
+
+public sealed record AgentProcessExitedEventArgs(int ProcessId, int? ExitCode);

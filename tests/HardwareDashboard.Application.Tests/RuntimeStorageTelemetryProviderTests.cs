@@ -14,7 +14,13 @@ public sealed class RuntimeStorageTelemetryProviderTests
     public async Task Capture_ExposesReadOnlyStorageActivityAndThroughput()
     {
         using var provider = new RuntimeStorageTelemetryProvider(
-            new FixedStorageProbe(new StorageTelemetryProbeResult(37.5, 12_000, 3_000)),
+            new FixedStorageProbe(new StorageTelemetryProbeResult(
+                37.5,
+                12_000,
+                3_000,
+                AverageResponseMilliseconds: 2.5,
+                CurrentQueueLength: 0.25,
+                ScopeName: "_Total physical disks")),
             new FixedTimeProvider(FixedNow));
 
         var snapshot = await provider.CaptureAsync();
@@ -28,6 +34,8 @@ public sealed class RuntimeStorageTelemetryProviderTests
         AssertReading(snapshot, RuntimeStorageTelemetryProvider.ActivitySensorId, 37.5, SensorQuality.Good);
         AssertReading(snapshot, RuntimeStorageTelemetryProvider.ReadRateSensorId, 12_000, SensorQuality.Good);
         AssertReading(snapshot, RuntimeStorageTelemetryProvider.WriteRateSensorId, 3_000, SensorQuality.Good);
+        AssertReading(snapshot, RuntimeStorageTelemetryProvider.ResponseTimeSensorId, 2.5, SensorQuality.Good);
+        AssertReading(snapshot, RuntimeStorageTelemetryProvider.QueueLengthSensorId, 0.25, SensorQuality.Good);
         Assert.Equal(ProviderHealth.Healthy, Assert.Single(snapshot.Providers).Health);
     }
 

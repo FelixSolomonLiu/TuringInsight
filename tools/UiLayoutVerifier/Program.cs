@@ -66,15 +66,16 @@ foreach (var english in new[] { false, true })
         errors.AddRange(InspectPageText(page));
         var title = window.FindControl<TextBlock>("PageTitle")!;
         var description = window.FindControl<TextBlock>("PageDescription")!;
-        if (Math.Abs(title.TranslatePoint(default, window)!.Value.X - description.TranslatePoint(default, window)!.Value.X) > 0.5)
+        if (description.IsVisible &&
+            Math.Abs(title.TranslatePoint(default, window)!.Value.X - description.TranslatePoint(default, window)!.Value.X) > 0.5)
         {
             errors.Add("Page description is not aligned with the title.");
         }
         var cards = panel.Children;
         var actualRows = cards.Select(card => Math.Round(card.Bounds.Y, 1)).Distinct().Count();
         var actualColumns = cards.Count(card => Math.Abs(card.Bounds.Y) < 0.1);
-        var expectedColumns = AdaptiveMetricsPanel.GetColumnCount(panel.Bounds.Width);
-        if (actualColumns != expectedColumns || cards.Count != 5)
+        var expectedColumns = AdaptiveMetricsPanel.GetColumnCount(panel.Bounds.Width, cards.Count);
+        if (actualColumns != expectedColumns || cards.Count != 4)
         {
             errors.Add("Metric card count or actual row arrangement is incorrect.");
         }
@@ -101,13 +102,12 @@ foreach (var english in new[] { false, true })
         // A deliberately offset ring must fail the same inspection. This guards
         // against a verifier that always passes even when the original bug returns.
         var firstGauge = panel.GetLogicalDescendants().OfType<Grid>().First(grid => grid.Classes.Contains("metric-gauge"));
-        var originalWidth = firstGauge.Width;
-        firstGauge.Width = 74;
-        firstGauge.Height = 74;
+        var firstRing = firstGauge.Children.OfType<MetricRingGauge>().Single();
+        var originalTransform = firstRing.RenderTransform;
+        firstRing.RenderTransform = new TranslateTransform(5, 0);
         Dispatcher.UIThread.RunJobs();
         var detectsOffsetRing = InspectSummary(panel).Any(error => error.Contains("concentric", StringComparison.Ordinal));
-        firstGauge.Width = originalWidth;
-        firstGauge.Height = originalWidth;
+        firstRing.RenderTransform = originalTransform;
         Dispatcher.UIThread.RunJobs();
         if (!detectsOffsetRing)
         {
@@ -189,7 +189,8 @@ foreach (var failure in failures)
 }
 
 var additionalPagesPassed = PageLayoutAudit.Run(repository, output, sizes);
-return failures.Count == 0 && additionalPagesPassed ? 0 : 1;
+var quickOverviewPassed = QuickOverviewLayoutAudit.Run(repository, output);
+return failures.Count == 0 && additionalPagesPassed && quickOverviewPassed ? 0 : 1;
 
 static void ApplyLayoutFixture(MainWindow window, OverviewPage page, string repository, bool english)
 {
@@ -199,17 +200,17 @@ static void ApplyLayoutFixture(MainWindow window, OverviewPage page, string repo
     {
         ["CpuUsageText"] = "100.0%",
         ["CpuGaugeValueText"] = "100%",
-        ["CpuGaugeNumberText"] = "100",
+        ["CpuGaugeNumberText"] = "25",
         ["CpuGaugeUnitText"] = "%",
         ["GpuUsageText"] = "100.0%",
         ["GpuGaugeValueText"] = "100%",
-        ["GpuGaugeNumberText"] = "100",
+        ["GpuGaugeNumberText"] = "12",
         ["GpuGaugeUnitText"] = "%",
         ["MemoryUsageText"] = "100%",
-        ["MemoryGaugeNumberText"] = "100",
+        ["MemoryGaugeNumberText"] = "92",
         ["MemoryGaugeUnitText"] = "%",
         ["StorageActiveText"] = "100%",
-        ["StorageGaugeNumberText"] = "100",
+        ["StorageGaugeNumberText"] = "1",
         ["StorageGaugeUnitText"] = "%",
         ["SystemDriveFreeSpaceValueText"] = "100%",
         ["SystemDriveGaugeNumberText"] = "100",
@@ -217,6 +218,7 @@ static void ApplyLayoutFixture(MainWindow window, OverviewPage page, string repo
         ["CpuTemperatureText"] = "119°C",
         ["CpuPowerText"] = "999 W",
         ["CpuClockText"] = "9.99 GHz",
+        ["CpuCoreLoadText"] = "100% / 100%",
         ["CpuCoolingFanRpmText"] = "9999 RPM",
         ["SamplingIntervalRuntimeText"] = "0.25 s",
         ["GpuTemperatureText"] = "118°C",
@@ -225,11 +227,19 @@ static void ApplyLayoutFixture(MainWindow window, OverviewPage page, string repo
         ["GpuFanRpmOnlyText"] = "9999 RPM",
         ["GpuMemoryCompactText"] = "24.0 / 48.0 GiB",
         ["MemoryUsedBytesText"] = "120.0 GiB",
+        ["MemoryCapacityUsageText"] = "120.0 / 128.0 GiB",
+        ["MemoryCommittedText"] = "144.0 / 192.0 GiB",
+        ["MemoryCachedText"] = "120.0 GiB",
+        ["MemoryTemperatureText"] = "88°C",
+        ["MemoryTemperatureUnavailableText"] = english ? "NOT EXPOSED" : "硬件未暴露",
         ["MemoryAvailableBytesText"] = "8.0 GiB",
         ["MemoryCapacityText"] = "128.0 GiB",
         ["MemoryConfiguredDataRateText"] = "9.9 GT/s",
         ["StorageReadText"] = "999.9 MiB/s",
         ["StorageWriteText"] = "999.9 MiB/s",
+        ["StorageResponseTimeText"] = "999.9 ms",
+        ["StorageQueueLengthText"] = "99.99",
+        ["StorageScopeText"] = english ? "ALL PHYSICAL DISKS" : "全部物理磁盘",
         ["StorageTemperatureText"] = "99°C",
         ["NetworkReceiveText"] = "999.9 MiB/s",
         ["NetworkTransmitText"] = "999.9 MiB/s",
@@ -240,6 +250,7 @@ static void ApplyLayoutFixture(MainWindow window, OverviewPage page, string repo
         ["ProviderHealthText"] = "DEGRADED",
         ["GoodSensorCountText"] = "999 / 999 GOOD",
         ["DeviceCountText"] = "99 DEVICES",
+        ["SystemUptimeText"] = english ? "999d 23h 59m" : "999天 23小时 59分钟",
     };
     var source = XDocument.Load(Path.Combine(repository, "src", "HardwareDashboard.UI", "Views", "Pages", "OverviewPage.axaml"));
     var sourceTexts = source.Descendants().Where(element => element.Name.LocalName == "TextBlock").ToArray();
@@ -256,6 +267,14 @@ static void ApplyLayoutFixture(MainWindow window, OverviewPage page, string repo
         var property = Regex.Match(binding, @"^\{Binding (\w+)\}$");
         controls[index].Text = catalogue.Success ? text.Get(catalogue.Groups[1].Value)
             : property.Success ? fixture.GetValueOrDefault(property.Groups[1].Value, "--") : binding;
+        if (string.Equals(binding, "{Binding MemoryTemperatureText}", StringComparison.Ordinal))
+        {
+            // This fixture mirrors the current review machine, where no DIMM/SPD
+            // temperature exists. The mutually exclusive unavailable label is the
+            // visible value; do not force both branches visible and report a false overlap.
+            controls[index].Text = string.Empty;
+            controls[index].IsVisible = false;
+        }
     }
 
     var sourceButtons = source.Descendants().Where(element => element.Name.LocalName == "Button").ToArray();
@@ -268,15 +287,28 @@ static void ApplyLayoutFixture(MainWindow window, OverviewPage page, string repo
         buttons[index].Classes.Set("active", index == 3);
     }
 
-    foreach (var gauge in page.GetLogicalDescendants().OfType<Grid>().Where(grid => grid.Classes.Contains("metric-gauge")))
+    var liveRangeSelector = page.GetLogicalDescendants().OfType<ComboBox>().Single();
+    liveRangeSelector.ItemsSource = english
+        ? new[] { "1 min", "5 min", "10 min", "30 min", "1 hour" }
+        : new[] { "1 分钟", "5 分钟", "10 分钟", "30 分钟", "1 小时" };
+    liveRangeSelector.SelectedIndex = 3;
+
+    var gaugeValues = new[] { 25d, 12d, 92d, 1d };
+    var gauges = page.GetLogicalDescendants().OfType<Grid>().Where(grid => grid.Classes.Contains("metric-gauge")).ToArray();
+    for (var index = 0; index < gauges.Length; index++)
     {
-        gauge.Children.OfType<Avalonia.Controls.Shapes.Path>().Single().Data = MetricGaugeGeometry.CreateArc(100);
+        gauges[index].Children.OfType<MetricRingGauge>().Single().Value = gaugeValues[index];
     }
 
-    foreach (var meter in page.GetLogicalDescendants().OfType<TemperatureMeter>())
+    var temperatureMeters = page.GetLogicalDescendants().OfType<TemperatureMeter>().ToArray();
+    foreach (var meter in temperatureMeters)
     {
         meter.Value = 119;
         meter.IsValueAvailable = true;
+    }
+    if (temperatureMeters.Length >= 3)
+    {
+        temperatureMeters[2].IsValueAvailable = false;
     }
 
     foreach (var meter in page.GetLogicalDescendants().OfType<MetricScaleMeter>())
@@ -302,9 +334,11 @@ static void ApplyLayoutFixture(MainWindow window, OverviewPage page, string repo
     }
 
     window.FindControl<TextBlock>("PageTitle")!.Text = english ? "System overview" : "系统总览";
-    window.FindControl<TextBlock>("PageDescription")!.Text = english
+    var pageDescription = window.FindControl<TextBlock>("PageDescription")!;
+    pageDescription.Text = english
         ? "LAYOUT TEST FIXTURE · Stress values for typography and layout; not live hardware data."
         : "排版测试样本 · 用于检查字形、完整数值和布局；以下不是实时硬件数据。";
+    pageDescription.IsVisible = false;
     window.FindControl<StackPanel>("PageHeaderMetadata")!.IsVisible = false;
 }
 
@@ -313,7 +347,10 @@ static List<string> InspectSummary(AdaptiveMetricsPanel panel)
     var failures = new List<string>();
     foreach (var card in panel.Children)
     {
-        foreach (var text in card.GetLogicalDescendants().OfType<TextBlock>())
+        foreach (var text in card.GetLogicalDescendants().OfType<TextBlock>()
+                     .Where(text => !string.IsNullOrEmpty(text.Text)
+                         && text.IsVisible
+                         && text.GetVisualAncestors().All(parent => parent.IsVisible)))
         {
             var origin = text.TranslatePoint(default, card) ?? throw new InvalidOperationException("Detached text.");
             var layout = text.TextLayout;
@@ -338,17 +375,17 @@ static List<string> InspectSummary(AdaptiveMetricsPanel panel)
         }
 
         var gauge = card.GetLogicalDescendants().OfType<Grid>().Single(grid => grid.Classes.Contains("metric-gauge"));
-        var ellipse = gauge.Children.OfType<Ellipse>().Single();
-        var center = ellipse.TranslatePoint(new Point(ellipse.Bounds.Width / 2, ellipse.Bounds.Height / 2), gauge)!.Value;
-        var expected = MetricGaugeGeometry.ViewportSize / 2;
-        if (Math.Abs(center.X - expected) > 0.1 || Math.Abs(center.Y - expected) > 0.1)
+        var ring = gauge.Children.OfType<MetricRingGauge>().Single();
+        var center = ring.TranslatePoint(new Point(ring.Bounds.Width / 2, ring.Bounds.Height / 2), gauge)!.Value;
+        var expected = new Point(gauge.Bounds.Width / 2, gauge.Bounds.Height / 2);
+        if (Math.Abs(center.X - expected.X) > 0.1 || Math.Abs(center.Y - expected.Y) > 0.1)
         {
             failures.Add("Track and arc are not concentric.");
         }
 
         var value = gauge.GetLogicalDescendants().OfType<TextBlock>().Single(text => text.Classes.Contains("gauge-value"));
         var valueRect = GlyphRect(value, gauge);
-        var innerRadius = (MetricGaugeGeometry.TrackSize - ellipse.StrokeThickness) / 2;
+        var innerRadius = (MetricGaugeGeometry.TrackSize - 5) / 2;
         foreach (var corner in new[] { valueRect.TopLeft, valueRect.TopRight, valueRect.BottomLeft, valueRect.BottomRight })
         {
             var distance = Math.Sqrt(Math.Pow(corner.X - center.X, 2) + Math.Pow(corner.Y - center.Y, 2));

@@ -25,4 +25,6 @@ internal interface ISystemInventoryProbe
     IReadOnlyList<FixedDriveInventory> ReadFixedDrives(CancellationToken cancellationToken);
 
     IReadOnlyList<NetworkAdapterInventory> ReadActiveNetworkAdapters(CancellationToken cancellationToken);
+
+    IReadOnlyList<HardwareInventoryEntry> ReadDetailedHardware(CancellationToken cancellationToken) => [];
 }

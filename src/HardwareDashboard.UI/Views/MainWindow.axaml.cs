@@ -90,6 +90,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Title = $"图灵洞见 · TuringInsight · {BuildIdentity.Current}";
         _placementSaveTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(750),

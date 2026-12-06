@@ -15,7 +15,13 @@ public sealed record TelemetryHistoryWriteResult(
 public sealed record TelemetryHistoryPoint(
     DateTimeOffset CapturedAt,
     double Value,
-    SensorQuality Quality);
+    SensorQuality Quality,
+    double? MinimumValue = null,
+    double? MaximumValue = null)
+{
+    public double DisplayMinimum => MinimumValue ?? Value;
+    public double DisplayMaximum => MaximumValue ?? Value;
+}
 
 public sealed record TelemetryHistoryStatistics(
     long ReadingCount,
@@ -40,7 +46,13 @@ public sealed record TelemetryAlertEvent(
     DateTimeOffset CapturedAt,
     string Severity,
     string Message,
-    string? SensorId = null);
+    string? SensorId = null)
+{
+    internal const int MaximumMessageLength = 512;
+
+    internal static string TruncateMessage(string message) =>
+        message.Length <= MaximumMessageLength ? message : message[..MaximumMessageLength];
+}
 
 public sealed record TelemetryHistoryMaintenanceResult(
     bool Healthy,
@@ -291,7 +303,7 @@ public sealed class TelemetryHistoryStore
             command.CommandText = useHourlyRollups
                 ?
                 """
-                SELECT MIN(hour_ms), AVG(total_value / sample_count), MIN(quality)
+                SELECT MIN(hour_ms), AVG(total_value / sample_count), MIN(minimum_value), MAX(maximum_value), MAX(quality)
                 FROM sensor_hourly_rollups
                 WHERE sensor_id = $sensor AND hour_ms BETWEEN $from AND $to
                 GROUP BY ((hour_ms - $from) / $bucketWidth)
@@ -299,7 +311,7 @@ public sealed class TelemetryHistoryStore
                 """
                 :
                 """
-                SELECT MIN(captured_at_ms), AVG(value), MIN(quality)
+                SELECT MIN(captured_at_ms), AVG(value), MIN(value), MAX(value), MAX(quality)
                 FROM sensor_readings
                 WHERE sensor_id = $sensor AND captured_at_ms BETWEEN $from AND $to
                 GROUP BY ((captured_at_ms - $from) / $bucketWidth)
@@ -316,7 +328,9 @@ public sealed class TelemetryHistoryStore
                 points.Add(new TelemetryHistoryPoint(
                     DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(0)),
                     reader.GetDouble(1),
-                    (SensorQuality)reader.GetInt32(2)));
+                    (SensorQuality)reader.GetInt32(4),
+                    reader.GetDouble(2),
+                    reader.GetDouble(3)));
             }
 
             return points;
@@ -366,7 +380,7 @@ public sealed class TelemetryHistoryStore
     {
         ArgumentNullException.ThrowIfNull(alertEvent);
         if (alertEvent.Severity.Length is < 1 or > 16 ||
-            alertEvent.Message.Length is < 1 or > 512 ||
+            alertEvent.Message.Length is < 1 or > TelemetryAlertEvent.MaximumMessageLength ||
             alertEvent.SensorId?.Length > 256)
         {
             throw new ArgumentException("Alert event text exceeds the storage boundary.", nameof(alertEvent));
@@ -404,7 +418,9 @@ public sealed class TelemetryHistoryStore
 
     public async Task<IReadOnlyList<TelemetryAlertEvent>> ReadAlertEventsAsync(
         int maximumEvents = 100,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        DateTimeOffset? from = null,
+        DateTimeOffset? to = null)
     {
         maximumEvents = Math.Clamp(maximumEvents, 1, 1000);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -418,10 +434,13 @@ public sealed class TelemetryHistoryStore
                 """
                 SELECT captured_at_ms, severity, message, sensor_id
                 FROM alert_events
+                WHERE captured_at_ms BETWEEN $from AND $to
                 ORDER BY captured_at_ms DESC, id DESC
                 LIMIT $limit;
                 """;
             command.Parameters.AddWithValue("$limit", maximumEvents);
+            command.Parameters.AddWithValue("$from", from?.ToUnixTimeMilliseconds() ?? long.MinValue);
+            command.Parameters.AddWithValue("$to", to?.ToUnixTimeMilliseconds() ?? long.MaxValue);
             var events = new List<TelemetryAlertEvent>();
             await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
             while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -516,14 +535,14 @@ public sealed class TelemetryHistoryStore
             command.CommandText = useHourlyRollups
                 ?
                 """
-                SELECT hour_ms, sensor_id, sensor_name, device_name, total_value / sample_count, quality, unit
+                SELECT hour_ms, sensor_id, sensor_name, device_name, total_value / sample_count, minimum_value, maximum_value, quality, unit
                 FROM sensor_hourly_rollups
                 WHERE hour_ms BETWEEN $from AND $to
                 ORDER BY hour_ms, sensor_id;
                 """
                 :
                 """
-                SELECT captured_at_ms, sensor_id, sensor_name, device_name, value, quality, unit
+                SELECT captured_at_ms, sensor_id, sensor_name, device_name, value, value, value, quality, unit
                 FROM sensor_readings
                 WHERE captured_at_ms BETWEEN $from AND $to
                 ORDER BY captured_at_ms, sensor_id;
@@ -542,7 +561,7 @@ public sealed class TelemetryHistoryStore
                     FileOptions.Asynchronous | FileOptions.SequentialScan);
                 await using var writer = new StreamWriter(stream, new UTF8Encoding(false));
                 await writer.WriteLineAsync(
-                    "captured_at,sensor_id,sensor_name,device_name,value,quality,unit,aggregation")
+                    "captured_at,sensor_id,sensor_name,device_name,value,minimum,maximum,quality,unit,aggregation")
                     .ConfigureAwait(false);
                 await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
                 while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
@@ -554,8 +573,10 @@ public sealed class TelemetryHistoryStore
                         EscapeCsv(reader.GetString(2)),
                         EscapeCsv(reader.GetString(3)),
                         reader.GetDouble(4).ToString("R", CultureInfo.InvariantCulture),
-                        EscapeCsv(((SensorQuality)reader.GetInt32(5)).ToString()),
-                        EscapeCsv(((SensorUnit)reader.GetInt32(6)).ToString()),
+                        reader.GetDouble(5).ToString("R", CultureInfo.InvariantCulture),
+                        reader.GetDouble(6).ToString("R", CultureInfo.InvariantCulture),
+                        EscapeCsv(((SensorQuality)reader.GetInt32(7)).ToString()),
+                        EscapeCsv(((SensorUnit)reader.GetInt32(8)).ToString()),
                         aggregation);
                     await writer.WriteLineAsync(line).ConfigureAwait(false);
                     count++;
@@ -693,7 +714,7 @@ public sealed class TelemetryHistoryStore
                     ORDER BY latest.captured_at_ms DESC
                     LIMIT 1
                 ),
-                MIN(r.quality),
+                MAX(r.quality),
                 MAX(r.unit),
                 MAX(r.sensor_name),
                 MAX(r.device_name)
@@ -862,7 +883,7 @@ public sealed class TelemetryHistoryStore
                     minimum_value = MIN(sensor_hourly_rollups.minimum_value, excluded.minimum_value),
                     maximum_value = MAX(sensor_hourly_rollups.maximum_value, excluded.maximum_value),
                     last_value = excluded.last_value,
-                    quality = MIN(sensor_hourly_rollups.quality, excluded.quality),
+                    quality = MAX(sensor_hourly_rollups.quality, excluded.quality),
                     unit = excluded.unit,
                     sensor_name = excluded.sensor_name,
                     device_name = excluded.device_name;

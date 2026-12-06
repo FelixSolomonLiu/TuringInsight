@@ -219,14 +219,20 @@ public sealed class LocalAgentPipeServer
 public sealed class LocalAgentPipeClient : IAsyncDisposable
 {
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(5);
 
     private readonly string _pipeName;
     private readonly string _clientName;
+    private readonly TimeSpan _snapshotTimeout;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private NamedPipeClientStream? _pipe;
+    private long? _lastSequence;
     private bool _disposed;
 
-    public LocalAgentPipeClient(string pipeName, string clientName = ProductBrand.UiEnglishName)
+    public LocalAgentPipeClient(
+        string pipeName,
+        string clientName = ProductBrand.UiEnglishName,
+        TimeSpan? snapshotTimeout = null)
     {
         _pipeName = LocalAgentPipeServer.ValidatePipeName(pipeName);
         if (string.IsNullOrWhiteSpace(clientName) || clientName.Length > 128)
@@ -235,6 +241,12 @@ public sealed class LocalAgentPipeClient : IAsyncDisposable
         }
 
         _clientName = clientName;
+        // The standalone Agent allows intervals up to sixty seconds.
+        _snapshotTimeout = snapshotTimeout ?? TimeSpan.FromSeconds(65);
+        if (_snapshotTimeout <= TimeSpan.Zero || _snapshotTimeout > TimeSpan.FromMinutes(2))
+        {
+            throw new ArgumentOutOfRangeException(nameof(snapshotTimeout));
+        }
     }
 
     public string PipeName => _pipeName;
@@ -245,13 +257,38 @@ public sealed class LocalAgentPipeClient : IAsyncDisposable
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            using var operation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            operation.CancelAfter(HandshakeTimeout);
             try
             {
-                await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
+                await EnsureConnectedAsync(operation.Token).ConfigureAwait(false);
+                operation.CancelAfter(_snapshotTimeout);
                 var dto = await AgentPipeFrameCodec
-                    .ReadAsync<HardwareSnapshotDto>(_pipe!, cancellationToken)
+                    .ReadAsync<HardwareSnapshotDto>(_pipe!, operation.Token)
                     .ConfigureAwait(false);
-                return dto.ToDomain();
+                var snapshot = dto.ToDomain();
+                var age = DateTimeOffset.UtcNow - snapshot.CapturedAt;
+                if (age > TimeSpan.FromSeconds(15) || age < TimeSpan.FromSeconds(-5) ||
+                    (_lastSequence.HasValue && snapshot.Sequence <= _lastSequence.Value))
+                {
+                    throw new InvalidDataException("The local Agent returned a stale or out-of-order snapshot.");
+                }
+
+                _lastSequence = snapshot.Sequence;
+                return snapshot;
+            }
+            catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                await DisconnectAsync().ConfigureAwait(false);
+                throw new IOException(
+                    "The local Agent did not complete a pipe operation before its deadline.",
+                    new TimeoutException("Timed out waiting for the local Agent.", exception));
+            }
+            catch (OperationCanceledException)
+            {
+                // A cancelled partial frame cannot be reused as the start of a new frame.
+                await DisconnectAsync().ConfigureAwait(false);
+                throw;
             }
             catch (Exception exception) when (IsRecoverable(exception, cancellationToken))
             {
@@ -281,7 +318,8 @@ public sealed class LocalAgentPipeClient : IAsyncDisposable
         finally
         {
             _gate.Release();
-            _gate.Dispose();
+            // A sampler that already captured this client can still be waiting on the
+            // gate during replacement. It must be allowed to observe _disposed.
         }
     }
 
@@ -328,6 +366,7 @@ public sealed class LocalAgentPipeClient : IAsyncDisposable
 
     private async ValueTask DisconnectAsync()
     {
+        _lastSequence = null;
         var pipe = Interlocked.Exchange(ref _pipe, null);
         if (pipe is not null)
         {
@@ -336,6 +375,7 @@ public sealed class LocalAgentPipeClient : IAsyncDisposable
     }
 
     private static bool IsRecoverable(Exception exception, CancellationToken cancellationToken) =>
-        exception is IOException or EndOfStreamException or InvalidDataException or NotSupportedException or TimeoutException ||
-        exception is OperationCanceledException && !cancellationToken.IsCancellationRequested;
+        !cancellationToken.IsCancellationRequested &&
+        exception is IOException or EndOfStreamException or InvalidDataException or NotSupportedException
+            or TimeoutException or System.Text.Json.JsonException;
 }

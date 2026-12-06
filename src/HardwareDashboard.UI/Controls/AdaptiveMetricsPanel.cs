@@ -6,18 +6,33 @@ namespace HardwareDashboard.UI.Controls;
 /// <summary>Equal metric cards which reflow instead of squeezing their readings.</summary>
 public sealed class AdaptiveMetricsPanel : Panel
 {
-    public const double MinimumCardWidth = 250;
+    public const double MinimumCardWidth = 270;
 
     public static int GetColumnCount(double width) => width >= MinimumCardWidth * 5
         ? 5
         : width >= MinimumCardWidth * 3 ? 3 : width >= MinimumCardWidth * 2 ? 2 : 1;
 
-    private int ColumnsFor(double width)
+    public static int GetColumnCount(double width, int cardCount)
     {
         var columns = GetColumnCount(width);
+        // The narrowest inventory card still needs room for its gauge and
+        // longest memory/throughput readings. The old 270px threshold let
+        // those values spill into neighbouring cards at 1280px windows.
+        if (cardCount == 4 && width >= 300 * 4)
+        {
+            return 4;
+        }
+
         // Four inventory cards should form 2+2, not leave one oversized orphan.
-        return Children.Count == 4 && columns == 3 ? 2 : columns;
+        if (cardCount == 4 && columns == 3)
+        {
+            return 2;
+        }
+
+        return Math.Max(1, Math.Min(cardCount, columns));
     }
+
+    private int ColumnsFor(double width) => GetColumnCount(width, Children.Count);
 
     protected override Size MeasureOverride(Size availableSize)
     {

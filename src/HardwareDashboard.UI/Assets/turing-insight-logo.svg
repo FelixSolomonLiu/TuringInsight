@@ -1,12 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
-  <title>图灵洞见 / TuringInsight logo</title>
-  <desc>图灵洞见 telemetry node with a three-blade cooling fan.</desc>
-  <path d="M128 12 232 72v112l-104 60L24 184V72L128 12Z" stroke="#50DDF8" stroke-width="10" stroke-linejoin="round"/>
-  <path d="M128 40 207 86v84l-79 46-79-46V86l79-46Z" stroke="#153841" stroke-width="5" stroke-linejoin="round"/>
-  <circle cx="128" cy="128" r="27" fill="#50DDF8"/>
-  <path d="M128 101c17 0 27 8 34 20-12 7-25 9-38 3-9-4-14-11-16-18 6-3 12-5 20-5Z" fill="#071116"/>
-  <path d="M151 142c-8 15-19 22-33 24-2-14 1-27 12-36 8-7 17-9 25-7 0 7-1 13-4 19Z" fill="#071116"/>
-  <path d="M105 143c-9-14-9-27-3-40 14 6 23 16 25 29 1 10-2 18-8 24-6-3-10-7-14-13Z" fill="#071116"/>
-  <circle cx="128" cy="128" r="8" fill="#8098FF"/>
-  <path d="M128 69v18M128 169v18M69 128h18M169 128h18" stroke="#8098FF" stroke-width="6" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 160 160">
+<title>图灵洞见 · 运行指纹</title>
+<defs>
+<linearGradient id="B-hero-face" gradientUnits="userSpaceOnUse" x1="15" y1="20" x2="147" y2="150">
+<stop stop-color="#A9F3FA"/>
+<stop offset=".54" stop-color="#54CDE7"/>
+<stop offset="1" stop-color="#2866B5"/>
+</linearGradient>
+<linearGradient id="B-hero-top" gradientUnits="userSpaceOnUse" x1="27" y1="16" x2="130" y2="95">
+<stop stop-color="#CAFAFC"/>
+<stop offset=".54" stop-color="#73DDF0"/>
+<stop offset="1" stop-color="#48ACDE"/>
+</linearGradient>
+<linearGradient id="B-hero-side" gradientUnits="userSpaceOnUse" x1="123" y1="18" x2="149" y2="149">
+<stop stop-color="#69C7F7"/>
+<stop offset=".54" stop-color="#3E9ADD"/>
+<stop offset="1" stop-color="#2C54A7"/>
+</linearGradient>
+<linearGradient id="B-hero-under" gradientUnits="userSpaceOnUse" x1="41" y1="65" x2="108" y2="148">
+<stop stop-color="#3294B8"/>
+<stop offset=".54" stop-color="#235B89"/>
+<stop offset="1" stop-color="#293E8B"/>
+</linearGradient>
+<clipPath id="B-hero-clip">
+<path d="M81 13C110 10 135 24 144 50C155 80 140 115 112 135C102 142 91 147 81 147C48 148 19 131 12 105C3 76 16 46 40 28C51 20 66 15 81 13Z" clip-rule="evenodd"/>
+</clipPath>
+<mask id="B-hero-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="160" height="160">
+<rect width="160" height="160" fill="#fff"/>
+<path d="M29 142C19 126 17 105 24 83C33 55 52 36 77 34C101 31 122 45 124 68C127 93 110 117 87 130L60 147" fill="none" stroke="#000" stroke-linecap="round" stroke-width="13"/>
+<path d="M54 151C42 132 41 111 49 90C57 68 71 55 86 56C99 56 108 64 108 78C108 92 99 102 85 111L72 119" fill="none" stroke="#000" stroke-linecap="round" stroke-width="12"/>
+</mask>
+</defs>
+<g clip-path="url(#B-hero-clip)" mask="url(#B-hero-mask)">
+<path fill="url(#B-hero-face)" fill-rule="evenodd" d="M81 13C110 10 135 24 144 50C155 80 140 115 112 135C102 142 91 147 81 147C48 148 19 131 12 105C3 76 16 46 40 28C51 20 66 15 81 13Z"/>
+<path d="M0 1H160V159H0Z" fill="url(#B-hero-face)"/>
+<path d="M1 8H161V47C94 35 33 51 -1 113Z" fill="url(#B-hero-top)"/>
+<path d="M0 102C41 142 101 123 157 65V160H0Z" fill="url(#B-hero-under)"/>
+<path d="M33 51C48 33 65 23 82 21C102 19 120 26 132 43" fill="none" stroke="#DDFEFF" stroke-width="1.25" stroke-opacity=".58" stroke-linecap="round"/>
+<path d="M95 141C116 133 137 113 145 91" fill="none" stroke="#A3D6FA" stroke-width="1.15" stroke-opacity=".52" stroke-linecap="round"/>
+</g>
 </svg>

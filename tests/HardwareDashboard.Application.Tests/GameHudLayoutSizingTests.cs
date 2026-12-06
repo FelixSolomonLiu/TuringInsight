@@ -1,11 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using HardwareDashboard.Overlay.Controls;
+using Avalonia.Layout;
 
 namespace HardwareDashboard.Application.Tests;
 
 public sealed class GameHudLayoutSizingTests
 {
+    [Theory]
+    [InlineData("TopLeft", HorizontalAlignment.Left)]
+    [InlineData("TopCenter", HorizontalAlignment.Center)]
+    [InlineData("TopRight", HorizontalAlignment.Right)]
+    [InlineData("unknown", HorizontalAlignment.Left)]
+    public void ContentAlignment_MatchesTheSelectedScreenAnchor(
+        string position,
+        HorizontalAlignment expected)
+    {
+        Assert.Equal(expected, GameHudLayoutSizing.ResolveContentAlignment(position));
+    }
+
     [Fact]
     public void HorizontalWidth_ShrinksWhenOptionalHardwareFieldsAreDisabled()
     {
@@ -41,7 +54,7 @@ public sealed class GameHudLayoutSizingTests
             showMemoryDataRate: true);
 
         Assert.True(detailed > compact + 250);
-        Assert.InRange(compact, 700, 1050);
+        Assert.InRange(compact, 650, 730);
         Assert.InRange(detailed, compact, 1320);
     }
 }

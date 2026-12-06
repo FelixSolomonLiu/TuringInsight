@@ -49,6 +49,18 @@ public sealed class TelemetryContinuityTrackerTests
     }
 
     [Fact]
+    public void Reset_MakesTheNextSampleANewBaseline()
+    {
+        var tracker = new TelemetryContinuityTracker();
+        tracker.Observe(Start, TimeSpan.FromSeconds(1));
+
+        tracker.Reset();
+        var afterResume = tracker.Observe(Start.AddHours(3), TimeSpan.FromSeconds(1));
+
+        Assert.Equal(TelemetryContinuityKind.Initial, afterResume.Kind);
+    }
+
+    [Fact]
     public void Observe_RejectsMissingTimestampOrInvalidInterval()
     {
         var tracker = new TelemetryContinuityTracker();

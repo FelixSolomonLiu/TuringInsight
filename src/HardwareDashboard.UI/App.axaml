@@ -5,8 +5,8 @@
              RequestedThemeVariant="Dark">
 
     <Application.Resources>
-        <FontFamily x:Key="UiFontFamily">avares://HardwareDashboard.UI/Assets/Fonts#IBM Plex Sans,avares://HardwareDashboard.UI/Assets/Fonts#Noto Sans CJK SC,Microsoft YaHei UI,Segoe UI,sans-serif</FontFamily>
-        <FontFamily x:Key="MetricFontFamily">avares://HardwareDashboard.UI/Assets/Fonts#IBM Plex Mono,avares://HardwareDashboard.UI/Assets/Fonts#Noto Sans CJK SC,Microsoft YaHei UI,Consolas,monospace</FontFamily>
+        <FontFamily x:Key="UiFontFamily">avares://TuringInsight/Assets/Fonts#IBM Plex Sans,avares://TuringInsight/Assets/Fonts#Noto Sans CJK SC,Microsoft YaHei UI,Segoe UI,sans-serif</FontFamily>
+        <FontFamily x:Key="MetricFontFamily">avares://TuringInsight/Assets/Fonts#IBM Plex Mono,avares://TuringInsight/Assets/Fonts#Noto Sans CJK SC,Microsoft YaHei UI,Consolas,monospace</FontFamily>
     </Application.Resources>
 
     <Application.DataTemplates>

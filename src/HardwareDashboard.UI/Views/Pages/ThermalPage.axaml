@@ -5,7 +5,7 @@
              xmlns:vm="using:HardwareDashboard.UI.ViewModels"
              x:Class="HardwareDashboard.UI.Views.Pages.ThermalPage"
              x:DataType="vm:MainViewModel">
-    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="16" MinHeight="600">
+    <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="16" MinHeight="600">
         <Border Classes="panel" Padding="0">
             <controls:AdaptiveMetricsPanel x:Name="ThermalSummary">
                 <Border Padding="12,14" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,0"><StackPanel Spacing="7"><TextBlock Text="{Binding Text[CpuPackage]}" Classes="kicker"  TextWrapping="Wrap" /><TextBlock Text="{Binding CpuTemperatureText}" Classes="metric-value" FontSize="21"  TextWrapping="Wrap" /><TextBlock Text="{Binding CpuThermalMarginText}" Classes="mono muted" FontSize="9" TextWrapping="Wrap" /><TextBlock Text="{Binding CpuTemperatureAvailabilityText}" ToolTip.Tip="{Binding CpuTemperatureDiagnosticDetailText}" Classes="mono muted" FontSize="8" TextWrapping="Wrap" /><ProgressBar Classes="thermal" Value="{Binding CpuTemperature}" Maximum="{x:Static services:TelemetryVisualScales.TemperatureCelsiusMaximum}" /></StackPanel></Border>
@@ -30,6 +30,52 @@
             <Border Grid.Column="1" Classes="panel" Padding="18"><Grid RowDefinitions="Auto,*,Auto"><StackPanel Spacing="5"><TextBlock Text="{Binding Text[FanSensorStream]}" Classes="kicker" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[FanSpeed]}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" /></StackPanel><StackPanel Grid.Row="1" Margin="0,20,0,0" Spacing="18"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3"><TextBlock Text="{Binding Text[ChassisFanFastest]}" FontSize="11" TextWrapping="Wrap" /><TextBlock Text="{Binding ChassisFanSourceText}" Classes="mono muted" FontSize="9" TextWrapping="Wrap" /></StackPanel><TextBlock Grid.Column="1" Text="{Binding FrontIntakeFanText}" Classes="metric-value" Foreground="{StaticResource FanBrush}" FontSize="16" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid><TextBlock Text="{Binding ChassisFanDutyText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" /><Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0"/><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3"><TextBlock Text="{Binding Text[GpuFan]}" FontSize="11" TextWrapping="Wrap" /><TextBlock Text="{Binding GpuFanSourceText}" Classes="mono muted" FontSize="9" TextWrapping="Wrap" /></StackPanel><TextBlock Grid.Column="1" Text="{Binding GpuFanText}" Classes="metric-value" Foreground="{StaticResource FanBrush}" FontSize="16" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid><TextBlock Text="{Binding GpuFanDutyText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" /></StackPanel><TextBlock Grid.Row="2" Text="{Binding Text[FanReadDescription]}" Classes="muted" FontSize="10" TextWrapping="Wrap"/></Grid></Border>
         </controls:ResponsiveOverviewPanel>
 
-        <Border Grid.Row="2" Classes="panel" Padding="14,12"><Grid ColumnDefinitions="Auto,*,Auto"><TextBlock Text="{Binding Text[ControlBoundary]}" Classes="kicker" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Margin="16,0" Text="{Binding Text[ThermalPreviewDescription]}" Classes="muted" FontSize="10" TextWrapping="Wrap" VerticalAlignment="Center"/><TextBlock Grid.Column="2" Text="{Binding Text[Locked]}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="10" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid></Border>
+        <Border Grid.Row="2" Classes="panel" Padding="14,12">
+            <Grid ColumnDefinitions="155,*,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="3">
+                    <TextBlock Text="{Binding Text[FanControlReadinessTitle]}" Classes="kicker" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding FanControlDeviceText}" Classes="mono muted" FontSize="9" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="3">
+                    <TextBlock Text="{Binding FanControlReadinessText}" FontSize="11" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding FanControlDriverText}" Classes="mono muted" FontSize="9" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Text[FanControlReadinessDescription]}" Classes="muted" FontSize="9" TextWrapping="Wrap" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{Binding Text[Locked]}" Classes="mono"
+                           Foreground="{StaticResource WarningBrush}" FontSize="10"
+                           VerticalAlignment="Center" TextWrapping="Wrap" />
+            </Grid>
+        </Border>
+        <Expander x:Name="FanCurveSimulationPanel" Grid.Row="3" Header="{Binding Text[FanCurveSimulation]}" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="8" Margin="6">
+                <TextBlock Text="{Binding Text[FanCurveSimulationDescription]}" Classes="muted" TextWrapping="Wrap" />
+                <ItemsControl ItemsSource="{Binding FanCurvePreview.Points}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:FanCurvePreviewPoint">
+                            <Grid ColumnDefinitions="*,24,*,18" ColumnSpacing="6" Margin="0,0,0,5">
+                                <NumericUpDown Value="{Binding Temperature, Mode=TwoWay}" Minimum="20" Maximum="110" Increment="1" FormatString="0.#" />
+                                <TextBlock Grid.Column="1" Text="°C" VerticalAlignment="Center" />
+                                <NumericUpDown Grid.Column="2" Value="{Binding Duty, Mode=TwoWay}" Minimum="0" Maximum="100" Increment="1" FormatString="0.#" />
+                                <TextBlock Grid.Column="3" Text="%" VerticalAlignment="Center" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="{Binding Text[FanCurveSimulationError]}" IsVisible="{Binding FanCurvePreview.HasInvalidCurve}"
+                           Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" />
+                <Viewbox Height="78" Stretch="Fill">
+                    <Canvas Width="1000" Height="100" Background="{StaticResource HairlineBrush}">
+                        <Polyline Points="{Binding FanCurvePreview.Plot}" Stroke="{StaticResource FanBrush}" StrokeThickness="2" />
+                    </Canvas>
+                </Viewbox>
+                <WrapPanel>
+                    <TextBlock Text="{Binding Text[FanCurveSimulationTemperature]}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <NumericUpDown Value="{Binding FanCurvePreview.SimulatedTemperature, Mode=TwoWay}" Minimum="20" Maximum="110"
+                                   Width="115" Increment="1" FormatString="0.#" Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding FanCurvePreview.PreviewDutyText}" Classes="mono" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <Button Content="{Binding Text[FanCurveSimulationReset]}" Command="{Binding FanCurvePreview.ResetCommand}" />
+                </WrapPanel>
+            </StackPanel>
+        </Expander>
     </Grid>
 </UserControl>

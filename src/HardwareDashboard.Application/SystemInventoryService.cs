@@ -44,6 +44,9 @@ public sealed class SystemInventoryService : ISystemInventoryService
         var networks = CaptureSection(
             () => _probe.ReadActiveNetworkAdapters(cancellationToken),
             cancellationToken);
+        var detailedHardware = CaptureSection(
+            () => _probe.ReadDetailedHardware(cancellationToken),
+            cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -67,7 +70,9 @@ public sealed class SystemInventoryService : ISystemInventoryService
             fixedDrives.Values,
             fixedDrives.Status,
             networks.Values,
-            networks.Status);
+            networks.Status,
+            detailedHardware.Values,
+            detailedHardware.Status);
 
         return ValueTask.FromResult(snapshot);
     }

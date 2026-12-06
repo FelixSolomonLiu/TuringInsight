@@ -71,6 +71,27 @@ public sealed class TelemetryHistoryExporter
             snapshotArray.Sum(static snapshot => snapshot.Readings.Count));
     }
 
+    public async Task<string> ExportGameSessionAsync(
+        GameSessionSummary summary,
+        IReadOnlyList<TelemetryAlertEvent> alerts,
+        CancellationToken cancellationToken = default)
+    {
+        Directory.CreateDirectory(_exportDirectory);
+        var stamp = _timeProvider.GetLocalNow().ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture);
+        var path = Path.Combine(_exportDirectory, $"{ProductBrand.EnglishName}-game-session-{stamp}.json");
+        var document = new
+        {
+            SchemaVersion = 1,
+            FrameStatistics = "Mean of periodically sampled FPS and minimum reported rolling 1% low",
+            Summary = summary,
+            Alerts = alerts,
+            AlertLimitReached = alerts.Count >= 1000,
+        };
+        await WriteAtomicallyAsync(path, JsonSerializer.Serialize(document, JsonOptions), cancellationToken)
+            .ConfigureAwait(false);
+        return path;
+    }
+
     public static string BuildCsv(IEnumerable<HardwareSnapshot> snapshots)
     {
         ArgumentNullException.ThrowIfNull(snapshots);

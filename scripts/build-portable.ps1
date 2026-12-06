@@ -1,17 +1,29 @@
 [CmdletBinding()]
 param(
-    [string]$ReleaseVersion = '1.3.3',
-    [string]$Revision = 'r77',
+    [string]$ReleaseVersion,
+    [string]$Revision,
     [string]$SigningCertificateThumbprint,
     [switch]$RequireSignature,
     [switch]$IncludeReviewEvidence
 )
 
 $ErrorActionPreference = 'Stop'
+$release = & (Join-Path $PSScriptRoot 'read-release-version.ps1')
+if (-not $PSBoundParameters.ContainsKey('ReleaseVersion')) { $ReleaseVersion = $release.Version }
+if (-not $PSBoundParameters.ContainsKey('Revision')) { $Revision = $release.Revision }
 
 if ([string]::IsNullOrWhiteSpace($ReleaseVersion) -or [string]::IsNullOrWhiteSpace($Revision)) {
     throw 'ReleaseVersion and Revision are required.'
 }
+if ($Revision -notmatch '^r(?<number>\d+)$') {
+    throw 'Revision must be r followed by a numeric build number.'
+}
+$revisionNumber = [int]$Matches.number
+if ($revisionNumber -gt 65535) {
+    throw 'Revision exceeds the Windows file-version component limit.'
+}
+$fileVersion = "$ReleaseVersion.$revisionNumber"
+$informationalVersion = "$ReleaseVersion+$Revision"
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $outputDirectory = Join-Path $repositoryRoot 'outputs'
@@ -34,20 +46,31 @@ foreach ($target in @($payload, $portableZip, $checksumFile)) {
 & (Join-Path $PSScriptRoot 'verify-ui-layout.ps1') -Revision $Revision
 New-Item -ItemType Directory -Path $payload | Out-Null
 
+# A self-contained publish has a different dependency graph from the solution
+# build. Keep its runtime-specific lock files under obj instead of replacing
+# the source lock files used by CI and the AI handoff.
+$publishLock = '-p:NuGetLockFilePath=obj/packages.win-x64-publish.lock.json'
+
 & $dotnet publish $uiProject -c Release -f net10.0-windows10.0.17763.0 -r win-x64 --self-contained true `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded -o $payload
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded `
+    $publishLock `
+    "-p:Version=$ReleaseVersion" "-p:FileVersion=$fileVersion" "-p:InformationalVersion=$informationalVersion" -o $payload
 if ($LASTEXITCODE -ne 0) {
     throw "UI publish failed with exit code $LASTEXITCODE."
 }
 
 & $dotnet publish $overlayProject -c Release -f net10.0-windows10.0.17763.0 -r win-x64 --self-contained true `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded -o $payload
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded `
+    $publishLock `
+    "-p:Version=$ReleaseVersion" "-p:FileVersion=$fileVersion" "-p:InformationalVersion=$informationalVersion" -o $payload
 if ($LASTEXITCODE -ne 0) {
     throw "Overlay publish failed with exit code $LASTEXITCODE."
 }
 
 & $dotnet publish $agentProject -c Release -r win-x64 --self-contained true `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded -o $payload
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded `
+    $publishLock `
+    "-p:Version=$ReleaseVersion" "-p:FileVersion=$fileVersion" "-p:InformationalVersion=$informationalVersion" -o $payload
 if ($LASTEXITCODE -ne 0) {
     throw "Agent publish failed with exit code $LASTEXITCODE."
 }
@@ -62,6 +85,7 @@ $payloadDocuments = @(
     @{ Source = 'docs\font-assets-v1.md'; Destination = 'FONT_ASSETS.md' },
     @{ Source = 'docs\gaming-overlay-plan-v0.1.md'; Destination = 'GAME_HUD.md' },
     @{ Source = 'docs\librehardwaremonitor-integration.md'; Destination = 'librehardwaremonitor-integration.md' },
+    @{ Source = 'docs\taskbar-overview-and-fan-control-r124.md'; Destination = 'TASKBAR_AND_FAN_STATUS.md' },
     @{ Source = "docs\release-notes-v$ReleaseVersion.md"; Destination = 'RELEASE_NOTES.md' },
     @{ Source = 'docs\打开说明.txt'; Destination = '打开说明.txt' }
 )
@@ -80,7 +104,7 @@ if ($IncludeReviewEvidence) {
     $uiReview = Join-Path $outputDirectory "$Revision-ui-review"
     $uiReviewPayload = Join-Path $payload 'UI_REVIEW'
     New-Item -ItemType Directory -Path $uiReviewPayload | Out-Null
-    foreach ($reviewFile in @('report.json', 'pages-report.json', 'overview-1440x900-zh.png', 'overview-1080x680-en.png', 'SensorsPage-1080x680-en.png', 'SettingsPage-1080x680-en.png', 'PerformancePage-1440x900-en.png')) {
+    foreach ($reviewFile in @('report.json', 'pages-report.json', 'quick-overview-report.json', 'quick-overview-a-zh.png', 'quick-overview-a-en.png', 'quick-overview-b-zh.png', 'quick-overview-b-en.png', 'taskbar-overview-zh.png', 'taskbar-overview-en.png', 'overview-1440x900-zh.png', 'overview-1080x680-en.png', 'SensorsPage-1080x680-en.png', 'SettingsPage-1080x680-en.png', 'PerformancePage-1440x900-en.png')) {
         Copy-Item -LiteralPath (Join-Path $uiReview $reviewFile) -Destination (Join-Path $uiReviewPayload $reviewFile)
     }
     Copy-Item -LiteralPath (Join-Path $repositoryRoot 'docs\ui-layout-verification.md') -Destination (Join-Path $uiReviewPayload 'README.md')
@@ -97,6 +121,13 @@ if (Test-Path -LiteralPath $executionStatus -PathType Leaf) {
 foreach ($requiredFile in @('TuringInsight.exe', 'TuringInsight.Agent.exe', 'TuringInsight.Overlay.exe', 'Tools\PresentMon\PresentMon-2.6.0-x64.exe', 'LICENSES\PresentMon-MIT.txt', 'LICENSES\IBM-Plex-OFL-1.1.txt', 'LICENSES\Noto-CJK-OFL-1.1.txt', 'FONT_ASSETS.md', '打开说明.txt')) {
     if (-not (Test-Path -LiteralPath (Join-Path $payload $requiredFile) -PathType Leaf)) {
         throw "Required portable payload file was not produced: $requiredFile"
+    }
+}
+
+foreach ($executableName in @('TuringInsight.exe', 'TuringInsight.Agent.exe', 'TuringInsight.Overlay.exe')) {
+    $actualVersion = (Get-Item -LiteralPath (Join-Path $payload $executableName)).VersionInfo.FileVersion
+    if ($actualVersion -ne $fileVersion) {
+        throw "$executableName has embedded version $actualVersion; expected $fileVersion."
     }
 }
 
@@ -123,7 +154,16 @@ if (-not [string]::IsNullOrWhiteSpace($SigningCertificateThumbprint)) {
     }
 }
 
-Compress-Archive -Path (Join-Path $payload '*') -DestinationPath $portableZip
+# Compress-Archive can encode non-ASCII names with the active console code page.
+# The portable payload deliberately includes Chinese quick-start guidance, so use
+# System.IO.Compression instead: it writes UTF-8 ZIP entry names consistently on
+# Chinese, English, Win10, and Win11 machines.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory(
+    $payload,
+    $portableZip,
+    [System.IO.Compression.CompressionLevel]::Optimal,
+    $false)
 
 $portableChecksum = (Get-FileHash -Algorithm SHA256 -LiteralPath $portableZip).Hash
 [System.IO.File]::WriteAllText(

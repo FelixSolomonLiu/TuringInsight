@@ -15,12 +15,19 @@ public partial class GameOverlayWindow : Window
     private const long WsExTransparent = 0x00000020L;
     private const long WsExToolWindow = 0x00000080L;
     private const long WsExNoActivate = 0x08000000L;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpNoZOrder = 0x0004;
+    private const uint SwpNoActivate = 0x0010;
+    private const uint SwpFrameChanged = 0x0020;
+
+    private bool _clickThroughMessageHookAttached;
 
     public GameOverlayWindow()
     {
         InitializeComponent();
-        Opened += (_, _) => ApplyClickThroughStyle();
-        Closed += (_, _) => (DataContext as OverlayViewModel)?.Dispose();
+        Opened += OnOpened;
+        Closed += OnClosed;
     }
 
     public void ApplySnapshot(GameOverlaySnapshot snapshot)
@@ -98,11 +105,64 @@ public partial class GameOverlayWindow : Window
             handle,
             GwlExStyle,
             new IntPtr(style | WsExTransparent | WsExToolWindow | WsExNoActivate));
+        _ = SetWindowPos(
+            handle,
+            IntPtr.Zero,
+            0,
+            0,
+            0,
+            0,
+            SwpNoSize | SwpNoMove | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
     }
+
+    private void OnOpened(object? sender, EventArgs eventArgs)
+    {
+        AttachClickThroughMessageHook();
+        ApplyClickThroughStyle();
+    }
+
+    private void OnClosed(object? sender, EventArgs eventArgs)
+    {
+        if (_clickThroughMessageHookAttached)
+        {
+            Win32Properties.RemoveWndProcHookCallback(this, ProcessNativeWindowMessage);
+            _clickThroughMessageHookAttached = false;
+        }
+
+        (DataContext as OverlayViewModel)?.Dispose();
+    }
+
+    private void AttachClickThroughMessageHook()
+    {
+        if (!OperatingSystem.IsWindows() || _clickThroughMessageHookAttached)
+        {
+            return;
+        }
+
+        Win32Properties.AddWndProcHookCallback(this, ProcessNativeWindowMessage);
+        _clickThroughMessageHookAttached = true;
+    }
+
+    private static IntPtr ProcessNativeWindowMessage(
+        IntPtr window,
+        uint message,
+        IntPtr wParam,
+        IntPtr lParam,
+        ref bool handled) => GameOverlayClickThroughPolicy.HandleWindowMessage(message, ref handled);
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     private static extern IntPtr GetWindowLongPtr(IntPtr window, int index);
 
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
     private static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr newLong);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(
+        IntPtr window,
+        IntPtr insertAfter,
+        int x,
+        int y,
+        int width,
+        int height,
+        uint flags);
 }

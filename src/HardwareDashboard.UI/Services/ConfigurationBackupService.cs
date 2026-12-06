@@ -18,6 +18,37 @@ public sealed record ConfigurationBackup(
 {
     public const int CurrentSchemaVersion = 2;
 
+    public ConfigurationBackup PrepareForAnotherMachine(
+        ConfigurationBackup local,
+        IReadOnlySet<string> knownSensorIds)
+    {
+        var localDock = local.Preferences.QuickOverview ?? QuickOverviewPreferences.Default;
+        var importedDock = Preferences.QuickOverview ?? QuickOverviewPreferences.Default;
+        var preferences = Preferences with
+        {
+            StartWithWindowsEnabled = local.Preferences.StartWithWindowsEnabled,
+            AgentIpcEnabled = local.Preferences.AgentIpcEnabled,
+            QuickOverview = importedDock with { EdgeOffset = localDock.EdgeOffset, Pinned = localDock.Pinned },
+        };
+
+        if (knownSensorIds.Count == 0)
+        {
+            return this with { Preferences = preferences, SensorCatalog = local.SensorCatalog, AlertRules = local.AlertRules };
+        }
+
+        return this with
+        {
+            Preferences = preferences,
+            SensorCatalog = SensorCatalog with
+            {
+                FavoriteSensorIds = SensorCatalog.FavoriteSensorIds.Where(knownSensorIds.Contains).ToArray(),
+                SensorAliases = SensorCatalog.SensorAliases.Where(pair => knownSensorIds.Contains(pair.Key))
+                    .ToDictionary(StringComparer.Ordinal),
+            },
+            AlertRules = AlertRules with { Rules = AlertRules.Rules.Where(rule => knownSensorIds.Contains(rule.SensorId)).ToArray() },
+        };
+    }
+
     public static bool TryNormalize(
         ConfigurationBackup? backup,
         out ConfigurationBackup normalized)

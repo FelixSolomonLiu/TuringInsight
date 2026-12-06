@@ -58,6 +58,8 @@ public partial class MainViewModel
     [ObservableProperty] private bool _showGameHudFrequency = true;
     [ObservableProperty] private bool _showGameHudMemoryDetails = true;
     [ObservableProperty] private bool _showGameHudMemoryDataRate = true;
+    [ObservableProperty] private string _gameHudIncludedProcesses = string.Empty;
+    [ObservableProperty] private string _gameHudExcludedProcesses = string.Empty;
     [ObservableProperty] private string _gameHudRuntimeState = "OFF";
     [ObservableProperty] private string _gameHudProcessName = string.Empty;
     [ObservableProperty] private double? _gameHudFps;
@@ -107,6 +109,9 @@ public partial class MainViewModel
     };
     public string GameHudEnabledText => GameHudEnabled ? Text.Get("Enabled") : Text.Get("Disabled");
     public string GameHudAutoStartText => GameHudAutoStartWithGame ? Text.Get("Enabled") : Text.Get("Disabled");
+    public string GameHudProcessFilterStatusText => string.IsNullOrWhiteSpace(GameHudIncludedProcesses)
+        ? (IsEnglishLanguage ? "ALL CONFIRMED GAMES · EXCLUSIONS APPLY" : "全部确认游戏 · 排除名单优先")
+        : (IsEnglishLanguage ? "ONLY LISTED PROCESSES · EXCLUSIONS APPLY" : "仅列出进程 · 排除名单优先");
     public string HudClockText => DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture);
     public string HudFpsText => FormatNullable(GameHudFps, "0");
     public string HudOnePercentLowText => FormatNullable(GameHudOnePercentLowFps, "0");
@@ -119,13 +124,13 @@ public partial class MainViewModel
         ShowGameHudUtilization ? (IsCurrentReading(CpuUtilizationSensorId) ? $"{ReadoutCpuUsage:0}%" : "--%") : null,
         ShowGameHudTemperature ? (IsCurrentReading(_activeCpuTemperatureSensorId) ? $"{ReadoutCpuTemperature:0}°C" : "--°C") : null,
         ShowGameHudFrequency ? (IsCurrentReading(_activeCpuClockSensorId) ? FormatHudClock(ReadoutCpuClockMegahertz) : "--GHz") : null,
-        ShowGameHudPower ? (IsCurrentReading(_activeCpuPowerSensorId) ? $"{ReadoutCpuPower:0}W" : "--W") : null,
-        ShowGameHudFans ? (IsCurrentReading(_activeChassisFanSensorId) ? $"{ReadoutFrontIntakeFanRpm:0}RPM" : "--RPM") : null);
+        ShowGameHudPower ? (IsCurrentReading(_activeCpuPowerSensorId) ? FormatMeasuredPower(ReadoutCpuPower, "W") : "--W") : null,
+        ShowGameHudFans ? (IsCurrentReading(_activeCpuFanSensorId) ? $"{CpuFanRpm:0}RPM" : "--RPM") : null);
     public string HudGpuText => JoinHudParts(
         ShowGameHudUtilization ? (IsCurrentReading(GpuUtilizationSensorId) ? $"{ReadoutGpuUsage:0}%" : "--%") : null,
         ShowGameHudTemperature ? (IsCurrentReading(_activeGpuTemperatureSensorId) ? $"{ReadoutGpuTemperature:0}°C" : "--°C") : null,
         ShowGameHudFrequency ? (IsCurrentReading(GpuClockSensorId) ? FormatHudClock(ReadoutGpuClockMegahertz) : "--GHz") : null,
-        ShowGameHudPower ? (IsCurrentReading(GpuPowerSensorId) ? $"{ReadoutGpuPower:0}W" : "--W") : null,
+        ShowGameHudPower ? (IsCurrentReading(_activeGpuPowerSensorId) ? FormatMeasuredPower(ReadoutGpuPower, "W") : "--W") : null,
         ShowGameHudFans ? (IsCurrentReading(_activeGpuFanRpmSensorId) ? $"{ReadoutGpuFanRpm:0}RPM" : "--RPM") : null);
     public string HudMemoryText => JoinHudParts(
         ShowGameHudUtilization ? (IsCurrentReading(MemoryUtilizationSensorId) ? $"{ReadoutMemoryUsage:0}%" : "--%") : null,
@@ -147,11 +152,11 @@ public partial class MainViewModel
         ShowGameHudUtilization || ShowGameHudTemperature);
     public string HudCpuPowerPartText => HudPart(
         ShowGameHudPower,
-        IsCurrentReading(_activeCpuPowerSensorId) ? $"{ReadoutCpuPower:0}W" : "--W",
+        IsCurrentReading(_activeCpuPowerSensorId) ? FormatMeasuredPower(ReadoutCpuPower, "W") : "--W",
         ShowGameHudUtilization || ShowGameHudTemperature || ShowGameHudFrequency);
     public string HudCpuFanPartText => HudPart(
         ShowGameHudFans,
-        IsCurrentReading(_activeChassisFanSensorId) ? $"{ReadoutFrontIntakeFanRpm:0}RPM" : "--RPM",
+        IsCurrentReading(_activeCpuFanSensorId) ? $"{CpuFanRpm:0}RPM" : "--RPM",
         ShowGameHudUtilization || ShowGameHudTemperature || ShowGameHudFrequency || ShowGameHudPower);
     public string HudGpuUtilizationPartText => HudPart(
         ShowGameHudUtilization,
@@ -167,7 +172,7 @@ public partial class MainViewModel
         ShowGameHudUtilization || ShowGameHudTemperature);
     public string HudGpuPowerPartText => HudPart(
         ShowGameHudPower,
-        IsCurrentReading(GpuPowerSensorId) ? $"{ReadoutGpuPower:0}W" : "--W",
+        IsCurrentReading(_activeGpuPowerSensorId) ? FormatMeasuredPower(ReadoutGpuPower, "W") : "--W",
         ShowGameHudUtilization || ShowGameHudTemperature || ShowGameHudFrequency);
     public string HudGpuFanPartText => HudPart(
         ShowGameHudFans,
@@ -217,6 +222,15 @@ public partial class MainViewModel
         "TRACE_SESSION_CONFLICT" => IsEnglishLanguage
             ? "FRAME TRACE RESOURCE CONFLICT · RETRYING AUTOMATICALLY"
             : "帧跟踪资源冲突 · 正在自动重试",
+        "WAITING_FOR_FRAMES" => IsEnglishLanguage
+            ? $"WAITING FOR FRAME EVENTS · {GameHudProcessName}"
+            : $"正在等待帧事件 · {GameHudProcessName}",
+        "FRAME_STREAM_STALE" => IsEnglishLanguage
+            ? $"NO RECENT FRAME EVENTS · {GameHudProcessName}"
+            : $"近期没有帧事件 · {GameHudProcessName}",
+        "CAPTURE_STOPPED" => IsEnglishLanguage
+            ? "FRAME CAPTURE STOPPED · RETRYING WHEN THE GAME IS IN FOREGROUND"
+            : "帧采集已退出 · 游戏在前台时自动重试",
         "STARTING" => IsEnglishLanguage ? "STARTING ISOLATED HUD..." : "正在启动独立 HUD…",
         "MANUAL" => IsEnglishLanguage
             ? "MANUALLY VISIBLE · WAITING FOR A REAL GAME"
@@ -264,6 +278,8 @@ public partial class MainViewModel
             ShowGameHudFrequency = preferences.ShowFrequency;
             ShowGameHudMemoryDetails = preferences.ShowMemoryDetails;
             ShowGameHudMemoryDataRate = preferences.ShowMemoryDataRate;
+            GameHudIncludedProcesses = preferences.IncludedProcesses;
+            GameHudExcludedProcesses = preferences.ExcludedProcesses;
         }
         finally
         {
@@ -271,7 +287,7 @@ public partial class MainViewModel
         }
     }
 
-    private GameOverlayPreferences CaptureGameHudPreferences() => new GameOverlayPreferences(
+    internal GameOverlayPreferences CaptureGameHudPreferences() => new GameOverlayPreferences(
         GameHudEnabled,
         GameHudSetupCompleted,
         SelectedGameHudLayout,
@@ -294,18 +310,23 @@ public partial class MainViewModel
         ShowGameHudTemperature,
         ShowGameHudFrequency,
         ShowGameHudMemoryDetails,
-        ShowGameHudMemoryDataRate).Normalize();
+        ShowGameHudMemoryDataRate,
+        GameHudIncludedProcesses,
+        GameHudExcludedProcesses).Normalize();
+
+    public bool IsGameHudProcessEligible(string processName) =>
+        CaptureGameHudPreferences().IsProcessEligible(processName);
 
     public GameHudHardwareSample CaptureGameHudHardwareSample() => new(
         IsCurrentReading(CpuUtilizationSensorId) ? CpuUsage : null,
         IsCurrentReading(_activeCpuTemperatureSensorId) ? CpuTemperature : null,
         IsCurrentReading(_activeCpuClockSensorId) ? CpuClockMegahertz : null,
         IsCurrentReading(_activeCpuPowerSensorId) ? CpuPower : null,
-        IsCurrentReading(_activeChassisFanSensorId) ? FrontIntakeFanRpm : null,
+        IsCurrentReading(_activeCpuFanSensorId) ? CpuFanRpm : null,
         IsCurrentReading(GpuUtilizationSensorId) ? GpuUsage : null,
         IsCurrentReading(_activeGpuTemperatureSensorId) ? GpuTemperature : null,
         IsCurrentReading(GpuClockSensorId) ? GpuClockMegahertz : null,
-        IsCurrentReading(GpuPowerSensorId) ? GpuPower : null,
+        IsCurrentReading(_activeGpuPowerSensorId) ? GpuPower : null,
         IsCurrentReading(_activeGpuFanRpmSensorId) ? GpuFanRpm : null,
         IsCurrentReading(MemoryUtilizationSensorId) ? MemoryUsage : null,
         IsCurrentReading(MemoryUsedBytesSensorId) ? MemoryUsedBytes : null,
@@ -503,10 +524,21 @@ public partial class MainViewModel
         NotifyGameHudSizing();
         PersistGameHudChange();
     }
+    partial void OnGameHudIncludedProcessesChanged(string value)
+    {
+        OnPropertyChanged(nameof(GameHudProcessFilterStatusText));
+        PersistGameHudChange();
+    }
+    partial void OnGameHudExcludedProcessesChanged(string value)
+    {
+        OnPropertyChanged(nameof(GameHudProcessFilterStatusText));
+        PersistGameHudChange();
+    }
 
     partial void OnGameHudRuntimeStateChanged(string value)
     {
         OnPropertyChanged(nameof(GameHudRuntimeStatusText));
+        OnPropertyChanged(nameof(GameHudProcessFilterStatusText));
         OnPropertyChanged(nameof(HudRuntimeStateText));
     }
 

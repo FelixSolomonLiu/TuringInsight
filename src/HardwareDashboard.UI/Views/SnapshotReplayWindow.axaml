@@ -1,0 +1,31 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:HardwareDashboard.UI.Views"
+        x:Class="HardwareDashboard.UI.Views.SnapshotReplayWindow"
+        x:CompileBindings="False"
+        WindowStartupLocation="CenterOwner"
+        Icon="avares://TuringInsight/Assets/turing-insight-logo.ico"
+        Width="740" Height="545" MinWidth="470" MinHeight="350"
+        Background="#0B1217" Foreground="#E8F4F8">
+    <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="10" Margin="18">
+        <TextBlock x:Name="SnapshotStatus" FontSize="16" TextWrapping="Wrap" />
+        <WrapPanel Grid.Row="1">
+            <Button x:Name="PlayButton" Click="OnPlayClick" IsEnabled="False" Margin="0,0,8,0" />
+            <Button x:Name="PreviousButton" Click="OnPreviousClick" IsEnabled="False" Margin="0,0,8,0" />
+            <Button x:Name="NextButton" Click="OnNextClick" IsEnabled="False" />
+        </WrapPanel>
+        <Slider Grid.Row="2" x:Name="FrameSlider" Minimum="0" Maximum="1" TickFrequency="1"
+                IsSnapToTickEnabled="True" IsEnabled="False" />
+        <ListBox Grid.Row="3" x:Name="ReadingsList" Background="#0A151A" BorderBrush="#1B2A33" BorderThickness="1">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="views:SnapshotReplayRow">
+                    <Grid ColumnDefinitions="*,130,110" ColumnSpacing="12" Margin="0,4">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding Value}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="2" Text="{Binding Quality}" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </Grid>
+</Window>

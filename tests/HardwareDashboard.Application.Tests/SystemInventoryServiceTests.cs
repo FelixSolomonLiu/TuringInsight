@@ -20,6 +20,8 @@ public sealed class SystemInventoryServiceTests
             FixedDrives = _ => [new FixedDriveInventory("C:\\", 1_000, 250)],
             ActiveNetworkAdapters = _ =>
                 [new NetworkAdapterInventory("Ethernet", NetworkAdapterState.Up, 1_000_000_000)],
+            DetailedHardware = _ =>
+                [new HardwareInventoryEntry(HardwareInventoryCategory.Graphics, "Example GPU", "8 GiB")],
         };
         var service = new SystemInventoryService(probe, new FixedTimeProvider(FixedNow));
 
@@ -34,6 +36,8 @@ public sealed class SystemInventoryServiceTests
         Assert.Equal(32UL * 1024 * 1024 * 1024, inventory.Memory.TotalPhysicalBytes);
         Assert.Single(inventory.FixedDrives);
         Assert.Single(inventory.ActiveNetworkAdapters);
+        Assert.Single(inventory.DetailedHardware);
+        Assert.Equal(HardwareInventoryCategory.Graphics, inventory.DetailedHardware[0].Category);
         Assert.True(inventory.FixedDrivesStatus.IsAvailable);
         Assert.True(inventory.NetworkAdaptersStatus.IsAvailable);
     }
@@ -100,6 +104,15 @@ public sealed class SystemInventoryServiceTests
         Assert.All(inventory.FixedDrives, drive => Assert.InRange(drive.AvailableBytes, 0, drive.TotalBytes));
         Assert.All(inventory.ActiveNetworkAdapters, adapter =>
             Assert.Equal(NetworkAdapterState.Up, adapter.State));
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Contains(inventory.DetailedHardware, entry =>
+                entry.Category == HardwareInventoryCategory.Processor);
+            Assert.Contains(inventory.DetailedHardware, entry =>
+                entry.Category == HardwareInventoryCategory.Memory);
+            Assert.Contains(inventory.DetailedHardware, entry =>
+                entry.Category == HardwareInventoryCategory.Storage);
+        }
 
         var publicPropertyNames = typeof(SystemInventorySnapshot).Assembly
             .GetExportedTypes()
@@ -155,6 +168,12 @@ public sealed class SystemInventoryServiceTests
             init;
         } = _ => [];
 
+        public Func<CancellationToken, IReadOnlyList<HardwareInventoryEntry>> DetailedHardware
+        {
+            get;
+            init;
+        } = _ => [];
+
         public string? ReadMachineManufacturer(CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref _readCount);
@@ -190,6 +209,13 @@ public sealed class SystemInventoryServiceTests
         {
             Interlocked.Increment(ref _readCount);
             return ActiveNetworkAdapters(cancellationToken);
+        }
+
+        public IReadOnlyList<HardwareInventoryEntry> ReadDetailedHardware(
+            CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _readCount);
+            return DetailedHardware(cancellationToken);
         }
     }
 }

@@ -1,8 +1,8 @@
 param(
     [string]$OutputPath = (Join-Path $PSScriptRoot '..\src\HardwareDashboard.UI\Assets\turing-insight-logo.ico'),
     [string]$PngPath = (Join-Path $PSScriptRoot '..\src\HardwareDashboard.UI\Assets\turing-insight-logo.png'),
-    [ValidateSet('Legacy', 'Convergence', 'Trace')]
-    [string]$Design = 'Legacy'
+    [ValidateSet('Fingerprint', 'Legacy', 'Convergence', 'Trace')]
+    [string]$Design = 'Fingerprint'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -215,17 +215,106 @@ function ConvertTo-Ico([byte[][]]$images, [int[]]$sizes, [string]$path) {
     $writer.Flush(); $writer.Dispose(); $stream.Dispose()
 }
 
+function New-FingerprintPng([int]$size, [string]$state) {
+    $assets = Join-Path $PSScriptRoot '..\src\HardwareDashboard.UI\Assets'
+    $sourceName = if ($size -le 32 -or $state -ne 'Normal') {
+        'turing-insight-logo-tray.png'
+    } else {
+        'turing-insight-logo.png'
+    }
+    $source = [System.Drawing.Image]::FromFile((Join-Path $assets $sourceName))
+    try {
+        $bitmap = [System.Drawing.Bitmap]::new($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        try {
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            try {
+                $graphics.Clear([System.Drawing.Color]::Transparent)
+                $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+                $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+                $graphics.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+                $graphics.DrawImage($source, [System.Drawing.Rectangle]::new(0, 0, $size, $size))
+
+                if ($state -ne 'Normal') {
+                    $badge = New-LogoBrush $(if ($state -eq 'Warning') { '#FFB020' } else { '#FF3B5C' })
+                    $border = New-LogoBrush '#080D11'
+                    try {
+                        $diameter = [float]($size * 0.35)
+                        $position = [float]($size * 0.62)
+                        $inset = [float]($size * 0.05)
+                        $graphics.FillEllipse($border, $position, $position, $diameter, $diameter)
+                        $graphics.FillEllipse($badge, ($position + $inset), ($position + $inset),
+                            ($diameter - 2 * $inset), ($diameter - 2 * $inset))
+                    }
+                    finally {
+                        $badge.Dispose()
+                        $border.Dispose()
+                    }
+                }
+            }
+            finally {
+                $graphics.Dispose()
+            }
+
+            $stream = [System.IO.MemoryStream]::new()
+            try {
+                $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
+                return ,$stream.ToArray()
+            }
+            finally {
+                $stream.Dispose()
+            }
+        }
+        finally {
+            $bitmap.Dispose()
+        }
+    }
+    finally {
+        $source.Dispose()
+    }
+}
+
 $resolved = [System.IO.Path]::GetFullPath($OutputPath)
 $directory = [System.IO.Path]::GetDirectoryName($resolved)
 if (-not (Test-Path $directory)) { New-Item -ItemType Directory -Path $directory -Force | Out-Null }
 $sizes = [int[]]@(16, 24, 32, 48, 64, 128, 256)
+$pngResolved = [System.IO.Path]::GetFullPath($PngPath)
+$pngDirectory = [System.IO.Path]::GetDirectoryName($pngResolved)
+if (-not (Test-Path $pngDirectory)) { New-Item -ItemType Directory -Path $pngDirectory -Force | Out-Null }
+
+if ($Design -eq 'Fingerprint') {
+    # The checked-in PNGs are exports of the approved full-size and small-size SVGs.
+    $sourcePng = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\src\HardwareDashboard.UI\Assets\turing-insight-logo.png'))
+    if ($sourcePng -ne $pngResolved) {
+        [System.IO.File]::Copy($sourcePng, $pngResolved, $true)
+    }
+    $iconName = [System.IO.Path]::GetFileNameWithoutExtension($resolved)
+    $imageName = [System.IO.Path]::GetFileNameWithoutExtension($pngResolved)
+    $trayPngIndex = [Array]::IndexOf($sizes, 64)
+    foreach ($state in @('Normal', 'Warning', 'Critical')) {
+        $frames = [System.Collections.Generic.List[byte[]]]::new()
+        foreach ($size in $sizes) {
+            $frames.Add((New-FingerprintPng $size $state))
+        }
+
+        if ($state -eq 'Normal') {
+            $iconPath = $resolved
+        } else {
+            $suffix = $state.ToLowerInvariant()
+            $iconPath = Join-Path $directory "$iconName-$suffix.ico"
+            $statusPng = Join-Path $pngDirectory "$imageName-$suffix.png"
+            [System.IO.File]::WriteAllBytes($statusPng, $frames[$trayPngIndex])
+            Write-Output "Generated $statusPng"
+        }
+        ConvertTo-Ico ($frames.ToArray()) $sizes $iconPath
+        Write-Output "Generated $iconPath"
+    }
+    return
+}
+
 $imageList = [System.Collections.Generic.List[byte[]]]::new()
 foreach ($size in $sizes) { [void]$imageList.Add((New-LogoPng $size)) }
 $images = $imageList.ToArray()
 ConvertTo-Ico $images $sizes $resolved
-$pngResolved = [System.IO.Path]::GetFullPath($PngPath)
-$pngDirectory = [System.IO.Path]::GetDirectoryName($pngResolved)
-if (-not (Test-Path $pngDirectory)) { New-Item -ItemType Directory -Path $pngDirectory -Force | Out-Null }
 [System.IO.File]::WriteAllBytes($pngResolved, $images[$images.Count - 1])
 Write-Output "Generated $resolved ($((Get-Item $resolved).Length) bytes)"
 Write-Output "Generated $pngResolved ($((Get-Item $pngResolved).Length) bytes)"

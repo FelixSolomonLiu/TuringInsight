@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using Avalonia;
+using Avalonia.Layout;
 using HardwareDashboard.Contracts;
 
 namespace HardwareDashboard.Overlay.Controls;
@@ -13,6 +14,18 @@ namespace HardwareDashboard.Overlay.Controls;
 /// </summary>
 public static class GameHudLayoutSizing
 {
+    /// <summary>
+    /// Aligns the visible HUD content inside its intentionally stable, reserved
+    /// layout width. This prevents a compact HUD from looking left-shifted when
+    /// the user selects screen center or right.
+    /// </summary>
+    public static HorizontalAlignment ResolveContentAlignment(string position) => position switch
+    {
+        "TopCenter" => HorizontalAlignment.Center,
+        "TopRight" => HorizontalAlignment.Right,
+        _ => HorizontalAlignment.Left,
+    };
+
     public static Size ResolveDesignSize(GameOverlaySnapshot snapshot) => snapshot.Layout switch
     {
         "Vertical" => new Size(430, 132),
@@ -92,7 +105,7 @@ public static class GameHudLayoutSizing
         AddField(frequency, 7, ref characters, ref fields); // 4.00GHz
         AddField(power, 5, ref characters, ref fields); // 150W
         AddField(fans, 7, ref characters, ref fields); // 9999RPM
-        characters += Math.Max(0, fields - 1) * 3; // " / "
+        characters += Math.Max(0, fields - 1); // "/"
         return 28 + (characters * 7.8);
     }
 
@@ -106,7 +119,7 @@ public static class GameHudLayoutSizing
         AddField(utilization, 4, ref characters, ref fields);
         AddField(details, 15, ref characters, ref fields); // 13.9GB/15.9GB
         AddField(dataRate, 7, ref characters, ref fields); // 3.2GT/s
-        characters += Math.Max(0, fields - 1) * 3;
+        characters += Math.Max(0, fields - 1);
         return 30 + (characters * 7.8);
     }
 

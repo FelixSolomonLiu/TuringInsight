@@ -117,6 +117,37 @@ public sealed class ConfigurationBackupServiceTests
         }
     }
 
+    [Fact]
+    public void PrepareForAnotherMachine_PreservesLocalAccessAndSkipsUnknownSensors()
+    {
+        var copied = CreateBackup(DateTimeOffset.UtcNow);
+        copied = copied with
+        {
+            Preferences = copied.Preferences with
+            {
+                StartWithWindowsEnabled = true,
+                AgentIpcEnabled = true,
+                QuickOverview = new QuickOverviewPreferences(EdgeOffset: 0.9, Pinned: true),
+            },
+        };
+        var local = copied with { Preferences = DashboardUserPreferences.Default };
+
+        var result = copied.PrepareForAnotherMachine(local, new HashSet<string> { "local-sensor" });
+
+        Assert.Equal("Midnight", result.Preferences.Theme);
+        Assert.False(result.Preferences.StartWithWindowsEnabled);
+        Assert.False(result.Preferences.AgentIpcEnabled);
+        Assert.False(result.Preferences.QuickOverview!.Pinned);
+        Assert.Equal(QuickOverviewPreferences.Default.EdgeOffset, result.Preferences.QuickOverview.EdgeOffset);
+        Assert.Empty(result.SensorCatalog.FavoriteSensorIds);
+        Assert.Empty(result.SensorCatalog.SensorAliases);
+        Assert.Empty(result.AlertRules.Rules);
+
+        var matched = copied.PrepareForAnotherMachine(local, new HashSet<string> { "runtime/cpu/load" });
+        Assert.Single(matched.SensorCatalog.FavoriteSensorIds);
+        Assert.Single(matched.AlertRules.Rules);
+    }
+
     private static ConfigurationBackup CreateBackup(DateTimeOffset createdAt) => new(
         ConfigurationBackup.CurrentSchemaVersion,
         createdAt,

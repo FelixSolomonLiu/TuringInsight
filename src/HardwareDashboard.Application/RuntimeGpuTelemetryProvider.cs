@@ -165,7 +165,7 @@ public sealed class RuntimeGpuTelemetryProvider : IHardwareProvider, IDisposable
             capabilities |= HardwareCapability.Temperature;
         }
 
-        if (result.Supplemental?.PowerWatts.HasValue == true)
+        if (result.Supplemental?.PowerWatts is > 0)
         {
             capabilities |= HardwareCapability.Power;
         }
@@ -273,10 +273,12 @@ public sealed class RuntimeGpuTelemetryProvider : IHardwareProvider, IDisposable
         var power = OptionalReading(
             GpuPowerSensorId,
             supplemental?.PowerWatts,
-            0,
+            0.01,
             2_000,
             capturedAt,
-            supplemental?.PowerDiagnostic ?? "No supported GPU power query is available.");
+            supplemental?.PowerDiagnostic ?? (supplemental?.PowerWatts == 0
+                ? "GPU driver returned 0 W; this is not a usable board-power reading."
+                : "No supported GPU power query is available."));
         var graphicsClock = OptionalReading(
             GpuClockSensorId,
             supplemental?.GraphicsClockMegahertz,

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using HardwareDashboard.Domain;
 
@@ -13,6 +14,10 @@ public sealed class SamplingCoordinator
     private readonly ReadOnlyCollection<IHardwareProvider> _providers;
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _captureGate = new(1, 1);
+    private static readonly TimeSpan ProviderDeadline = TimeSpan.FromSeconds(2);
+    private readonly ConcurrentDictionary<string, Task<ProviderCapture>> _pendingCaptures = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, CachedProviderSnapshot> _lastSuccessfulCaptures =
+        new(StringComparer.Ordinal);
     private long _sequence = -1;
 
     public SamplingCoordinator(
@@ -165,13 +170,71 @@ public sealed class SamplingCoordinator
         }
     }
 
-    private static async Task<ProviderCapture> CaptureProviderAsync(
+    private async Task<ProviderCapture> CaptureProviderAsync(
         IHardwareProvider provider,
         CancellationToken cancellationToken)
     {
+        if (_pendingCaptures.TryGetValue(provider.Id, out var previous))
+        {
+            if (!previous.IsCompleted)
+            {
+                return ProviderTimedOut(provider, "Previous provider capture is still running.");
+            }
+
+            // A result that arrived after its deadline must not be accepted on a later tick.
+            _pendingCaptures.TryRemove(provider.Id, out _);
+        }
+
+        var collectedAt = _timeProvider.GetUtcNow();
+        var minimumInterval = TelemetrySamplingCadence.GetMinimumCollectionInterval(
+            provider.Id,
+            SamplingInterval);
+        if (_lastSuccessfulCaptures.TryGetValue(provider.Id, out var cached) &&
+            collectedAt >= cached.CollectedAt &&
+            collectedAt - cached.CollectedAt < minimumInterval)
+        {
+            return new ProviderCapture(provider, cached.Snapshot, null);
+        }
+
+        // Several hardware adapters do synchronous native work before returning a ValueTask.
+        // Start each adapter independently so one such call cannot block the other adapters.
+        var task = Task.Run(() => CaptureWithDeadlineAsync(provider, cancellationToken), CancellationToken.None);
+        _pendingCaptures[provider.Id] = task;
         try
         {
-            var snapshot = await provider.CaptureAsync(cancellationToken).ConfigureAwait(false);
+            var result = await task.WaitAsync(ProviderDeadline, _timeProvider, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (result.Snapshot is { } snapshot)
+            {
+                _lastSuccessfulCaptures[provider.Id] = new CachedProviderSnapshot(snapshot, collectedAt);
+            }
+
+            return result;
+        }
+        catch (TimeoutException)
+        {
+            return ProviderTimedOut(provider, "Provider exceeded its capture deadline.");
+        }
+        finally
+        {
+            if (task.IsCompleted)
+            {
+                _pendingCaptures.TryRemove(provider.Id, out _);
+            }
+        }
+    }
+
+    private async Task<ProviderCapture> CaptureWithDeadlineAsync(
+        IHardwareProvider provider,
+        CancellationToken cancellationToken)
+    {
+        using var deadline = new CancellationTokenSource(ProviderDeadline, _timeProvider);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token, cancellationToken);
+        try
+        {
+            linked.Token.ThrowIfCancellationRequested();
+            var snapshot = await provider.CaptureAsync(linked.Token).ConfigureAwait(false);
+            linked.Token.ThrowIfCancellationRequested();
             if (snapshot is null)
             {
                 throw new InvalidOperationException("Provider returned a null snapshot.");
@@ -179,14 +242,35 @@ public sealed class SamplingCoordinator
 
             return new ProviderCapture(provider, snapshot, null);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
         {
-            throw;
+            return ProviderTimedOut(provider, "Provider exceeded its capture deadline.");
         }
         catch (Exception exception)
         {
             return new ProviderCapture(provider, null, exception);
         }
+    }
+
+    private static ProviderCapture ProviderTimedOut(IHardwareProvider provider, string reason) =>
+        new(provider, null, new TimeoutException(reason));
+
+    /// <summary>
+    /// Releases disposable providers after sampling has stopped. Each adapter waits
+    /// only for its own in-flight capture before disposal.
+    /// </summary>
+    public Task DisposeProvidersWhenIdleAsync() =>
+        Task.WhenAll(_providers.OfType<IDisposable>().Select(DisposeProviderWhenIdleAsync));
+
+    private async Task DisposeProviderWhenIdleAsync(IDisposable disposable)
+    {
+        if (disposable is IHardwareProvider provider &&
+            _pendingCaptures.TryGetValue(provider.Id, out var pending))
+        {
+            await pending.ConfigureAwait(false);
+        }
+
+        disposable.Dispose();
     }
 
     private static string? FindCollision(
@@ -247,4 +331,8 @@ public sealed class SamplingCoordinator
         IHardwareProvider Provider,
         HardwareSnapshot? Snapshot,
         Exception? Error);
+
+    private sealed record CachedProviderSnapshot(
+        HardwareSnapshot Snapshot,
+        DateTimeOffset CollectedAt);
 }

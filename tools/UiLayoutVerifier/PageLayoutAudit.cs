@@ -48,9 +48,30 @@ internal static class PageLayoutAudit
                     window.Width = width;
                     window.Height = height;
                     Dispatcher.UIThread.RunJobs();
-                    PopulateRows(page, source);
+                    PopulateRows(page, source, english);
+                    if (page is ThermalPage)
+                    {
+                        page.FindControl<Expander>("FanCurveSimulationPanel")!.IsExpanded = true;
+                    }
+                    else if (page is SettingsPage)
+                    {
+                        page.FindControl<Border>("DiagnosticReportPreviewPanel")!.IsVisible = true;
+                    }
                     Dispatcher.UIThread.RunJobs();
                     var errors = Inspect(page).ToList();
+                    var texts = VisibleTexts(page);
+                    if (name is "SettingsPage" or "SensorsPage" or "CapabilitiesPage" or "HardwarePage" or "HistoryAlertsPage" &&
+                        texts.Any(text => text.FontSize < 10))
+                    {
+                        errors.Add("Dense page contains visible text smaller than 10 px.");
+                    }
+
+                    if (page is CapabilitiesPage && width >= 1280 &&
+                        page.FindControl<Border>("CapabilityMatrixPanel")!.Bounds.Height > 500)
+                    {
+                        errors.Add("Capabilities matrix is stretched beyond its content height.");
+                    }
+
                     if (page is SensorsPage)
                     {
                         var list = page.GetVisualDescendants().OfType<ListBox>().Single();
@@ -66,7 +87,6 @@ internal static class PageLayoutAudit
                         }
                     }
                     errors.AddRange(InspectTexts(window, VisibleTexts(window).Where(text => !text.GetVisualAncestors().OfType<UserControl>().Any(control => control.GetType().Namespace == typeof(OverviewPage).Namespace)).ToArray()));
-                    var texts = VisibleTexts(page);
                     var templateRows = page.GetVisualDescendants().OfType<ItemsControl>().Sum(control => control.ItemCount);
                     var title = window.FindControl<TextBlock>("PageTitle")!;
                     var description = window.FindControl<TextBlock>("PageDescription")!;
@@ -115,7 +135,10 @@ internal static class PageLayoutAudit
                         errors.Add("Clipping negative control was not detected.");
                     }
 
-                    results.Add(new { name = caseName, width, height, textBlocksChecked = texts.Length, templateRows, fillsViewport, detectsClipping, resizeRoundTripPassed, errors });
+                    var capabilityMatrixHeight = page is CapabilitiesPage
+                        ? page.FindControl<Border>("CapabilityMatrixPanel")?.Bounds.Height
+                        : null;
+                    results.Add(new { name = caseName, width, height, textBlocksChecked = texts.Length, templateRows, fillsViewport, detectsClipping, resizeRoundTripPassed, capabilityMatrixHeight, errors });
                     failures.AddRange(errors.Select(error => caseName + ": " + error));
                     window.RequestExplicitClose();
                 }
@@ -245,7 +268,8 @@ internal static class PageLayoutAudit
 
             var name = property.Groups[1].Value;
             return values.GetValueOrDefault(name, name.Contains("Source", StringComparison.Ordinal) ? "LOCAL LHM / READ ONLY"
-                : name.Contains("Status", StringComparison.Ordinal) || name.Contains("Description", StringComparison.Ordinal) ? english ? "Local operation; read-only telemetry; settings saved on this device." : "本地操作；只读遥测；设置保存在本机。"
+                : name.Contains("Status", StringComparison.Ordinal) ? english ? "READY / READ ONLY" : "就绪 / 只读"
+                : name.Contains("Description", StringComparison.Ordinal) ? english ? "Local operation; read-only telemetry; settings saved on this device." : "本地操作；只读遥测；设置保存在本机。"
                 : name.Contains("Toggle", StringComparison.Ordinal) ? english ? "Enabled" : "已启用"
                 : name.Contains("Capability", StringComparison.Ordinal) ? english ? "Available / read-only" : "可用 / 只读" : "--");
         }
@@ -355,11 +379,14 @@ internal static class PageLayoutAudit
         metadata[2].Text = values["LocalInventoryCapturedText"];
     }
 
-    private static void PopulateRows(UserControl page, XDocument source)
+    private static void PopulateRows(UserControl page, XDocument source, bool english)
     {
         var fixtures = SensorFixtures();
         var elements = source.Descendants().Where(element => element.Attribute("ItemsSource") != null && !element.Ancestors().Any(parent => parent.Name.LocalName == "DataTemplate")).ToArray();
-        var controls = page.GetVisualDescendants().OfType<ItemsControl>().ToArray();
+        // Logical descendants include controls hosted in collapsed expanders, while
+        // visual descendants do not. Source mapping must remain stable regardless of
+        // a review page's default disclosure state.
+        var controls = page.GetLogicalDescendants().OfType<ItemsControl>().ToArray();
         if (elements.Length != controls.Length)
         {
             throw new InvalidOperationException("Items fixture mapping mismatch.");
@@ -373,9 +400,12 @@ internal static class PageLayoutAudit
                 "{Binding FavoriteSensorReadings}" => fixtures.Take(3).ToArray(),
                 "{Binding LocalFixedDrives}" => new[] { new SystemDriveItemViewModel("C:\\ Windows / Local layout fixture", "999.9 GiB", "500.0 GiB available"), new SystemDriveItemViewModel("D:\\ Local layout fixture", "4.0 TiB", "2.0 TiB available") },
                 "{Binding LocalNetworkAdapters}" => new[] { new SystemNetworkItemViewModel("Intel Ethernet Connection I219-V / long adapter name fixture", "UP / ETHERNET", "10.0 Gbps") },
+                "{Binding LocalHardwareGroups}" => HardwareGroupFixtures(english),
                 "{Binding HardwareDevices}" => new[] { new HardwareDeviceItemViewModel("CPU", "Intel Core i9-14900K 24-Core Processor", "Intel / 14900K", "INVENTORY · TELEMETRY · TEMPERATURE · UTILIZATION · CLOCK · POWER", "/intelcpu/0/layout-fixture"), new HardwareDeviceItemViewModel("STORAGE", "Samsung SSD 990 PRO 4TB / long hardware name fixture", "Samsung / SSD 990 PRO", "INVENTORY · TEMPERATURE · UTILIZATION", "/storage/0/layout-fixture") },
                 "{Binding RecentAlertEventsView}" => new[] { new AlertEventItemViewModel("12:34:56", "CRITICAL", "Layout fixture: temperature is above the critical threshold; missing fan telemetry must not be represented as zero RPM."), new AlertEventItemViewModel("12:34:57", "WARNING", "Layout fixture: stale provider reading; recovery requires fresh samples.") },
+                "{Binding GameHudProfileNames}" => new[] { "ExampleGame-Win64-Shipping", "AnotherGame" },
                 "{Binding PersistentHistorySensors}" => new[] { new PersistentHistorySensorItemViewModel("fixture/temp", "CPU Package Temperature", "CPU Package Temperature", "CPU", SensorUnit.Celsius, "°C", DateTimeOffset.UtcNow) },
+                "{Binding FanCurvePreview.Points}" => new FanCurvePreviewModel().Points,
                 _ => throw new InvalidOperationException("Unknown fixture collection: " + elements[index].Attribute("ItemsSource")!.Value),
             };
             controls[index].IsVisible = true;
@@ -385,6 +415,18 @@ internal static class PageLayoutAudit
             }
         }
     }
+
+    private static SystemHardwareGroupViewModel[] HardwareGroupFixtures(bool english) =>
+    [
+        new(english ? "Processor" : "处理器", [new("AMD Ryzen 9 9950X 16-Core Processor", "16 cores · 32 threads · 5700 MHz max", false)]),
+        new(english ? "Motherboard" : "主板", [new("Example Vendor X870E Professional WiFi", "BIOS 9999", false)]),
+        new(english ? "Memory" : "内存", [new("Kingston Fury DDR5 module", "32 GiB · DDR5 · 6000 MT/s", false), new("Kingston Fury DDR5 module", "32 GiB · DDR5 · 6000 MT/s", false)]),
+        new(english ? "Graphics" : "显卡", [new("NVIDIA GeForce RTX 5090 / long graphics adapter fixture", "Driver 999.99", false)]),
+        new(english ? "Display" : "显示器", [new("Example 4K HDR Display", "EXM", false)]),
+        new(english ? "Storage" : "磁盘", [new("Samsung SSD 990 PRO 4TB", "3726 GiB · NVMe", false), new(english ? "Volume C:\\" : "卷 C:\\", "999.9 GiB · 500.0 GiB available", false)]),
+        new(english ? "Audio" : "声卡", [new("Realtek High Definition Audio", "Realtek · OK", false)]),
+        new(english ? "Network" : "网卡", [new("Intel Wi-Fi 7 BE200 320MHz", "Wireless · 2.4 Gbps · active", false)]),
+    ];
 
     private static SensorReadingItemViewModel[] SensorFixtures()
     {

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TuringInsight telemetry integration contract",
+  "version": "1.0",
+  "readOnly": true,
+  "sampling": {
+    "uiCadenceMilliseconds": 250,
+    "realProviderMinimumMilliseconds": 1000,
+    "staleDataMustBePreserved": true
+  },
+  "sensorIdentity": {
+    "verifiedCpuFanNames": ["CPU_FAN", "CPU FAN", "CPU_OPT"],
+    "cpuFanSensorIds": [
+      "lhm-runtime/cpu/aggregate/fan/cpu",
+      "lhm-loopback/cpu/aggregate/fan/cpu"
+    ],
+    "chassisFanSensorIds": [
+      "lhm-runtime/cooling/aggregate/fan/fastest",
+      "lhm-loopback/cooling/aggregate/fan/fastest"
+    ],
+    "rule": "Never use a generic chassis fan to populate a CPU fan field."
+  },
+  "qualityValues": ["Good", "Stale", "Unavailable", "Error"],
+  "providers": [
+    { "id": "runtime-system", "kind": "Windows OS read-only" },
+    { "id": "runtime-gpu", "kind": "GPU read-only" },
+    { "id": "runtime-lhm", "kind": "LibreHardwareMonitor direct read-only" },
+    { "id": "lhm-loopback", "kind": "LibreHardwareMonitor HTTP GET read-only" },
+    { "id": "runtime-lenovo-legion", "kind": "vendor firmware read-only" }
+  ]
+}

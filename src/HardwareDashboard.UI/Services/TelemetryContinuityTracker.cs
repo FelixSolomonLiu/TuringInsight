@@ -11,6 +11,13 @@ public sealed class TelemetryContinuityTracker
 {
     private DateTimeOffset? _previousCapturedAt;
 
+    /// <summary>
+    /// Starts a fresh acquisition baseline after an observed platform resume or a
+    /// deliberate provider restart. This avoids drawing a false trend segment
+    /// across a period in which the machine was suspended.
+    /// </summary>
+    public void Reset() => _previousCapturedAt = null;
+
     public TelemetryContinuityObservation Observe(
         DateTimeOffset capturedAt,
         TimeSpan expectedInterval)

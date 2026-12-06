@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 160 160">
+<title>图灵洞见 · 运行指纹托盘版</title>
+<defs>
+<mask id="B-tray-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="160" height="160">
+<rect width="160" height="160" fill="#fff"/>
+<path d="M29 142C19 126 17 105 24 83C33 55 52 36 77 34C101 31 122 45 124 68C127 93 110 117 87 130L60 147" fill="none" stroke="#000" stroke-linecap="round" stroke-width="10"/>
+<path d="M54 151C42 132 41 111 49 90C57 68 71 55 86 56C99 56 108 64 108 78C108 92 99 102 85 111L72 119" fill="none" stroke="#000" stroke-linecap="round" stroke-width="9"/>
+</mask>
+</defs>
+<g mask="url(#B-tray-mask)">
+<path fill="#50DDF8" fill-rule="evenodd" d="M81 13C110 10 135 24 144 50C155 80 140 115 112 135C102 142 91 147 81 147C48 148 19 131 12 105C3 76 16 46 40 28C51 20 66 15 81 13Z"/>
+</g>
+</svg>

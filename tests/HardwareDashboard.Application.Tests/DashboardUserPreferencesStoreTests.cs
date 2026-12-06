@@ -39,6 +39,93 @@ public sealed class DashboardUserPreferencesStoreTests
     }
 
     [Fact]
+    public void GameHudProfiles_RoundTripWithoutChangingGlobalSettings()
+    {
+        var path = TemporaryFilePath();
+        try
+        {
+            var store = new DashboardUserPreferencesStore(path);
+            var original = DashboardUserPreferences.Default with
+            {
+                GameOverlay = new GameOverlayPreferences(Position: "TopRight", ExcludedProcesses: "browser"),
+                GameHudProfiles = [
+                    new("Example.exe", false, new GameOverlayPreferences(Position: "TopCenter", ShowCpu: false)),
+                    new("EXAMPLE", true, new GameOverlayPreferences(Position: "TopLeft")),
+                ],
+            };
+            Assert.True(store.Save(original).Saved);
+            var result = store.Load();
+            Assert.True(result.LoadedFromDisk);
+            Assert.Equal("TopRight", result.Preferences.GameOverlay!.Position);
+            Assert.Equal("browser", result.Preferences.GameOverlay.ExcludedProcesses);
+            var profile = Assert.Single(result.Preferences.GameHudProfiles!);
+            Assert.Equal("Example", profile.ProcessName);
+            Assert.False(profile.DisplayEnabled);
+            Assert.False(profile.Appearance.ShowCpu);
+            Assert.Equal("TopCenter", profile.Appearance.Position);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void QuickOverview_RoundTripsEdgeDockAndShortcutSettings()
+    {
+        var path = TemporaryFilePath();
+        try
+        {
+            var store = new DashboardUserPreferencesStore(path);
+            var expected = DashboardUserPreferences.Default with
+            {
+                QuickOverview = new QuickOverviewPreferences(
+                    Enabled: true,
+                    EdgeDockEnabled: true,
+                    HoverExpandEnabled: true,
+                    AutoCollapseEnabled: false,
+                    Pinned: true,
+                    Edge: "Top",
+                    EdgeOffset: 0.72,
+                    AllowDuringGame: false,
+                    Shortcut: "CtrlAltSpace",
+                    Layout: "TrendFirst",
+                    EdgeHandleStyle: "ContourTab"),
+            };
+
+            Assert.True(store.Save(expected).Saved);
+            var loaded = store.Load();
+
+            Assert.True(loaded.LoadedFromDisk, loaded.Diagnostic);
+            Assert.Equal(expected.Normalize().QuickOverview, loaded.Preferences.QuickOverview);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
+    [Fact]
+    public void QuickOverview_InvalidSavedGeometryAndShortcutAreNormalized()
+    {
+        var source = DashboardUserPreferences.Default with
+        {
+            QuickOverview = new QuickOverviewPreferences(
+                Enabled: false, Pinned: true, Edge: "Unknown", EdgeOffset: double.NaN,
+                Shortcut: "Unknown", Layout: "Unknown", EdgeHandleStyle: "Unknown"),
+        };
+
+        var normalized = source.Normalize().QuickOverview!;
+
+        Assert.False(normalized.Pinned);
+        Assert.Equal("Right", normalized.Edge);
+        Assert.Equal(0.18, normalized.EdgeOffset);
+        Assert.Equal("CtrlShiftSpace", normalized.Shortcut);
+        Assert.Equal("Compact", normalized.Layout);
+        Assert.Equal("LightSeam", normalized.EdgeHandleStyle);
+    }
+
+    [Fact]
     public void SaveThenLoad_PersistsLanguageAndRememberedMinimizeChoice()
     {
         var path = TemporaryFilePath();
@@ -279,6 +366,20 @@ public sealed class DashboardUserPreferencesStoreTests
 
         Assert.Equal(GameOverlayPreferences.Default, normalized.GameOverlay);
         Assert.False(normalized.GameOverlay!.Enabled);
+    }
+
+    [Fact]
+    public void GameOverlayProcessFilters_NormalizeNamesAndGiveExclusionsPriority()
+    {
+        var preferences = new GameOverlayPreferences(
+            IncludedProcesses: " game.exe, GAME , other.exe ",
+            ExcludedProcesses: "game.exe").Normalize();
+
+        Assert.Equal("game, other", preferences.IncludedProcesses);
+        Assert.Equal("game", preferences.ExcludedProcesses);
+        Assert.False(preferences.IsProcessEligible("GAME.EXE"));
+        Assert.True(preferences.IsProcessEligible("other"));
+        Assert.False(preferences.IsProcessEligible("unlisted.exe"));
     }
 
     [Fact]
