@@ -73,8 +73,8 @@ public sealed class UiLayoutContractTests
         Assert.Contains("SelectedIndex=\"{Binding SelectedLiveLoadRangeIndex, Mode=TwoWay}\"", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("CommandParameter=\"30\"", xaml, StringComparison.Ordinal);
         Assert.Contains("!QuickRangeSelector.IsDropDownOpen", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("CpuCoolingFanRpmText", xaml, StringComparison.Ordinal);
-        Assert.DoesNotContain("GpuFanRpmOnlyText", xaml, StringComparison.Ordinal);
+        Assert.Contains("IsVisible=\"{Binding ShowQuickOverviewCpuFan}\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("IsVisible=\"{Binding ShowQuickOverviewGpuFan}\"", xaml, StringComparison.Ordinal);
 
         var metricMotion = ReadSource("src", "HardwareDashboard.Overlay", "Animation", "MetricMotionController.cs");
         Assert.Contains("1000d / 60d", metricMotion, StringComparison.Ordinal);

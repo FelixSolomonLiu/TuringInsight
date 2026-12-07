@@ -418,14 +418,14 @@ internal static class PageLayoutAudit
 
     private static SystemHardwareGroupViewModel[] HardwareGroupFixtures(bool english) =>
     [
-        new(english ? "Processor" : "处理器", [new("AMD Ryzen 9 9950X 16-Core Processor", "16 cores · 32 threads · 5700 MHz max", false)]),
-        new(english ? "Motherboard" : "主板", [new("Example Vendor X870E Professional WiFi", "BIOS 9999", false)]),
-        new(english ? "Memory" : "内存", [new("Kingston Fury DDR5 module", "32 GiB · DDR5 · 6000 MT/s", false), new("Kingston Fury DDR5 module", "32 GiB · DDR5 · 6000 MT/s", false)]),
-        new(english ? "Graphics" : "显卡", [new("NVIDIA GeForce RTX 5090 / long graphics adapter fixture", "Driver 999.99", false)]),
-        new(english ? "Display" : "显示器", [new("Example 4K HDR Display", "EXM", false)]),
-        new(english ? "Storage" : "磁盘", [new("Samsung SSD 990 PRO 4TB", "3726 GiB · NVMe", false), new(english ? "Volume C:\\" : "卷 C:\\", "999.9 GiB · 500.0 GiB available", false)]),
-        new(english ? "Audio" : "声卡", [new("Realtek High Definition Audio", "Realtek · OK", false)]),
-        new(english ? "Network" : "网卡", [new("Intel Wi-Fi 7 BE200 320MHz", "Wireless · 2.4 Gbps · active", false)]),
+        new(english ? "Processor" : "处理器", [new("AMD Ryzen 9 9950X 16-Core Processor", "16 cores · 32 threads · 5700 MHz max", false)], HardwareInventoryCategory.Processor),
+        new(english ? "Motherboard" : "主板", [new("Example Vendor X870E Professional WiFi", "BIOS 9999", false)], HardwareInventoryCategory.Motherboard),
+        new(english ? "Memory" : "内存", [new("Kingston Fury DDR5 module", "32 GiB · DDR5 · 6000 MT/s", false), new("Kingston Fury DDR5 module", "32 GiB · DDR5 · 6000 MT/s", false)], HardwareInventoryCategory.Memory),
+        new(english ? "Graphics" : "显卡", [new("NVIDIA GeForce RTX 5090 / long graphics adapter fixture", "Driver 999.99", false)], HardwareInventoryCategory.Graphics),
+        new(english ? "Display" : "显示器", [new("Example 4K HDR Display", "EXM", false)], HardwareInventoryCategory.Display),
+        new(english ? "Storage" : "磁盘", [new("Samsung SSD 990 PRO 4TB", "3726 GiB · NVMe", false), new(english ? "Volume C:\\" : "卷 C:\\", "999.9 GiB · 500.0 GiB available", false)], HardwareInventoryCategory.Storage),
+        new(english ? "Audio" : "声卡", [new("Realtek High Definition Audio", "Realtek · OK", false)], HardwareInventoryCategory.Audio),
+        new(english ? "Network" : "网卡", [new("Intel Wi-Fi 7 BE200 320MHz", "Wireless · 2.4 Gbps · active", false)], HardwareInventoryCategory.Network),
     ];
 
     private static SensorReadingItemViewModel[] SensorFixtures()
