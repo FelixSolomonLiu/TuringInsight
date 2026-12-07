@@ -12,7 +12,7 @@ public static class TelemetryColorTokens
     public const string Gpu = "#B66CFF";
     public const string Memory = "#7CFF6B";
     public const string Disk = "#FF8A34";
-    public const string Network = "#397BFF";
+    public const string Network = "#66A4FF";
     public const string Fan = "#FF4FA3";
     public const string Power = "#FFE066";
     public const string Frame = "#F4F7FB";

@@ -80,6 +80,7 @@ $payloadDocuments = @(
     @{ Source = 'NOTICE'; Destination = 'NOTICE' },
     @{ Source = 'THIRD_PARTY.md'; Destination = 'THIRD_PARTY.md' },
     @{ Source = 'LICENSES\PresentMon-MIT.txt'; Destination = 'LICENSES\PresentMon-MIT.txt' },
+    @{ Source = 'LICENSES\Lucide-ISC.txt'; Destination = 'LICENSES\Lucide-ISC.txt' },
     @{ Source = 'LICENSES\IBM-Plex-OFL-1.1.txt'; Destination = 'LICENSES\IBM-Plex-OFL-1.1.txt' },
     @{ Source = 'LICENSES\Noto-CJK-OFL-1.1.txt'; Destination = 'LICENSES\Noto-CJK-OFL-1.1.txt' },
     @{ Source = 'docs\font-assets-v1.md'; Destination = 'FONT_ASSETS.md' },
@@ -118,7 +119,7 @@ if (Test-Path -LiteralPath $executionStatus -PathType Leaf) {
     Copy-Item -LiteralPath $executionStatus -Destination (Join-Path $payload 'EXECUTION_STATUS.md')
 }
 
-foreach ($requiredFile in @('TuringInsight.exe', 'TuringInsight.Agent.exe', 'TuringInsight.Overlay.exe', 'Tools\PresentMon\PresentMon-2.6.0-x64.exe', 'LICENSES\PresentMon-MIT.txt', 'LICENSES\IBM-Plex-OFL-1.1.txt', 'LICENSES\Noto-CJK-OFL-1.1.txt', 'FONT_ASSETS.md', '打开说明.txt')) {
+foreach ($requiredFile in @('TuringInsight.exe', 'TuringInsight.Agent.exe', 'TuringInsight.Overlay.exe', 'Tools\PresentMon\PresentMon-2.6.0-x64.exe', 'LICENSES\PresentMon-MIT.txt', 'LICENSES\Lucide-ISC.txt', 'LICENSES\IBM-Plex-OFL-1.1.txt', 'LICENSES\Noto-CJK-OFL-1.1.txt', 'FONT_ASSETS.md', '打开说明.txt')) {
     if (-not (Test-Path -LiteralPath (Join-Path $payload $requiredFile) -PathType Leaf)) {
         throw "Required portable payload file was not produced: $requiredFile"
     }

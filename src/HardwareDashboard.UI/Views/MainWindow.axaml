@@ -28,8 +28,8 @@
         <SolidColorBrush x:Key="PanelBrush" Color="#0B1217" />
         <SolidColorBrush x:Key="HairlineBrush" Color="#1B2A33" />
         <SolidColorBrush x:Key="TextBrush" Color="#E8F4F8" />
-        <SolidColorBrush x:Key="MutedBrush" Color="#7695A4" />
-        <SolidColorBrush x:Key="DimBrush" Color="#7C9EAD" />
+        <SolidColorBrush x:Key="MutedBrush" Color="#9AB3BF" />
+        <SolidColorBrush x:Key="DimBrush" Color="#A0B9C4" />
         <SolidColorBrush x:Key="AccentBrush" Color="#50DDF8" />
         <SolidColorBrush x:Key="AccentDimBrush" Color="#153841" />
         <SolidColorBrush x:Key="SuccessBrush" Color="#45E6A8" />
@@ -41,8 +41,8 @@
         <SolidColorBrush x:Key="DiskActivityBrush" Color="#FF8A34" />
         <SolidColorBrush x:Key="DiskReadBrush" Color="#FF8A34" />
         <SolidColorBrush x:Key="DiskWriteBrush" Color="#FF8A34" />
-        <SolidColorBrush x:Key="NetworkReceiveBrush" Color="#397BFF" />
-        <SolidColorBrush x:Key="NetworkTransmitBrush" Color="#397BFF" />
+        <SolidColorBrush x:Key="NetworkReceiveBrush" Color="#66A4FF" />
+        <SolidColorBrush x:Key="NetworkTransmitBrush" Color="#66A4FF" />
         <SolidColorBrush x:Key="FanBrush" Color="#FF4FA3" />
         <SolidColorBrush x:Key="PowerBrush" Color="#FFE066" />
         <SolidColorBrush x:Key="FrameBrush" Color="#F4F7FB" />
@@ -69,8 +69,8 @@
         <DropShadowEffect x:Key="DiskActivityGlowEffect" Color="#FF8A34" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.18" />
         <DropShadowEffect x:Key="DiskReadGlowEffect" Color="#FF8A34" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.18" />
         <DropShadowEffect x:Key="DiskWriteGlowEffect" Color="#FF8A34" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.18" />
-        <DropShadowEffect x:Key="NetworkReceiveGlowEffect" Color="#397BFF" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.22" />
-        <DropShadowEffect x:Key="NetworkTransmitGlowEffect" Color="#397BFF" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.22" />
+        <DropShadowEffect x:Key="NetworkReceiveGlowEffect" Color="#66A4FF" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.22" />
+        <DropShadowEffect x:Key="NetworkTransmitGlowEffect" Color="#66A4FF" BlurRadius="1" OffsetX="0" OffsetY="0" Opacity="0.22" />
     </Window.Resources>
 
     <Window.Styles>
@@ -151,8 +151,9 @@
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
         </Style>
         <Style Selector="Button.nav:pointerover">
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
@@ -160,9 +161,10 @@
         </Style>
         <Style Selector="Button.nav.active">
             <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
-            <Setter Property="Background" Value="{StaticResource InteractiveBrush}" />
-            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
-            <Setter Property="BorderThickness" Value="2,0,0,0" />
+        </Style>
+        <Style Selector="Button.nav.active:pointerover">
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Background" Value="Transparent" />
         </Style>
         <Style Selector="Button.nav:focus-visible">
             <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
@@ -329,72 +331,85 @@
             <Border Grid.Column="0" Background="{StaticResource SidebarBrush}"
                     BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,0">
                 <Grid RowDefinitions="Auto,*,Auto">
-                    <StackPanel Grid.Row="0" Margin="12,18,12,0" Spacing="6">
+                    <Grid Grid.Row="0">
+                      <Border x:Name="NavigationIndicator" Width="48" Height="48" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="{Binding NavigationIndicatorMargin}" Background="{StaticResource AccentDimBrush}" CornerRadius="10" IsHitTestVisible="False">
+                        <Border.Transitions><Transitions><ThicknessTransition Property="Margin" Duration="0:0:0.22" Easing="CubicEaseInOut" /></Transitions></Border.Transitions>
+                      </Border>
+                    <StackPanel Margin="12,18,12,0" Spacing="6">
                         <Button Classes="nav"
                                 AutomationProperties.Name="{Binding Text[NavOverview]}"
                                 Classes.active="{Binding IsOverviewPage}"
                                 Command="{Binding SelectPageCommand}" CommandParameter="Overview"
                                 ToolTip.Tip="{Binding Text[NavOverview]}">
-                            <Path Data="M3,3H10V10H3ZM14,3H21V10H14ZM3,14H10V21H3ZM14,14H21V21H14Z"
-                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            <Canvas Width="24" Height="24"><Path Width="24" Height="24" Stretch="None"
+                                  Data="M5 3H9A2 2 0 0 1 11 5V9A2 2 0 0 1 9 11H5A2 2 0 0 1 3 9V5A2 2 0 0 1 5 3ZM15 3H19A2 2 0 0 1 21 5V9A2 2 0 0 1 19 11H15A2 2 0 0 1 13 9V5A2 2 0 0 1 15 3ZM5 13H9A2 2 0 0 1 11 15V19A2 2 0 0 1 9 21H5A2 2 0 0 1 3 19V15A2 2 0 0 1 5 13ZM15 13H19A2 2 0 0 1 21 15V19A2 2 0 0 1 19 21H15A2 2 0 0 1 13 19V15A2 2 0 0 1 15 13Z"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Fill="Transparent" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas>
                         </Button>
                         <Button Classes="nav"
                                 AutomationProperties.Name="{Binding Text[Performance]}"
                                 Classes.active="{Binding IsPerformancePage}"
                                 Command="{Binding SelectPageCommand}" CommandParameter="Performance"
                                 ToolTip.Tip="{Binding Text[Performance]}">
-                            <Path Data="M3,18 8,13 12,16 18,7 21,10 M3,21H21"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" StrokeLineCap="Round" />
+                            <Canvas Width="24" Height="24"><Path Width="24" Height="24" Stretch="None"
+                                  Data="M12 16V21M16 14.639V21M20 10.656V21M22 3L13.354 11.646A0.5 0.5 0 0 1 12.646 11.646L9.354 8.354A0.5 0.5 0 0 0 8.647 8.354L2 15M4 18.463V21M8 14.656V21"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Fill="Transparent" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas>
                         </Button>
                         <Button Classes="nav"
                                 AutomationProperties.Name="{Binding Text[NavThermal]}"
                                 Classes.active="{Binding IsThermalPage}"
                                 Command="{Binding SelectPageCommand}" CommandParameter="Thermal"
                                 ToolTip.Tip="{Binding Text[NavThermal]}">
-                            <Path Data="M12,3C7,8 7,11 9,14 10,12 11,11 13,9 17,13 18,16 16,19 14,22 9,22 7,18 4,12 8,7 12,3ZM12,15A3,3 0 1 0 12,21A3,3 0 1 0 12,15"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" Fill="Transparent" />
+                            <Canvas Width="24" Height="24"><Path Width="24" Height="24" Stretch="None"
+                                  Data="M14 4V14.54A4 4 0 1 1 10 14.54V4A2 2 0 0 1 14 4Z"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Fill="Transparent" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas>
                         </Button>
                         <Button Classes="nav"
                                 AutomationProperties.Name="{Binding Text[NavHardware]}"
                                 Classes.active="{Binding IsHardwarePage}"
                                 Command="{Binding SelectPageCommand}" CommandParameter="Hardware"
                                 ToolTip.Tip="{Binding Text[NavHardware]}">
-                            <Path Data="M6,4H18V20H6ZM9,1V4M15,1V4M9,20V23M15,20V23M3,9H6M3,15H6M18,9H21M18,15H21M9,9H15V15H9Z"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" Fill="Transparent" />
+                            <Canvas Width="24" Height="24"><Path Width="24" Height="24" Stretch="None"
+                                  Data="M12 20V22M12 2V4M17 20V22M17 2V4M2 12H4M2 17H4M2 7H4M20 12H22M20 17H22M20 7H22M7 20V22M7 2V4M6 4H18A2 2 0 0 1 20 6V18A2 2 0 0 1 18 20H6A2 2 0 0 1 4 18V6A2 2 0 0 1 6 4ZM9 8H15A1 1 0 0 1 16 9V15A1 1 0 0 1 15 16H9A1 1 0 0 1 8 15V9A1 1 0 0 1 9 8Z"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Fill="Transparent" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas>
                         </Button>
                         <Button Classes="nav"
                                 AutomationProperties.Name="{Binding Text[NavSensors]}"
                                 Classes.active="{Binding IsSensorsPage}"
                                 Command="{Binding SelectPageCommand}" CommandParameter="Sensors"
                                 ToolTip.Tip="{Binding Text[NavSensors]}">
-                            <Path Data="M12,3A9,9 0 1 0 12,21A9,9 0 1 0 12,3M12,8A4,4 0 1 0 12,16A4,4 0 1 0 12,8M12,3V6M12,18V21M3,12H6M18,12H21"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" Fill="Transparent" StrokeLineCap="Round" />
+                            <Canvas Width="24" Height="24"><Path Width="24" Height="24" Stretch="None"
+                                  Data="M19.07 4.93A10 10 0 0 0 6.99 3.34M4 6H4.01M2.29 9.62A10 10 0 1 0 21.31 8.35M16.24 7.76A6 6 0 1 0 8.23 16.67M12 18H12.01M17.99 11.66A6 6 0 0 1 15.77 16.67M14 12A2 2 0 1 1 10 12A2 2 0 1 1 14 12ZM13.41 10.59L19.07 4.93"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Fill="Transparent" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas>
                         </Button>
                         <Button Classes="nav"
                                 AutomationProperties.Name="{Binding Text[NavCapabilities]}"
                                 Classes.active="{Binding IsCapabilitiesPage}"
                                 Command="{Binding SelectPageCommand}" CommandParameter="Capabilities"
                                 ToolTip.Tip="{Binding Text[NavCapabilities]}">
-                            <Path Data="M12,3A9,9 0 1 0 12,21A9,9 0 1 0 12,3M12,10V17M12,7V8"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" Fill="Transparent" StrokeLineCap="Round" />
+                            <Canvas Width="24" Height="24"><Path Width="24" Height="24" Stretch="None"
+                                  Data="M10.586 5.414L5.414 10.586M18.586 13.414L13.414 18.586M6 12H18M14 20A2 2 0 1 1 10 20A2 2 0 1 1 14 20ZM14 4A2 2 0 1 1 10 4A2 2 0 1 1 14 4ZM22 12A2 2 0 1 1 18 12A2 2 0 1 1 22 12ZM6 12A2 2 0 1 1 2 12A2 2 0 1 1 6 12Z"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Fill="Transparent" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas>
                         </Button>
                         <Button Classes="nav"
                                 AutomationProperties.Name="{Binding Text[NavHistory]}"
                                 Classes.active="{Binding IsHistoryPage}"
                                 Command="{Binding SelectPageCommand}" CommandParameter="History"
                                 ToolTip.Tip="{Binding Text[NavHistory]}">
-                            <Path Data="M18,9A6,6 0 0 0 6,9C6,16 3,16 3,20H21C21,16 18,16 18,9ZM9,21H15"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" Fill="Transparent" StrokeLineCap="Round" />
+                            <Canvas Width="24" Height="24"><Path Width="24" Height="24" Stretch="None"
+                                  Data="M12 6V12L14.229 13.114M13.265 21.92A10 10 0 1 1 21.83 13.847M15 18H21M18 15L15 18L18 21"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Fill="Transparent" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas>
                         </Button>
                         <Button Classes="nav"
                                 AutomationProperties.Name="{Binding Text[NavSettings]}"
                                 Classes.active="{Binding IsSettingsPage}"
                                 Command="{Binding SelectPageCommand}" CommandParameter="Settings"
                                 ToolTip.Tip="{Binding Text[NavSettings]}">
-                            <Path Data="M12,3V6M12,18V21M3,12H6M18,12H21M5.6,5.6 7.7,7.7M16.3,16.3 18.4,18.4M18.4,5.6 16.3,7.7M7.7,16.3 5.6,18.4M12,8A4,4 0 1 0 12,16A4,4 0 1 0 12,8"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.8" Fill="Transparent" StrokeLineCap="Round" />
+                            <Canvas Width="24" Height="24"><Path Width="24" Height="24" Stretch="None"
+                                  Data="M10 5H3M12 19H3M14 3V7M16 17V21M21 12H12M21 19H16M21 5H14M8 10V14M8 12H3"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Fill="Transparent" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas>
                         </Button>
                     </StackPanel>
+                    </Grid>
                     <Grid Grid.Row="2" Margin="12,0,12,18" ToolTip.Tip="{Binding ProviderDisplayName}">
                         <Ellipse Width="8" Height="8" Classes="provider-status"
                                  Classes.healthy="{Binding IsProviderHealthy}"
@@ -407,7 +422,7 @@
 
             <Grid Grid.Column="1" Margin="30,12,30,20"
                   RowDefinitions="Auto,*" RowSpacing="12">
-                <Grid Grid.Row="0" RowDefinitions="Auto,Auto" RowSpacing="6">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="20">
                     <StackPanel Spacing="4">
                         <TextBlock x:Name="PageTitle" Text="{Binding CurrentPageTitle}" Classes="page-title"
                                    FontSize="25" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
@@ -415,7 +430,7 @@
                                    IsVisible="{Binding !IsOverviewPage}"
                                    TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" />
                     </StackPanel>
-                    <StackPanel x:Name="PageHeaderMetadata" Grid.Row="1" Orientation="Horizontal" Spacing="11"
+                    <StackPanel x:Name="PageHeaderMetadata" Grid.Column="1" Orientation="Horizontal" Spacing="11"
                                 VerticalAlignment="Center" HorizontalAlignment="Right"
                                 IsVisible="{Binding HasPageHeaderMetadata}">
                         <TextBlock Text="{Binding LocalMachineText}" Classes="mono muted" FontSize="11" ToolTip.Tip="{Binding LocalMachineText}" />

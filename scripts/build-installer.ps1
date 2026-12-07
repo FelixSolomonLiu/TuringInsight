@@ -58,7 +58,8 @@ foreach ($requiredFile in @(
     'LICENSE',
     'NOTICE',
     'THIRD_PARTY.md',
-    'LICENSES\PresentMon-MIT.txt')) {
+    'LICENSES\PresentMon-MIT.txt',
+    'LICENSES\Lucide-ISC.txt')) {
     $requiredPath = Join-Path $payload $requiredFile
     if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
         throw "Required installer payload file is missing: $requiredPath"

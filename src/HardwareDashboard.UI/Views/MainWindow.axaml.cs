@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -29,8 +30,8 @@ public partial class MainWindow : Window
                 ["PanelBrush"] = "#0B1217",
                 ["HairlineBrush"] = "#1B2A33",
                 ["TextBrush"] = "#E8F4F8",
-                ["MutedBrush"] = "#7695A4",
-                ["DimBrush"] = "#7C9EAD",
+                ["MutedBrush"] = "#9AB3BF",
+                ["DimBrush"] = "#A0B9C4",
                 ["AccentBrush"] = "#50DDF8",
                 ["AccentDimBrush"] = "#153841",
                 ["HeaderBrush"] = "#080D11",
@@ -50,8 +51,8 @@ public partial class MainWindow : Window
                 ["PanelBrush"] = "#0B1728",
                 ["HairlineBrush"] = "#233A57",
                 ["TextBrush"] = "#EAF2FF",
-                ["MutedBrush"] = "#8298B9",
-                ["DimBrush"] = "#8AA5C8",
+                ["MutedBrush"] = "#A1B6D3",
+                ["DimBrush"] = "#A7BED9",
                 ["AccentBrush"] = "#57A5FF",
                 ["AccentDimBrush"] = "#193A6A",
                 ["HeaderBrush"] = "#081323",
@@ -71,8 +72,8 @@ public partial class MainWindow : Window
                 ["PanelBrush"] = "#171320",
                 ["HairlineBrush"] = "#342A44",
                 ["TextBrush"] = "#F5F0FA",
-                ["MutedBrush"] = "#AD9FBE",
-                ["DimBrush"] = "#BDAFD0",
+                ["MutedBrush"] = "#C2B3CE",
+                ["DimBrush"] = "#C7BBD5",
                 ["AccentBrush"] = "#B691FF",
                 ["AccentDimBrush"] = "#3B2859",
                 ["HeaderBrush"] = "#120F19",
@@ -181,6 +182,11 @@ public partial class MainWindow : Window
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
+        if (OperatingSystem.IsWindows() &&
+            SystemParametersInfo(0x1042, 0, out var animationsEnabled, 0) && !animationsEnabled)
+        {
+            NavigationIndicator.Transitions = null;
+        }
         RestoreWindowPlacement();
         FitInitialSizeToWorkingArea();
         if (StartHidden && ShouldMinimizeToTray?.Invoke() == true)
@@ -188,6 +194,10 @@ public partial class MainWindow : Window
             Hide();
         }
     }
+
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SystemParametersInfo(uint action, uint parameter, [MarshalAs(UnmanagedType.Bool)] out bool value, uint flags);
 
     /// <summary>
     /// Keeps the initial 1440×900 command-center canvas inside the usable primary
@@ -248,7 +258,6 @@ public partial class MainWindow : Window
                     {
                         var result = await RequestMinimizePrompt();
                         ApplyMinimizePromptResult?.Invoke(result);
-                        _minimizePromptInFlight = false;
                         if (result.Action == MinimizeToTrayPromptAction.MinimizeToTray)
                         {
                             Hide();
@@ -258,10 +267,14 @@ public partial class MainWindow : Window
                             WindowState = WindowState.Minimized;
                         }
                     }
-                    catch
+                    catch (Exception exception)
+                    {
+                        ApplicationRuntimeLog.Write("MinimizePrompt", exception);
+                        WindowState = WindowState.Minimized;
+                    }
+                    finally
                     {
                         _minimizePromptInFlight = false;
-                        WindowState = WindowState.Normal;
                     }
                 });
                 return;
@@ -293,6 +306,11 @@ public partial class MainWindow : Window
 
     private void OnThemeViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MainViewModel.SelectedPage))
+        {
+            PageScrollViewer.Offset = default;
+        }
+
         if (e.PropertyName == nameof(MainViewModel.SelectedTheme) &&
             sender is MainViewModel viewModel)
         {

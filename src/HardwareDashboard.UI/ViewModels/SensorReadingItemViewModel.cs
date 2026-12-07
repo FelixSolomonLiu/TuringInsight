@@ -58,6 +58,11 @@ public sealed partial class SensorReadingItemViewModel : ObservableObject
     public bool IsGood { get; }
     public bool IsProblem { get; }
     public bool IsEstimated => Quality == "ESTIMATED";
+    public bool IsStale => Quality == "STALE";
+    public bool IsUnavailable => Quality == "UNAVAILABLE";
+    public bool IsError => Quality == "ERROR";
+    public bool IsWarningQuality => IsEstimated || IsStale;
+    public bool IsErrorQuality => IsUnavailable || IsError;
     public bool IsCpuDevice => DeviceKind == "CPU";
     public bool IsGpuDevice => DeviceKind == "GPU";
     public bool IsMemoryDevice => DeviceKind == "MEMORY";

@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="920" viewBox="0 0 1440 920" role="img" aria-labelledby="title desc">
+  <title id="title">TuringInsight 导航图标系统 v1.1</title>
+  <desc id="desc">左侧导航栏样板、八个精修功能图标、24像素网格、安全区、笔画与状态颜色规范。</desc>
+  <defs>
+    <style>
+      .bg{fill:#070B0E}.panel{fill:#0B1217;stroke:#1B2A33;stroke-width:1}.sidebar{fill:#080E12;stroke:#1B2A33;stroke-width:1}
+      .title{fill:#E8F4F8;font:600 28px 'IBM Plex Sans','Noto Sans CJK SC','Microsoft YaHei UI',sans-serif}
+      .subtitle{fill:#8DAAB6;font:400 15px 'IBM Plex Sans','Noto Sans CJK SC','Microsoft YaHei UI',sans-serif}
+      .head{fill:#E8F4F8;font:600 17px 'IBM Plex Sans','Noto Sans CJK SC','Microsoft YaHei UI',sans-serif}
+      .label{fill:#E8F4F8;font:500 15px 'IBM Plex Sans','Noto Sans CJK SC','Microsoft YaHei UI',sans-serif}
+      .meta{fill:#8DAAB6;font:400 12px 'IBM Plex Mono','Microsoft YaHei UI',monospace}
+      .muted{fill:#7C9EAD}.accent{fill:#50DDF8}.stroke-muted{color:#7C9EAD}.stroke-active{color:#50DDF8}
+      .glyph{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+      .grid{fill:none;stroke:#28404B;stroke-width:1;stroke-dasharray:3 3}.safe{fill:#50DDF8;fill-opacity:.06;stroke:#50DDF8;stroke-width:.8;stroke-dasharray:2 2}
+      .sample{fill:#101D25;stroke:#243A46;stroke-width:1}.activebg{fill:#0C171D;stroke:#24434F;stroke-width:1}
+      .tag{fill:#14242C;stroke:#27434F;stroke-width:1}.tagtext{fill:#C8DDE5;font:500 13px 'IBM Plex Sans','Noto Sans CJK SC','Microsoft YaHei UI',sans-serif}
+    </style>
+    <symbol id="overview" viewBox="0 0 24 24"><path class="glyph" d="M4 4H10V10H4ZM14 4H20V10H14ZM4 14H10V20H4ZM14 14H20V20H14Z"/></symbol>
+    <symbol id="performance" viewBox="0 0 24 24"><path class="glyph" d="M4 16L8 12L11 14L16 6L20 9M4 19H20"/></symbol>
+    <symbol id="thermal" viewBox="0 0 24 24"><path class="glyph" d="M10 14V6.5A2 2 0 0 1 14 6.5V14A5 5 0 1 1 10 14ZM12 8V16"/></symbol>
+    <symbol id="hardware" viewBox="0 0 24 24"><path class="glyph" d="M7 7H17V17H7ZM10 10H14V14H10ZM4 8H7M4 12H7M4 16H7M17 8H20M17 12H20M17 16H20M8 4V7M12 4V7M16 4V7M8 17V20M12 17V20M16 17V20"/></symbol>
+    <symbol id="sensors" viewBox="0 0 24 24"><path class="glyph" d="M5 12H8L10 8L13 16L15 11L17 12H19M12 4A8 8 0 1 0 12 20A8 8 0 1 0 12 4Z"/></symbol>
+    <symbol id="capabilities" viewBox="0 0 24 24"><path class="glyph" d="M10 10L6.5 6.5M14 10L17.5 6.5M10 14L6.5 17.5M14 14L17.5 17.5M12 9A3 3 0 1 0 12 15A3 3 0 1 0 12 9ZM5 3A2 2 0 1 0 5 7A2 2 0 1 0 5 3ZM19 3A2 2 0 1 0 19 7A2 2 0 1 0 19 3ZM5 17A2 2 0 1 0 5 21A2 2 0 1 0 5 17ZM19 17A2 2 0 1 0 19 21A2 2 0 1 0 19 17Z"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path class="glyph" d="M3 12A9 9 0 1 0 12 3A9.75 9.75 0 0 0 5.25 5.7L3 8M3 3V8H8M12 7V12L16 14"/></symbol>
+    <symbol id="settings" viewBox="0 0 24 24"><path class="glyph" d="M4 6H8M12 6H20M4 12H13M17 12H20M4 18H9M13 18H20M10 4A2 2 0 1 0 10 8A2 2 0 1 0 10 4ZM15 10A2 2 0 1 0 15 14A2 2 0 1 0 15 10ZM11 16A2 2 0 1 0 11 20A2 2 0 1 0 11 16Z"/></symbol>
+  </defs>
+  <rect class="bg" width="1440" height="920"/>
+  <text x="72" y="68" class="title">TuringInsight 导航图标系统</text>
+  <text x="72" y="99" class="subtitle">v1.1 光学精修 · 统一中心、外接尺寸与 2 px 描边</text>
+  <rect x="72" y="124" width="1296" height="1" fill="#1B2A33"/>
+
+  <text x="72" y="161" class="head">产品中的导航样板</text>
+  <text x="72" y="185" class="subtitle">保留原有 48×48 点击区、提示文本、键盘焦点与选中条</text>
+  <rect x="72" y="204" width="78" height="426" rx="12" class="sidebar"/>
+  <g transform="translate(87 219)">
+    <rect width="48" height="48" rx="9" class="activebg"/><rect x="0" y="9" width="2" height="30" rx="1" fill="#50DDF8"/><use href="#overview" x="12" y="12" width="24" height="24" class="stroke-active"/>
+    <rect y="56" width="48" height="48" rx="9" class="sample"/><use href="#performance" x="12" y="68" width="24" height="24" class="stroke-muted"/>
+    <rect y="112" width="48" height="48" rx="9" class="sample"/><use href="#thermal" x="12" y="124" width="24" height="24" class="stroke-muted"/>
+    <rect y="168" width="48" height="48" rx="9" class="sample"/><use href="#hardware" x="12" y="180" width="24" height="24" class="stroke-muted"/>
+    <rect y="224" width="48" height="48" rx="9" class="sample"/><use href="#sensors" x="12" y="236" width="24" height="24" class="stroke-muted"/>
+    <rect y="280" width="48" height="48" rx="9" class="sample"/><use href="#capabilities" x="12" y="292" width="24" height="24" class="stroke-muted"/>
+    <rect y="336" width="48" height="48" rx="9" class="sample"/><use href="#history" x="12" y="348" width="24" height="24" class="stroke-muted"/>
+    <rect y="392" width="48" height="48" rx="9" class="sample"/><use href="#settings" x="12" y="404" width="24" height="24" class="stroke-muted"/>
+  </g>
+
+  <text x="206" y="161" class="head">八个模块：语义与视觉一一对应</text>
+  <g transform="translate(206 184)">
+    <rect width="274" height="140" rx="12" class="panel"/><use href="#overview" x="22" y="24" width="32" height="32" class="stroke-active"/><text x="70" y="45" class="label">系统总览</text><text x="22" y="88" class="meta">01 / Overview</text><text x="22" y="113" class="subtitle">四块信息面板 · 快速状态汇总</text>
+    <rect x="292" width="274" height="140" rx="12" class="panel"/><use href="#performance" x="314" y="24" width="32" height="32" class="stroke-muted"/><text x="362" y="45" class="label">性能</text><text x="314" y="88" class="meta">02 / Performance</text><text x="314" y="113" class="subtitle">实时趋势 · 资源负载</text>
+    <rect x="584" width="274" height="140" rx="12" class="panel"/><use href="#thermal" x="606" y="24" width="32" height="32" class="stroke-muted"/><text x="654" y="45" class="label">散热</text><text x="606" y="88" class="meta">03 / Thermal</text><text x="606" y="113" class="subtitle">温度与风扇 · 热状态</text>
+    <rect x="876" width="274" height="140" rx="12" class="panel"/><use href="#hardware" x="898" y="24" width="32" height="32" class="stroke-muted"/><text x="946" y="45" class="label">硬件信息</text><text x="898" y="88" class="meta">04 / Hardware</text><text x="898" y="113" class="subtitle">芯片与设备库存</text>
+    <rect y="156" width="274" height="140" rx="12" class="panel"/><use href="#sensors" x="22" y="180" width="32" height="32" class="stroke-muted"/><text x="70" y="201" class="label">传感器</text><text x="22" y="244" class="meta">05 / Sensors</text><text x="22" y="269" class="subtitle">探测脉冲 · 实时采样</text>
+    <rect x="292" y="156" width="274" height="140" rx="12" class="panel"/><use href="#capabilities" x="314" y="180" width="32" height="32" class="stroke-muted"/><text x="362" y="201" class="label">平台能力</text><text x="314" y="244" class="meta">06 / Capabilities</text><text x="314" y="269" class="subtitle">通道、来源与可用能力</text>
+    <rect x="584" y="156" width="274" height="140" rx="12" class="panel"/><use href="#history" x="606" y="180" width="32" height="32" class="stroke-muted"/><text x="654" y="201" class="label">历史与告警</text><text x="606" y="244" class="meta">07 / History</text><text x="606" y="269" class="subtitle">时间回溯 · 事件记录</text>
+    <rect x="876" y="156" width="274" height="140" rx="12" class="panel"/><use href="#settings" x="898" y="180" width="32" height="32" class="stroke-muted"/><text x="946" y="201" class="label">设置</text><text x="898" y="244" class="meta">08 / Settings</text><text x="898" y="269" class="subtitle">偏好与运行参数</text>
+  </g>
+
+  <text x="72" y="696" class="head">可复用的绘制模板</text>
+  <rect x="72" y="716" width="300" height="144" rx="12" class="panel"/>
+  <rect x="132" y="736" width="96" height="96" class="grid"/>
+  <rect x="140" y="744" width="80" height="80" class="safe"/>
+  <path d="M128 784H232M180 732V836" class="grid"/>
+  <use href="#hardware" x="156" y="760" width="48" height="48" class="stroke-active"/>
+  <text x="244" y="758" class="meta">24 × 24</text><text x="244" y="783" class="meta">2.0 px</text><text x="244" y="808" class="meta">Round</text><text x="244" y="833" class="meta">Safe: 3 px</text>
+
+  <text x="404" y="731" class="head">状态颜色继承现有导航</text>
+  <rect x="404" y="749" width="260" height="48" rx="9" class="sample"/><use href="#performance" x="416" y="761" width="24" height="24" class="stroke-muted"/><text x="454" y="779" class="label">默认</text><text x="602" y="779" class="meta">#7C9EAD</text>
+  <rect x="404" y="809" width="260" height="48" rx="9" class="activebg"/><rect x="404" y="818" width="2" height="30" rx="1" fill="#50DDF8"/><use href="#overview" x="416" y="821" width="24" height="24" class="stroke-active"/><text x="454" y="839" class="label">当前页</text><text x="602" y="839" class="meta">#50DDF8</text>
+
+  <text x="708" y="731" class="head">一致性检查</text>
+  <text x="708" y="765" class="subtitle">• 共同光学中心与对称外接边界</text>
+  <text x="708" y="794" class="subtitle">• 统一 2 px 线宽、圆头与圆角连接</text>
+  <text x="708" y="823" class="subtitle">• 节点与滑块不穿过轨道和连线</text>
+  <text x="708" y="852" class="subtitle">• 命令、提示与无障碍名称保持不变</text>
+  <text x="72" y="895" class="meta">TuringInsight · Navigation Icon System · v1.1 · Editable SVG design master</text>
+</svg>

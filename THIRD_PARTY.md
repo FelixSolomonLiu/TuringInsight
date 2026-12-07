@@ -15,6 +15,7 @@
 | Avalonia.Fonts.Inter | 12.1.1 | Inter 字体封装 | 需同时核对包与字体许可证 | 已采用；发布前核验字体文件的 SIL OFL/notice |
 | IBM Plex Sans / Mono | `763c36ef9117782905ae010056dfbe8fd2653a25` | 主界面拉丁文字、实时数值与 HUD 等宽数字 | SIL OFL-1.1 | 已采用；仅分发 Regular/Medium/SemiBold TTF；许可证见 `LICENSES/IBM-Plex-OFL-1.1.txt` |
 | Noto Sans CJK SC | `f8d157532fbfaeda587e826d4cd5b21a49186f7c` | 简体中文界面字形与缺字回退 | SIL OFL-1.1 | 已采用可变 TTF；许可证见 `LICENSES/Noto-CJK-OFL-1.1.txt` |
+| Lucide Icons | `2f44fd7ca3943a86f73de4416ab316c8261eb232` | 导航、硬件、传感器及上下行图标；复用 SVG 几何路径 | ISC；部分 Feather 派生图标为 MIT | 图标另有来自 Icônes 的 Lucide 集合数据，原稿见 `docs/design/lucide-icons/`；ISC 及 Feather MIT 完整许可见 `LICENSES/Lucide-ISC.txt` |
 | AvaloniaUI.DiagnosticsSupport | 2.2.3 | Debug 诊断支持 | 待从锁定包核验 | 仅 Debug；未经许可证核验不得进入 Release 发行物 |
 | CommunityToolkit.Mvvm | 8.4.2 | MVVM 基础设施 | MIT | 已采用 |
 | Microsoft.Data.Sqlite | 10.0.11 | 当前用户目录中的长期遥测历史数据库 | MIT；原生 SQLite 组件需随锁定包 notices 一并核验 | 已采用；参数化 SQL、私有连接、30 天保留、行数与文件体积上限 |

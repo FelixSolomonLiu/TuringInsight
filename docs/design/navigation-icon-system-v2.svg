@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="920" viewBox="0 0 1440 920" role="img" aria-labelledby="title desc">
+  <title id="title">TuringInsight 导航图标系统 v2 · Lucide</title>
+  <desc id="desc">TuringInsight 左侧八个导航模块所用的 Lucide 图标、功能对应和统一画布规范。</desc>
+  <defs>
+    <style>
+      .bg{fill:#070B0E}.panel{fill:#0B1217;stroke:#1B2A33;stroke-width:1}.sidebar{fill:#080E12;stroke:#1B2A33;stroke-width:1}
+      .title{fill:#E8F4F8;font:600 28px 'IBM Plex Sans','Noto Sans CJK SC','Microsoft YaHei UI',sans-serif}
+      .subtitle{fill:#8DAAB6;font:400 15px 'IBM Plex Sans','Noto Sans CJK SC','Microsoft YaHei UI',sans-serif}
+      .head{fill:#E8F4F8;font:600 17px 'IBM Plex Sans','Noto Sans CJK SC','Microsoft YaHei UI',sans-serif}
+      .label{fill:#E8F4F8;font:500 15px 'IBM Plex Sans','Noto Sans CJK SC','Microsoft YaHei UI',sans-serif}
+      .meta{fill:#8DAAB6;font:400 12px 'IBM Plex Mono','Microsoft YaHei UI',monospace}
+      .stroke-muted{color:#7C9EAD}.stroke-active{color:#50DDF8}
+      .glyph{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+      .grid{fill:none;stroke:#28404B;stroke-width:1;stroke-dasharray:3 3}.safe{fill:#50DDF8;fill-opacity:.06;stroke:#50DDF8;stroke-width:.8;stroke-dasharray:2 2}
+      .sample{fill:#101D25;stroke:#243A46;stroke-width:1}.activebg{fill:#0C171D;stroke:#24434F;stroke-width:1}
+    </style>
+    <symbol id="layout-dashboard" viewBox="0 0 24 24"><rect class="glyph" width="7" height="9" x="3" y="3" rx="1"/><rect class="glyph" width="7" height="5" x="14" y="3" rx="1"/><rect class="glyph" width="7" height="9" x="14" y="12" rx="1"/><rect class="glyph" width="7" height="5" x="3" y="16" rx="1"/></symbol>
+    <symbol id="chart-no-axes-combined" viewBox="0 0 24 24"><path class="glyph" d="M12 16v5M16 14.639V21M20 10.656V21m2-18-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15M4 18.463V21M8 14.656V21"/></symbol>
+    <symbol id="thermometer" viewBox="0 0 24 24"><path class="glyph" d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0"/></symbol>
+    <symbol id="cpu" viewBox="0 0 24 24"><path class="glyph" d="M12 20v2M12 2v2M17 20v2M17 2v2M2 12h2M2 17h2M2 7h2M20 12h2M20 17h2M20 7h2M7 20v2M7 2v2"/><rect class="glyph" x="4" y="4" width="16" height="16" rx="2"/><rect class="glyph" x="8" y="8" width="8" height="8" rx="1"/></symbol>
+    <symbol id="radar" viewBox="0 0 24 24"><path class="glyph" d="M19.07 4.93A10 10 0 0 0 6.99 3.34M4 6h.01M2.29 9.62a10 10 0 1 0 19.02-1.27M16.24 7.76a6 6 0 1 0-8.01 8.91M12 18h.01M17.99 11.66a6 6 0 0 1-2.22 5.01m-2.36-6.08a2 2 0 1 1-2.82 2.82 2 2 0 0 1 2.82-2.82ZM13.41 10.59l5.66-5.66"/></symbol>
+    <symbol id="waypoints" viewBox="0 0 24 24"><path class="glyph" d="m10.586 5.414-5.172 5.172m13.172 2.828-5.172 5.172M6 12h12"/><circle class="glyph" cx="12" cy="20" r="2"/><circle class="glyph" cx="12" cy="4" r="2"/><circle class="glyph" cx="20" cy="12" r="2"/><circle class="glyph" cx="4" cy="12" r="2"/></symbol>
+    <symbol id="clock-arrow-left" viewBox="0 0 24 24"><path class="glyph" d="M12 6v6l2.229 1.114m-.964 8.806a10 10 0 1 1 8.565-8.073M15 18h6m-3-3-3 3 3 3"/></symbol>
+    <symbol id="sliders-horizontal" viewBox="0 0 24 24"><path class="glyph" d="M10 5H3m9 14H3m11-16v4m2 10v4m5-9h-9m9 7h-5m5-14h-7m-6 5v4m0-2H3"/></symbol>
+  </defs>
+  <rect class="bg" width="1440" height="920"/>
+  <text x="72" y="68" class="title">TuringInsight 导航图标 · Lucide</text>
+  <text x="72" y="99" class="subtitle">一套成熟开源图标 · 24×24 坐标 · 2 px 描边 · ISC 许可</text>
+  <rect x="72" y="124" width="1296" height="1" fill="#1B2A33"/>
+
+  <text x="72" y="161" class="head">左侧导航应用预览</text>
+  <text x="72" y="185" class="subtitle">48×48 点击区 · 24×24 矢量图形 · 状态沿用产品样式</text>
+  <rect x="72" y="204" width="78" height="426" rx="12" class="sidebar"/>
+  <g transform="translate(87 219)">
+    <rect width="48" height="48" rx="9" class="activebg"/><rect x="0" y="9" width="2" height="30" rx="1" fill="#50DDF8"/><use href="#layout-dashboard" x="12" y="12" width="24" height="24" class="stroke-active"/>
+    <rect y="56" width="48" height="48" rx="9" class="sample"/><use href="#chart-no-axes-combined" x="12" y="68" width="24" height="24" class="stroke-muted"/>
+    <rect y="112" width="48" height="48" rx="9" class="sample"/><use href="#thermometer" x="12" y="124" width="24" height="24" class="stroke-muted"/>
+    <rect y="168" width="48" height="48" rx="9" class="sample"/><use href="#cpu" x="12" y="180" width="24" height="24" class="stroke-muted"/>
+    <rect y="224" width="48" height="48" rx="9" class="sample"/><use href="#radar" x="12" y="236" width="24" height="24" class="stroke-muted"/>
+    <rect y="280" width="48" height="48" rx="9" class="sample"/><use href="#waypoints" x="12" y="292" width="24" height="24" class="stroke-muted"/>
+    <rect y="336" width="48" height="48" rx="9" class="sample"/><use href="#clock-arrow-left" x="12" y="348" width="24" height="24" class="stroke-muted"/>
+    <rect y="392" width="48" height="48" rx="9" class="sample"/><use href="#sliders-horizontal" x="12" y="404" width="24" height="24" class="stroke-muted"/>
+  </g>
+
+  <text x="206" y="161" class="head">8 个模块的语义映射</text>
+  <g transform="translate(206 184)">
+    <rect width="274" height="140" rx="12" class="panel"/><use href="#layout-dashboard" x="22" y="24" width="32" height="32" class="stroke-active"/><text x="70" y="45" class="label">系统总览</text><text x="22" y="88" class="meta">01 / layout-dashboard</text><text x="22" y="113" class="subtitle">面板布局 · 状态总览</text>
+    <rect x="292" width="274" height="140" rx="12" class="panel"/><use href="#chart-no-axes-combined" x="314" y="24" width="32" height="32" class="stroke-muted"/><text x="362" y="45" class="label">性能</text><text x="314" y="88" class="meta">02 / chart-no-axes-combined</text><text x="314" y="113" class="subtitle">组合趋势 · 负载读数</text>
+    <rect x="584" width="274" height="140" rx="12" class="panel"/><use href="#thermometer" x="606" y="24" width="32" height="32" class="stroke-muted"/><text x="654" y="45" class="label">散热</text><text x="606" y="88" class="meta">03 / thermometer</text><text x="606" y="113" class="subtitle">温度与热状态</text>
+    <rect x="876" width="274" height="140" rx="12" class="panel"/><use href="#cpu" x="898" y="24" width="32" height="32" class="stroke-muted"/><text x="946" y="45" class="label">硬件信息</text><text x="898" y="88" class="meta">04 / cpu</text><text x="898" y="113" class="subtitle">芯片与设备库存</text>
+    <rect y="156" width="274" height="140" rx="12" class="panel"/><use href="#radar" x="22" y="180" width="32" height="32" class="stroke-muted"/><text x="70" y="201" class="label">传感器</text><text x="22" y="244" class="meta">05 / radar</text><text x="22" y="269" class="subtitle">扫描探测 · 实时采样</text>
+    <rect x="292" y="156" width="274" height="140" rx="12" class="panel"/><use href="#waypoints" x="314" y="180" width="32" height="32" class="stroke-muted"/><text x="362" y="201" class="label">平台能力</text><text x="314" y="244" class="meta">06 / waypoints</text><text x="314" y="269" class="subtitle">数据通道与能力节点</text>
+    <rect x="584" y="156" width="274" height="140" rx="12" class="panel"/><use href="#clock-arrow-left" x="606" y="180" width="32" height="32" class="stroke-muted"/><text x="654" y="201" class="label">历史与告警</text><text x="606" y="244" class="meta">07 / clock-arrow-left</text><text x="606" y="269" class="subtitle">时间回看 · 事件记录</text>
+    <rect x="876" y="156" width="274" height="140" rx="12" class="panel"/><use href="#sliders-horizontal" x="898" y="180" width="32" height="32" class="stroke-muted"/><text x="946" y="201" class="label">设置</text><text x="898" y="244" class="meta">08 / sliders-horizontal</text><text x="898" y="269" class="subtitle">运行参数调节</text>
+  </g>
+
+  <text x="72" y="696" class="head">统一图标规范</text>
+  <rect x="72" y="716" width="300" height="144" rx="12" class="panel"/>
+  <rect x="132" y="736" width="96" height="96" class="grid"/><rect x="140" y="744" width="80" height="80" class="safe"/>
+  <path d="M128 784H232M180 732V836" class="grid"/><use href="#cpu" x="156" y="760" width="48" height="48" class="stroke-active"/>
+  <text x="244" y="758" class="meta">24 × 24</text><text x="244" y="783" class="meta">2.0 px</text><text x="244" y="808" class="meta">round</text><text x="244" y="833" class="meta">no fill</text>
+  <text x="404" y="731" class="head">产品状态沿用现有样式</text>
+  <rect x="404" y="749" width="260" height="48" rx="9" class="sample"/><use href="#chart-no-axes-combined" x="416" y="761" width="24" height="24" class="stroke-muted"/><text x="454" y="779" class="label">默认</text><text x="602" y="779" class="meta">#7C9EAD</text>
+  <rect x="404" y="809" width="260" height="48" rx="9" class="activebg"/><rect x="404" y="818" width="2" height="30" rx="1" fill="#50DDF8"/><use href="#layout-dashboard" x="416" y="821" width="24" height="24" class="stroke-active"/><text x="454" y="839" class="label">当前页</text><text x="602" y="839" class="meta">#50DDF8</text>
+  <text x="708" y="731" class="head">来源与许可</text>
+  <text x="708" y="765" class="subtitle">• Lucide · 固定上游提交</text>
+  <text x="708" y="794" class="subtitle">• ISC · 许可文本随发行物</text>
+  <text x="708" y="823" class="subtitle">• 原始 SVG 保存在项目文档</text>
+  <text x="708" y="852" class="subtitle">• 导航绑定与无障碍名称保留</text>
+  <text x="72" y="895" class="meta">TuringInsight · Navigation Icon System · v2.0 · Lucide Icons</text>
+</svg>

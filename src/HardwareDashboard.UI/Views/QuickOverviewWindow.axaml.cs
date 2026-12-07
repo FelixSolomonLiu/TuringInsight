@@ -91,6 +91,7 @@ public partial class QuickOverviewWindow : Window
     private PixelRect _workingArea;
     private double _screenScale = 1d;
     private bool _expanded;
+    private bool _suppressHoverUntilPointerLeaves;
     private bool _draggingHandle;
     private double _dragOffset;
     private PixelPoint _handlePressPoint;
@@ -182,6 +183,7 @@ public partial class QuickOverviewWindow : Window
             ApplyBackdropMaterial();
             ApplyGeometry();
             UpdateVisibility();
+            _suppressHoverUntilPointerLeaves = IsPointerInsideWindow();
         };
     }
 
@@ -214,6 +216,16 @@ public partial class QuickOverviewWindow : Window
 
         SelectScreenAtCursor();
         Expand();
+    }
+
+    public void CollapseForDashboardActivation()
+    {
+        _suppressHoverUntilPointerLeaves = IsPointerInsideWindow();
+        _hoverTimer.Stop();
+        if (_expanded)
+        {
+            Collapse();
+        }
     }
 
     private void Expand()
@@ -288,6 +300,11 @@ public partial class QuickOverviewWindow : Window
 
     private void OnPointerEntered(object? sender, PointerEventArgs args)
     {
+        if (_suppressHoverUntilPointerLeaves)
+        {
+            return;
+        }
+
         _leaveTimer.Stop();
         if (!_expanded)
         {
@@ -302,6 +319,7 @@ public partial class QuickOverviewWindow : Window
 
     private void OnPointerExited(object? sender, PointerEventArgs args)
     {
+        _suppressHoverUntilPointerLeaves = false;
         _hoverTimer.Stop();
         ApplyHandleAppearance(hovered: false);
         if (_expanded && _viewModel.QuickOverviewAutoCollapseEnabled &&

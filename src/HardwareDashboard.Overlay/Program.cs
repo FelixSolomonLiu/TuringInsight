@@ -12,6 +12,8 @@ internal static class Program
 
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>()
         .UsePlatformDetect()
+        // The HUD uses WS_EX_LAYERED for click-through; avoid a GPU-only composition surface.
+        .With(new Win32PlatformOptions { RenderingMode = [Win32RenderingMode.Software] })
         .WithInterFont()
         .LogToTrace();
 }

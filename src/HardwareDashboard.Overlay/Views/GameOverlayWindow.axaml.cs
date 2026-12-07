@@ -13,6 +13,7 @@ public partial class GameOverlayWindow : Window
 {
     private const int GwlExStyle = -20;
     private const long WsExTransparent = 0x00000020L;
+    private const long WsExLayered = 0x00080000L;
     private const long WsExToolWindow = 0x00000080L;
     private const long WsExNoActivate = 0x08000000L;
     private const uint SwpNoSize = 0x0001;
@@ -104,7 +105,7 @@ public partial class GameOverlayWindow : Window
         _ = SetWindowLongPtr(
             handle,
             GwlExStyle,
-            new IntPtr(style | WsExTransparent | WsExToolWindow | WsExNoActivate));
+            new IntPtr(style | WsExLayered | WsExTransparent | WsExToolWindow | WsExNoActivate));
         _ = SetWindowPos(
             handle,
             IntPtr.Zero,

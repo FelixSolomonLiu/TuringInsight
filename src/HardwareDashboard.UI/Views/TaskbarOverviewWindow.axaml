@@ -13,7 +13,7 @@
     <SolidColorBrush x:Key="FlyoutGpu" Color="#B66CFF" />
     <SolidColorBrush x:Key="FlyoutMemory" Color="#7CFF6B" />
     <SolidColorBrush x:Key="FlyoutDisk" Color="#FF8A34" />
-    <SolidColorBrush x:Key="FlyoutNetwork" Color="#397BFF" />
+    <SolidColorBrush x:Key="FlyoutNetwork" Color="#66A4FF" />
   </Window.Resources>
   <Window.Styles>
     <Style Selector="TextBlock">

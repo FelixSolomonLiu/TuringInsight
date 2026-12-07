@@ -219,7 +219,7 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
 
         AddWindowsManagementRows(
             @"root\cimv2",
-            "SELECT Name, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed FROM Win32_Processor",
+            "SELECT Name, Manufacturer, SocketDesignation, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed, L2CacheSize, L3CacheSize FROM Win32_Processor",
             cancellationToken,
             row =>
             {
@@ -230,6 +230,8 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                 }
 
                 var details = new List<string>();
+                AddNamedDetail(details, "Vendor", ManagementText(row, "Manufacturer"));
+                AddNamedDetail(details, "Socket", ManagementText(row, "SocketDesignation"));
                 AddCountDetail(details, ManagementUInt64(row, "NumberOfCores"), "cores");
                 AddCountDetail(details, ManagementUInt64(row, "NumberOfLogicalProcessors"), "threads");
                 var maxClock = ManagementUInt64(row, "MaxClockSpeed");
@@ -237,6 +239,12 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                 {
                     details.Add($"{maxClock.Value.ToString(CultureInfo.InvariantCulture)} MHz max");
                 }
+                else
+                {
+                    details.Add("Max frequency: --");
+                }
+                AddKilobyteDetail(details, "L2", ManagementUInt64(row, "L2CacheSize"));
+                AddKilobyteDetail(details, "L3", ManagementUInt64(row, "L3CacheSize"));
 
                 return new HardwareInventoryEntry(
                     HardwareInventoryCategory.Processor,
@@ -247,12 +255,15 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
 
         AddWindowsManagementRows(
             @"root\cimv2",
-            "SELECT Manufacturer, Product FROM Win32_BaseBoard",
+            "SELECT Manufacturer, Product, Version FROM Win32_BaseBoard",
             cancellationToken,
-            row => CreateEntry(
-                HardwareInventoryCategory.Motherboard,
-                ManagementText(row, "Manufacturer"),
-                ManagementText(row, "Product")),
+            row =>
+            {
+                var name = JoinNonEmpty(ManagementText(row, "Manufacturer"), ManagementText(row, "Product"));
+                return name is null ? null : new HardwareInventoryEntry(
+                    HardwareInventoryCategory.Motherboard, name,
+                    $"Board version: {ManagementText(row, "Version") ?? "--"}");
+            },
             entries);
 
         AddWindowsManagementRows(
@@ -273,7 +284,7 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
 
         AddWindowsManagementRows(
             @"root\cimv2",
-            "SELECT Manufacturer, PartNumber, Capacity, ConfiguredClockSpeed, Speed, SMBIOSMemoryType FROM Win32_PhysicalMemory",
+            "SELECT Manufacturer, PartNumber, Capacity, ConfiguredClockSpeed, Speed, SMBIOSMemoryType, DeviceLocator, BankLabel FROM Win32_PhysicalMemory",
             cancellationToken,
             row =>
             {
@@ -284,17 +295,36 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                 var memoryType = MemoryTypeText(ManagementUInt64(row, "SMBIOSMemoryType"));
                 var name = JoinNonEmpty(manufacturer, partNumber) ?? "Memory module";
                 var details = new List<string>();
+                AddNamedDetail(details, "Slot", ManagementText(row, "DeviceLocator"));
+                AddNamedDetail(details, "Bank", ManagementText(row, "BankLabel"));
                 if (capacity is > 0)
                 {
                     details.Add(FormatCapacity(capacity.Value));
+                }
+                else
+                {
+                    details.Add("Capacity: --");
                 }
                 if (memoryType is not null)
                 {
                     details.Add(memoryType);
                 }
+                else
+                {
+                    details.Add("Memory type: --");
+                }
                 if (configuredSpeed is > 0)
                 {
                     details.Add($"{configuredSpeed.Value.ToString(CultureInfo.InvariantCulture)} MT/s");
+                }
+                else
+                {
+                    details.Add("Configured speed: --");
+                }
+                var ratedSpeed = ManagementUInt64(row, "Speed");
+                if (ratedSpeed is > 0 && ratedSpeed != configuredSpeed)
+                {
+                    details.Add($"Rated {ratedSpeed.Value.ToString(CultureInfo.InvariantCulture)} MT/s");
                 }
 
                 return new HardwareInventoryEntry(
@@ -306,7 +336,7 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
 
         AddWindowsManagementRows(
             @"root\cimv2",
-            "SELECT Name, VideoProcessor, DriverVersion FROM Win32_VideoController",
+            "SELECT Name, VideoProcessor, AdapterCompatibility, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution, CurrentRefreshRate FROM Win32_VideoController",
             cancellationToken,
             row =>
             {
@@ -316,30 +346,52 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                     return null;
                 }
 
-                return new HardwareInventoryEntry(
-                    HardwareInventoryCategory.Graphics,
-                    name,
-                    JoinNonEmpty(ManagementText(row, "VideoProcessor"), ManagementText(row, "DriverVersion")));
+                var details = new List<string>();
+                AddNamedDetail(details, "Vendor", ManagementText(row, "AdapterCompatibility"));
+                AddNamedDetail(details, "Driver", ManagementText(row, "DriverVersion"));
+                var width = ManagementUInt64(row, "CurrentHorizontalResolution");
+                var height = ManagementUInt64(row, "CurrentVerticalResolution");
+                if (width is > 0 && height is > 0)
+                {
+                    details.Add($"Output {width} × {height}");
+                }
+                else
+                {
+                    details.Add("Output --");
+                }
+                var refresh = ManagementUInt64(row, "CurrentRefreshRate");
+                if (refresh is > 1 && refresh != uint.MaxValue)
+                {
+                    details.Add($"{refresh} Hz");
+                }
+                return new HardwareInventoryEntry(HardwareInventoryCategory.Graphics, name, JoinDetails(details));
             },
             entries);
 
         AddWindowsManagementRows(
             @"root\wmi",
-            "SELECT UserFriendlyName, ManufacturerName FROM WmiMonitorID WHERE Active = True",
+            "SELECT UserFriendlyName, ManufacturerName, YearOfManufacture, WeekOfManufacture FROM WmiMonitorID WHERE Active = True",
             cancellationToken,
             row =>
             {
                 var name = DecodeManagementCharacterArray(row["UserFriendlyName"]);
                 var manufacturer = DecodeManagementCharacterArray(row["ManufacturerName"]);
-                return name is null
-                    ? null
-                    : new HardwareInventoryEntry(HardwareInventoryCategory.Display, name, manufacturer);
+                if (name is null) return null;
+                var details = new List<string>();
+                AddNamedDetail(details, "Vendor", manufacturer);
+                var year = ManagementUInt64(row, "YearOfManufacture");
+                var week = ManagementUInt64(row, "WeekOfManufacture");
+                if (year is >= 1990 and <= 2100)
+                {
+                    details.Add(week is >= 1 and <= 53 ? $"Manufactured {year}, week {week}" : $"Manufactured {year}");
+                }
+                return new HardwareInventoryEntry(HardwareInventoryCategory.Display, name, JoinDetails(details));
             },
             entries);
 
         AddWindowsManagementRows(
             @"root\cimv2",
-            "SELECT Model, Size, InterfaceType, MediaType FROM Win32_DiskDrive",
+            "SELECT Model, Size, InterfaceType, MediaType, FirmwareRevision, Partitions FROM Win32_DiskDrive",
             cancellationToken,
             row =>
             {
@@ -365,6 +417,9 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                 {
                     details.Add(mediaType);
                 }
+                AddNamedDetail(details, "Firmware", ManagementText(row, "FirmwareRevision"));
+                var partitions = ManagementUInt64(row, "Partitions");
+                if (partitions is > 0) details.Add($"{partitions} partitions");
 
                 return new HardwareInventoryEntry(
                     HardwareInventoryCategory.Storage,
@@ -375,7 +430,7 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
 
         AddWindowsManagementRows(
             @"root\cimv2",
-            "SELECT Name, Manufacturer, Status FROM Win32_SoundDevice",
+            "SELECT Name, Manufacturer, Status, ProductName FROM Win32_SoundDevice",
             cancellationToken,
             row =>
             {
@@ -385,13 +440,13 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                     : new HardwareInventoryEntry(
                         HardwareInventoryCategory.Audio,
                         name,
-                        JoinNonEmpty(ManagementText(row, "Manufacturer"), ManagementText(row, "Status")));
+                        JoinNonEmpty(ManagementText(row, "Manufacturer"), ManagementText(row, "ProductName"), ManagementText(row, "Status")));
             },
             entries);
 
         AddWindowsManagementRows(
             @"root\cimv2",
-            "SELECT Name, AdapterType, Speed, NetEnabled FROM Win32_NetworkAdapter WHERE PhysicalAdapter = True",
+            "SELECT Name, Manufacturer, AdapterType, Speed, NetEnabled FROM Win32_NetworkAdapter WHERE PhysicalAdapter = True",
             cancellationToken,
             row =>
             {
@@ -402,6 +457,7 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                 }
 
                 var details = new List<string>();
+                AddNamedDetail(details, "Vendor", ManagementText(row, "Manufacturer"));
                 var adapterType = ManagementText(row, "AdapterType");
                 if (adapterType is not null)
                 {
@@ -412,7 +468,10 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                 {
                     details.Add(FormatLinkSpeed((long)Math.Min(speed.Value, (ulong)long.MaxValue)));
                 }
-                details.Add(ManagementBoolean(row, "NetEnabled") == true ? "active" : "inactive");
+                details.Add(ManagementBoolean(row, "NetEnabled") switch
+                {
+                    true => "enabled", false => "disabled", null => "state unavailable",
+                });
                 return new HardwareInventoryEntry(
                     HardwareInventoryCategory.Network,
                     name,
@@ -479,13 +538,14 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
         }
     }
 
-    private static HardwareInventoryEntry? CreateEntry(
-        HardwareInventoryCategory category,
-        string? first,
-        string? second)
+    private static void AddNamedDetail(List<string> details, string label, string? value)
     {
-        var name = JoinNonEmpty(first, second);
-        return name is null ? null : new HardwareInventoryEntry(category, name);
+        details.Add($"{label}: {(string.IsNullOrWhiteSpace(value) ? "--" : value)}");
+    }
+
+    private static void AddKilobyteDetail(List<string> details, string label, ulong? value)
+    {
+        details.Add(value is > 0 ? $"{label}: {value.Value.ToString(CultureInfo.InvariantCulture)} KiB" : $"{label}: --");
     }
 
     private static string? ManagementText(ManagementBaseObject row, string propertyName)

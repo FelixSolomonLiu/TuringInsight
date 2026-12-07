@@ -6,7 +6,9 @@ namespace HardwareDashboard.UI.Controls;
 /// <summary>Equal metric cards which reflow instead of squeezing their readings.</summary>
 public sealed class AdaptiveMetricsPanel : Panel
 {
-    public const double MinimumCardWidth = 270;
+    // Five cards need 1250 DIP in the approved desktop layout. The old 270 DIP
+    // threshold pushed a normal 1440px window into an unbalanced 3+2 layout.
+    public const double MinimumCardWidth = 250;
 
     public static int GetColumnCount(double width) => width >= MinimumCardWidth * 5
         ? 5

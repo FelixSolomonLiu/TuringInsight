@@ -12,16 +12,14 @@
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                         <Border Width="34" Height="34" CornerRadius="8"
                                 Background="{StaticResource AccentDimBrush}">
-                            <TextBlock Text="◈" Foreground="{StaticResource AccentBrush}"
-                                       FontSize="17" HorizontalAlignment="Center"
-                                       VerticalAlignment="Center" />
+                            <Viewbox Width="18" Height="18"><Canvas Width="24" Height="24"><Path Data="M4 5H20V17H4ZM9 21H15M12 17V21" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
                         </Border>
                         <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Text[HardwareModelInfo]}" Classes="kicker" />
                             <TextBlock Text="{Binding LocalMachineText}" FontSize="14"
                                        FontWeight="SemiBold" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding Text[VendorModel]}" Classes="mono muted"
-                                       FontSize="11" />
+                                       FontSize="12" />
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -30,16 +28,14 @@
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                         <Border Width="34" Height="34" CornerRadius="8"
                                 Background="{StaticResource AccentDimBrush}">
-                            <TextBlock Text="⊞" Foreground="{StaticResource AccentBrush}"
-                                       FontSize="18" HorizontalAlignment="Center"
-                                       VerticalAlignment="Center" />
+                            <Viewbox Width="18" Height="18"><Canvas Width="24" Height="24"><Path Data="M4 4H10V10H4ZM14 4H20V10H14ZM4 14H10V20H4ZM14 14H20V20H14Z" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeJoin="Round" /></Canvas></Viewbox>
                         </Border>
                         <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
                             <TextBlock Text="{Binding Text[HardwareSystemInfo]}" Classes="kicker" />
                             <TextBlock Text="{Binding LocalOperatingSystemText}" FontSize="14"
                                        FontWeight="SemiBold" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding LocalArchitectureText}" Classes="mono muted"
-                                       FontSize="11" TextWrapping="Wrap" />
+                                       FontSize="12" TextWrapping="Wrap" />
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -53,15 +49,15 @@
                         <TextBlock Text="{Binding Text[HardwareDetails]}" FontSize="15"
                                    FontWeight="SemiBold" />
                         <TextBlock Text="{Binding Text[HardwareDetailsDescription]}"
-                                   Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                                   Classes="muted" FontSize="12" TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" HorizontalAlignment="Right" Spacing="2"
                                 VerticalAlignment="Center">
                         <TextBlock Text="{Binding LocalInventoryStatusText}" Classes="mono"
-                                   Foreground="{StaticResource SuccessBrush}" FontSize="11"
+                                   Foreground="{StaticResource SuccessBrush}" FontSize="12"
                                    FontWeight="SemiBold" HorizontalAlignment="Right" />
                         <TextBlock Text="{Binding LocalInventoryCapturedText}" Classes="mono muted"
-                                   FontSize="11" HorizontalAlignment="Right" />
+                                   FontSize="12" HorizontalAlignment="Right" />
                     </StackPanel>
                 </Grid>
 
@@ -71,11 +67,12 @@
                             <Border BorderBrush="{StaticResource HairlineBrush}"
                                     BorderThickness="0,1,0,0" Padding="0,11">
                                 <Grid ColumnDefinitions="112,*" ColumnSpacing="14">
-                                    <Grid ColumnDefinitions="3,*" ColumnSpacing="10">
+                                    <Grid ColumnDefinitions="3,18,*" ColumnSpacing="6">
                                         <Border Width="3" CornerRadius="2"
                                                 Background="{StaticResource AccentBrush}" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Label}"
-                                                   FontSize="11" FontWeight="SemiBold"
+                                        <Viewbox Grid.Column="1" Width="18" Height="18" VerticalAlignment="Top"><Canvas Width="24" Height="24"><Path Data="{Binding Icon}" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
+                                        <TextBlock Grid.Column="2" Text="{Binding Label}"
+                                                   FontSize="12" FontWeight="SemiBold"
                                                    Foreground="{StaticResource AccentBrush}"
                                                    VerticalAlignment="Top" TextWrapping="Wrap" />
                                     </Grid>
@@ -83,11 +80,11 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:SystemHardwareDetailItemViewModel">
                                                 <StackPanel Margin="0,0,0,7" Spacing="2">
-                                                    <TextBlock Text="{Binding Name}" FontSize="12"
+                                                    <TextBlock Text="{Binding Name}" FontSize="13"
                                                                FontWeight="SemiBold" TextWrapping="Wrap"
                                                                Classes.muted="{Binding IsUnavailable}" />
                                                     <TextBlock Text="{Binding Detail}" IsVisible="{Binding HasDetail}"
-                                                               Classes="mono muted" FontSize="11"
+                                                               Classes="mono muted" FontSize="12"
                                                                TextWrapping="Wrap" />
                                                 </StackPanel>
                                             </DataTemplate>
@@ -134,10 +131,10 @@
                     </Grid>
 
                     <Grid ColumnDefinitions="120,1.25*,1.1*,1.7*" Margin="2,8,2,0">
-                        <TextBlock Text="{Binding Text[Type]}" Classes="mono muted" FontSize="11" />
-                        <TextBlock Grid.Column="1" Text="{Binding Text[ProviderDevice]}" Classes="mono muted" FontSize="11" />
-                        <TextBlock Grid.Column="2" Text="{Binding Text[VendorModel]}" Classes="mono muted" FontSize="11" />
-                        <TextBlock Grid.Column="3" Text="{Binding Text[DeclaredCapabilities]}" Classes="mono muted" FontSize="11" />
+                        <TextBlock Text="{Binding Text[Type]}" Classes="mono muted" FontSize="12" />
+                        <TextBlock Grid.Column="1" Text="{Binding Text[ProviderDevice]}" Classes="mono muted" FontSize="12" />
+                        <TextBlock Grid.Column="2" Text="{Binding Text[VendorModel]}" Classes="mono muted" FontSize="12" />
+                        <TextBlock Grid.Column="3" Text="{Binding Text[DeclaredCapabilities]}" Classes="mono muted" FontSize="12" />
                     </Grid>
                     <ItemsControl ItemsSource="{Binding HardwareDevices}">
                         <ItemsControl.ItemTemplate>
@@ -147,17 +144,17 @@
                                     <Grid ColumnDefinitions="120,1.25*,1.1*,1.7*">
                                         <StackPanel Spacing="2">
                                             <TextBlock Text="{Binding Kind}" Classes="mono"
-                                                       Foreground="{StaticResource AccentBrush}" FontSize="11" />
-                                            <TextBlock Text="{Binding Id}" Classes="mono dim" FontSize="11"
+                                                       Foreground="{StaticResource AccentBrush}" FontSize="12" />
+                                            <TextBlock Text="{Binding Id}" Classes="mono dim" FontSize="12"
                                                        TextWrapping="Wrap" />
                                         </StackPanel>
-                                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="11"
+                                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="12"
                                                    VerticalAlignment="Center" TextWrapping="Wrap" />
                                         <TextBlock Grid.Column="2" Text="{Binding ManufacturerAndModel}"
-                                                   Classes="mono muted" FontSize="11" VerticalAlignment="Center"
+                                                   Classes="mono muted" FontSize="12" VerticalAlignment="Center"
                                                    TextWrapping="Wrap" />
                                         <TextBlock Grid.Column="3" Text="{Binding Capabilities}"
-                                                   Classes="mono muted" FontSize="11" VerticalAlignment="Center"
+                                                   Classes="mono muted" FontSize="12" VerticalAlignment="Center"
                                                    TextWrapping="Wrap" />
                                     </Grid>
                                 </Border>

@@ -11,6 +11,22 @@ public partial class SettingsPage : UserControl
         InitializeComponent();
     }
 
+    private void OnSettingsSectionClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        var section = ((sender as Button)?.Tag as string) switch
+        {
+            "Language" => SettingsLanguage,
+            "QuickOverview" => SettingsQuickOverview,
+            "GameHud" => SettingsGameHud,
+            "Sampling" => SettingsSampling,
+            "Desktop" => SettingsDesktop,
+            "Diagnostics" => SettingsDiagnostics,
+            "Runtime" => SettingsRuntime,
+            _ => null,
+        };
+        section?.BringIntoView(new Avalonia.Rect(0, 0, 1, 1));
+    }
+
     private async void OnImportConfigurationBackupClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if (DataContext is not MainViewModel viewModel ||

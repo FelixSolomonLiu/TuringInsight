@@ -122,6 +122,21 @@ public sealed class RuntimeSystemTelemetryProviderTests
     }
 
     [Fact]
+    public async Task ProcessorUtility_AboveOneHundredIsRetainedAsRawReading()
+    {
+        var probe = new QueueSystemTelemetryProbe(
+            [Success(new CpuTimeCounters(1_000, 600))],
+            [Success(new MemoryCounters(1_000, 250))],
+            [Success(new NetworkByteCounters(100, 200))]);
+        var provider = new RuntimeSystemTelemetryProvider(
+            probe, new FixedProcessorUtilityProbe(126.65), new MutableTimeProvider(FixedNow));
+
+        var snapshot = await provider.CaptureAsync();
+
+        AssertReading(snapshot, RuntimeSystemTelemetryProvider.CpuUtilizationSensorId, 126.65, SensorQuality.Good);
+    }
+
+    [Fact]
     public async Task CounterRegression_IsUnavailableInsteadOfZeroAndResetsBaseline()
     {
         var time = new MutableTimeProvider(FixedNow);

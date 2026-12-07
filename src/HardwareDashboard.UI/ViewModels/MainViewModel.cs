@@ -1415,6 +1415,12 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         _ => [new(0, 47), new(75, 38), new(150, 24), new(225, 8)],
     };
 
+    public Avalonia.Thickness NavigationIndicatorMargin => new(12, 18 + 54 * (SelectedPage switch
+    {
+        "Performance" => 1, "Thermal" => 2, "Hardware" => 3, "Sensors" => 4,
+        "Capabilities" => 5, "History" => 6, "Settings" => 7, _ => 0,
+    }), 0, 0);
+
     public bool IsOverviewPage => SelectedPage == "Overview";
 
     public bool HasPageHeaderMetadata => !IsOverviewPage;
@@ -1896,6 +1902,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     partial void OnSelectedPageChanged(string value)
     {
+        OnPropertyChanged(nameof(NavigationIndicatorMargin));
         OnPropertyChanged(nameof(IsOverviewPage));
         OnPropertyChanged(nameof(IsPerformancePage));
         OnPropertyChanged(nameof(IsThermalPage));
@@ -4319,9 +4326,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             {
                 var items = entries
                     .Where(entry => entry.Category == category)
-                    .Select(static entry => new SystemHardwareDetailItemViewModel(
+                    .Select(entry => new SystemHardwareDetailItemViewModel(
                         entry.Name,
-                        entry.Detail,
+                        LocalizeHardwareDetail(entry.Detail),
                         false))
                     .ToArray();
                 if (items.Length == 0)
@@ -4335,9 +4342,37 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     ];
                 }
 
-                return new SystemHardwareGroupViewModel(HardwareCategoryText(category), items);
+                return new SystemHardwareGroupViewModel(HardwareCategoryText(category), items, category);
             })
             .ToArray();
+    }
+
+    private string? LocalizeHardwareDetail(string? detail)
+    {
+        if (IsEnglishLanguage || string.IsNullOrWhiteSpace(detail)) return detail;
+        return detail
+            .Replace("Vendor: ", "厂商：", StringComparison.Ordinal)
+            .Replace("Socket: ", "插槽：", StringComparison.Ordinal)
+            .Replace("Board version: ", "主板版本：", StringComparison.Ordinal)
+            .Replace("Slot: ", "插槽：", StringComparison.Ordinal)
+            .Replace("Bank: ", "存储体：", StringComparison.Ordinal)
+            .Replace("Driver: ", "驱动：", StringComparison.Ordinal)
+            .Replace("Output ", "输出 ", StringComparison.Ordinal)
+            .Replace("Firmware: ", "固件：", StringComparison.Ordinal)
+            .Replace("Manufactured ", "生产于 ", StringComparison.Ordinal)
+            .Replace(", week ", " / 周 ", StringComparison.Ordinal)
+            .Replace(" partitions", " 个分区", StringComparison.Ordinal)
+            .Replace(" cores", " 核心", StringComparison.Ordinal)
+            .Replace(" threads", " 线程", StringComparison.Ordinal)
+            .Replace(" MHz max", " MHz 最大频率", StringComparison.Ordinal)
+            .Replace("Max frequency: ", "最大频率：", StringComparison.Ordinal)
+            .Replace("Capacity: ", "容量：", StringComparison.Ordinal)
+            .Replace("Memory type: ", "内存类型：", StringComparison.Ordinal)
+            .Replace("Configured speed: ", "当前速率：", StringComparison.Ordinal)
+            .Replace("Rated ", "标称 ", StringComparison.Ordinal)
+            .Replace("state unavailable", "状态不可用", StringComparison.Ordinal)
+            .Replace("disabled", "已禁用", StringComparison.Ordinal)
+            .Replace("enabled", "已启用", StringComparison.Ordinal);
     }
 
     private string HardwareCategoryText(HardwareInventoryCategory category) => category switch

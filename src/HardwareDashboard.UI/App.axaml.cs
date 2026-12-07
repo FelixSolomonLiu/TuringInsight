@@ -53,7 +53,11 @@ public partial class App : Avalonia.Application
             };
             desktop.MainWindow = _mainWindow;
             _quickOverviewWindow = new QuickOverviewWindow(_viewModel);
-            _quickOverviewWindow.OpenFullDashboardRequested += (_, _) => _mainWindow?.ShowFromTray();
+            _quickOverviewWindow.OpenFullDashboardRequested += (_, _) =>
+            {
+                _quickOverviewWindow.CollapseForDashboardActivation();
+                _mainWindow?.ShowFromTray();
+            };
             _taskbarOverviewWindow = new TaskbarOverviewWindow(_viewModel);
             _taskbarOverviewWindow.OpenFullDashboardRequested += (_, _) => _mainWindow?.ShowFromTray();
             _taskbarOverviewWindow.OpenEdgeOverviewRequested += (_, _) => _quickOverviewWindow?.OpenFromTray();
@@ -118,15 +122,18 @@ public partial class App : Avalonia.Application
             return new MinimizeToTrayPromptResult(MinimizeToTrayPromptAction.Cancel, false);
         }
 
-        var prompt = new MinimizeToTrayPromptWindow(_viewModel.Text);
+        var prompt = new MinimizeToTrayPromptWindow(_viewModel.Text) { Icon = _mainWindow.Icon };
         var result = await prompt.ShowDialog<MinimizeToTrayPromptResult>(_mainWindow);
         return result ?? new MinimizeToTrayPromptResult(
             MinimizeToTrayPromptAction.Cancel,
             false);
     }
 
-    private void OnExistingInstanceActivationRequested() =>
-        Dispatcher.UIThread.Post(() => _mainWindow?.ShowFromTray());
+    private void OnExistingInstanceActivationRequested() => Dispatcher.UIThread.Post(() =>
+    {
+        _quickOverviewWindow?.CollapseForDashboardActivation();
+        _mainWindow?.ShowFromTray();
+    });
 
     private void OnNotificationPauseToggleRequested(object? sender, EventArgs args) =>
         Dispatcher.UIThread.Post(() => _viewModel?.ToggleNotificationPauseCommand.Execute(null));

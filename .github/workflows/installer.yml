@@ -1,0 +1,78 @@
+name: Build Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --yes --no-progress
+
+      - name: Check release tag
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $release = ./scripts/read-release-version.ps1
+          $expectedTag = "v$($release.Version)-$($release.Revision)"
+          if ($env:GITHUB_REF_NAME -ne $expectedTag) {
+            throw "Tag '$env:GITHUB_REF_NAME' does not match the source version. Expected '$expectedTag'."
+          }
+
+      - name: Build single-file installer
+        shell: pwsh
+        run: ./scripts/build-installer.ps1
+
+      - name: Set installer paths
+        shell: pwsh
+        run: |
+          $release = ./scripts/read-release-version.ps1
+          $name = "TuringInsight-$($release.Version)-win-x64-setup-$($release.Revision)"
+          "INSTALLER_PATH=outputs/$name.exe" >> $env:GITHUB_ENV
+          "CHECKSUM_PATH=outputs/$name-SHA256SUMS.txt" >> $env:GITHUB_ENV
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TuringInsight-windows-x64-installer
+          path: |
+            ${{ env.INSTALLER_PATH }}
+            ${{ env.CHECKSUM_PATH }}
+          if-no-files-found: error
+          retention-days: 30
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build-installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download installer artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: TuringInsight-windows-x64-installer
+          path: release-assets
+
+      - name: Publish GitHub Release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          name: TuringInsight ${{ github.ref_name }}
+          generate_release_notes: true
+          files: release-assets/*

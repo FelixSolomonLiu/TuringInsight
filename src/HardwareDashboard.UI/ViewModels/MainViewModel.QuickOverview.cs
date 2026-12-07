@@ -42,11 +42,11 @@ public partial class MainViewModel
     public int QuickOverviewMiddleRow => IsQuickOverviewTrendFirst ? 2 : 1;
     public int QuickOverviewBottomRow => IsQuickOverviewTrendFirst ? 3 : 2;
     public int QuickOverviewTrendRow => IsQuickOverviewTrendFirst ? 1 : 3;
-    public double QuickOverviewPrimaryCardHeight => 150d;
-    public double QuickOverviewMiddleCardHeight => 150d;
+    public double QuickOverviewPrimaryCardHeight => 140d;
+    public double QuickOverviewMiddleCardHeight => 140d;
     public double QuickOverviewBottomCardHeight => 96d;
     public double QuickOverviewTrendCardHeight => IsQuickOverviewTrendFirst ? 236d : 190d;
-    public double QuickOverviewExpandedHeight => IsQuickOverviewTrendFirst ? 754d : 728d;
+    public double QuickOverviewExpandedHeight => IsQuickOverviewTrendFirst ? 734d : 708d;
     public bool IsQuickOverviewCtrlShiftShortcut => QuickOverviewShortcut == "CtrlShiftSpace";
     public bool IsQuickOverviewCtrlAltShortcut => QuickOverviewShortcut == "CtrlAltSpace";
     public string QuickOverviewShortcutDisplayText => QuickOverviewShortcut == "CtrlAltSpace"
