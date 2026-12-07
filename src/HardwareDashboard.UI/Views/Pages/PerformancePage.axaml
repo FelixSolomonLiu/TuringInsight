@@ -6,54 +6,54 @@
              x:DataType="vm:MainViewModel">
     <Grid RowDefinitions="Auto,*" RowSpacing="12" MinHeight="430">
         <Border Classes="panel" Padding="0">
-        <controls:AdaptiveMetricsPanel x:Name="PerformanceSummary">
+        <controls:AdaptiveMetricsPanel x:Name="PerformanceSummary" Grid.IsSharedSizeScope="True">
             <Border Grid.Column="0" Padding="12,14" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,0">
-                <StackPanel Spacing="6">
+                <Grid RowSpacing="6"><Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="PerformanceTitle"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceValue"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceDetail"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <TextBlock Text="{Binding Text[CpuLoad]}" Classes="kicker" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding CpuUsageText}" Classes="metric-value" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding CpuPowerSourceValueText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
-                    <ProgressBar Classes="metric" Value="{Binding CpuUsage}" Maximum="100" Foreground="{StaticResource CpuBrush}" />
-                </StackPanel>
+                    <TextBlock Grid.Row="1" Text="{Binding CpuUsageText}" Classes="metric-value" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Grid.Row="2" Text="{Binding CpuPowerSourceValueText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
+                    <ProgressBar Grid.Row="3" Classes="metric" Value="{Binding CpuUsage}" Maximum="100" Foreground="{StaticResource CpuBrush}" />
+                </Grid>
             </Border>
             <Border Grid.Column="1" Padding="12,14" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,0">
-                <StackPanel Spacing="6">
+                <Grid RowSpacing="6"><Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="PerformanceTitle"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceValue"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceDetail"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <TextBlock Text="{Binding Text[GpuLoad]}" Classes="kicker" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding GpuUsageText}" Classes="metric-value" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" />
-                    <StackPanel Spacing="3">
+                    <TextBlock Grid.Row="1" Text="{Binding GpuUsageText}" Classes="metric-value" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <StackPanel Grid.Row="2" Spacing="3">
                         <TextBlock Text="{Binding GpuMemoryCompactText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding Text[WddmBusiest]}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
                     </StackPanel>
-                    <ProgressBar Classes="metric" Value="{Binding GpuUsage}" Maximum="100" Foreground="{StaticResource GpuBrush}" />
-                </StackPanel>
+                    <ProgressBar Grid.Row="3" Classes="metric" Value="{Binding GpuUsage}" Maximum="100" Foreground="{StaticResource GpuBrush}" />
+                </Grid>
             </Border>
             <Border Grid.Column="2" Padding="12,14" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,0">
-                <StackPanel Spacing="6">
+                <Grid RowSpacing="6"><Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="PerformanceTitle"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceValue"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceDetail"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <TextBlock Text="{Binding Text[Memory]}" Classes="kicker" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding MemoryUsageText}" Classes="metric-value" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding Text[LocalOsCounter]}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
-                    <ProgressBar Classes="metric" Value="{Binding MemoryUsage}" Maximum="100" Foreground="{StaticResource MemoryBrush}" />
-                </StackPanel>
+                    <TextBlock Grid.Row="1" Text="{Binding MemoryUsageText}" Classes="metric-value" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Grid.Row="2" Text="{Binding Text[LocalOsCounter]}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
+                    <ProgressBar Grid.Row="3" Classes="metric" Value="{Binding MemoryUsage}" Maximum="100" Foreground="{StaticResource MemoryBrush}" />
+                </Grid>
             </Border>
             <Border Grid.Column="3" Padding="12,14" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,0">
-                <StackPanel Spacing="6">
+                <Grid RowSpacing="6"><Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="PerformanceTitle"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceValue"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceDetail"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <TextBlock Text="{Binding Text[CpuGpuPower]}" Classes="kicker" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding CombinedPowerText}" Classes="metric-value" Foreground="{StaticResource PowerBrush}" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding CombinedPowerSourceText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
-                    <Border Height="3" Background="{StaticResource AccentDimBrush}" />
-                </StackPanel>
+                    <TextBlock Grid.Row="1" Text="{Binding CombinedPowerText}" Classes="metric-value" Foreground="{StaticResource PowerBrush}" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Grid.Row="2" Text="{Binding CombinedPowerSourceText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
+                    <Border Grid.Row="3" Height="3" Background="{StaticResource AccentDimBrush}" />
+                </Grid>
             </Border>
             <Border Grid.Column="4" Padding="12,14">
-                <StackPanel Spacing="6">
+                <Grid RowSpacing="6"><Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="PerformanceTitle"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceValue"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceDetail"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <TextBlock Text="{Binding Text[DiskActivity]}" Classes="kicker" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding StorageActiveText}" Classes="metric-value" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" />
-                    <Grid ColumnDefinitions="16,*" RowDefinitions="Auto,Auto" RowSpacing="3">
+                    <TextBlock Grid.Row="1" Text="{Binding StorageActiveText}" Classes="metric-value" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <Grid Grid.Row="2" ColumnDefinitions="16,*" RowDefinitions="Auto,Auto" RowSpacing="3">
                         <TextBlock Text="↓" Foreground="{StaticResource DiskReadBrush}" Classes="mono" FontSize="10" />
                         <TextBlock Grid.Column="1" Text="{Binding StorageReadText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" />
                         <TextBlock Grid.Row="1" Text="↑" Foreground="{StaticResource DiskWriteBrush}" Classes="mono" FontSize="10" />
                         <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding StorageWriteText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" />
                     </Grid>
-                    <ProgressBar Classes="metric" Value="{Binding StorageActive}" Maximum="100" Foreground="{StaticResource DiskActivityBrush}" />
-                </StackPanel>
+                    <ProgressBar Grid.Row="3" Classes="metric" Value="{Binding StorageActive}" Maximum="100" Foreground="{StaticResource DiskActivityBrush}" />
+                </Grid>
             </Border>
         </controls:AdaptiveMetricsPanel>
         </Border>

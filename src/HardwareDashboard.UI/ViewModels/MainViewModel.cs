@@ -466,6 +466,18 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private IReadOnlyList<SystemHardwareGroupViewModel> _localHardwareGroups =
         Array.Empty<SystemHardwareGroupViewModel>();
 
+    [ObservableProperty]
+    private SystemHardwareGroupViewModel? _selectedHardwareGroup;
+
+    public IReadOnlyList<SystemHardwareGroupViewModel> OtherHardwareGroups => LocalHardwareGroups
+        .Where(group => group.Category != SelectedHardwareGroup?.Category).ToArray();
+
+    partial void OnSelectedHardwareGroupChanged(SystemHardwareGroupViewModel? value) =>
+        OnPropertyChanged(nameof(OtherHardwareGroups));
+
+    partial void OnLocalHardwareGroupsChanged(IReadOnlyList<SystemHardwareGroupViewModel> value) =>
+        OnPropertyChanged(nameof(OtherHardwareGroups));
+
     private SystemInventorySnapshot? _latestSystemInventory;
 
     [ObservableProperty]
@@ -904,16 +916,13 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         IsCurrentReading(CpuMaxCoreUsageSensorId) && IsCurrentReading(CpuUtilizationSensorId);
 
     public string CpuCoreLoadText => IsCpuCoreLoadAvailable
-        ? IsEnglishLanguage
-            ? $"MAX {Math.Clamp((int)Math.Round(ReadoutCpuMaxCoreUsage), 0, 100)}% / " +
-              $"AVG {Math.Clamp((int)Math.Round(ReadoutCpuUsage), 0, 100)}%"
-            : $"最高 {Math.Clamp((int)Math.Round(ReadoutCpuMaxCoreUsage), 0, 100)}% / " +
-              $"平均 {Math.Clamp((int)Math.Round(ReadoutCpuUsage), 0, 100)}%"
+        ? $"{Math.Clamp((int)Math.Round(ReadoutCpuMaxCoreUsage), 0, 100)}% / " +
+          $"{Math.Clamp((int)Math.Round(ReadoutCpuUsage), 0, 100)}%"
         : "-- / --";
 
     public string CpuCoreLoadTooltipText => IsEnglishLanguage
-        ? "Filled bar: busiest CPU core. White marker: total average CPU utilization."
-        : "彩色填充：最高负载核心；白色刻度：CPU 总平均利用率。";
+        ? "Reading: highest core / total average. Filled bar: highest core; white marker: total average."
+        : "数值依次为最高核心负载 / CPU 总平均负载；彩色条表示最高核心，白色刻度表示总平均。";
 
     public string CpuClockSourceText => IsCurrentReading(RuntimeProcessorClockTelemetryProvider.CpuClockSensorId)
         ? "WINDOWS PDH / EFFECTIVE CLOCK"
@@ -1154,7 +1163,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public string MemoryCapacityUsageText =>
         IsCurrentReading(MemoryUsedBytesSensorId) && IsCurrentReading(MemoryTotalBytesSensorId)
-            ? $"{FormatBytes(ToByteCount(ReadoutMemoryUsedBytes))} / {FormatBytes(ToByteCount(MemoryTotalBytes))}"
+            ? FormatBytePair(ToByteCount(ReadoutMemoryUsedBytes), ToByteCount(MemoryTotalBytes))
             : "-- / --";
 
     public string MemoryAvailableBytesText => FormatByteReading(MemoryAvailableBytesSensorId, ReadoutMemoryAvailableBytes);
@@ -1163,7 +1172,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public string MemoryCommittedText =>
         IsMemoryCommitMeterAvailable
-            ? $"{FormatBytes(ToByteCount(ReadoutMemoryCommittedBytes))} / {FormatBytes(ToByteCount(MemoryCommitLimitBytes))}"
+            ? FormatBytePair(ToByteCount(ReadoutMemoryCommittedBytes), ToByteCount(MemoryCommitLimitBytes))
             : "-- / --";
 
     public string MemoryCachedText =>
@@ -2506,7 +2515,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(LocalSensorAccessDetailText));
         if (_latestSystemInventory is not null)
         {
-            LocalHardwareGroups = CreateHardwareGroups(_latestSystemInventory);
+            RefreshHardwareGroups(_latestSystemInventory);
         }
         UpdateStorageTrendPoints();
         UpdateNetworkTrendPoints();
@@ -4266,11 +4275,19 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 adapter.State.ToString().ToUpperInvariant(),
                 FormatLinkSpeed(adapter.SpeedBitsPerSecond)))
             .ToArray();
-        LocalHardwareGroups = CreateHardwareGroups(inventory);
+        RefreshHardwareGroups(inventory);
         LocalInventoryCapturedText = inventory.CapturedAt
             .ToLocalTime()
             .ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
         LocalInventoryStatusText = "AVAILABLE";
+    }
+
+    private void RefreshHardwareGroups(SystemInventorySnapshot inventory)
+    {
+        var selectedCategory = SelectedHardwareGroup?.Category ?? HardwareInventoryCategory.Processor;
+        var groups = CreateHardwareGroups(inventory);
+        LocalHardwareGroups = groups;
+        SelectedHardwareGroup = groups.FirstOrDefault(group => group.Category == selectedCategory) ?? groups.FirstOrDefault();
     }
 
     private IReadOnlyList<SystemHardwareGroupViewModel> CreateHardwareGroups(
@@ -4329,14 +4346,15 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     .Select(entry => new SystemHardwareDetailItemViewModel(
                         entry.Name,
                         LocalizeHardwareDetail(entry.Detail),
-                        false))
+                        false,
+                        IsEnglishLanguage ? "Specification" : "规格"))
                     .ToArray();
                 if (items.Length == 0)
                 {
                     items =
                     [
                         new SystemHardwareDetailItemViewModel(
-                            IsEnglishLanguage ? "Hardware not exposed" : "硬件未暴露",
+                            IsEnglishLanguage ? "Not detected or not exposed" : "未检测到或系统未暴露",
                             null,
                             true),
                     ];
@@ -4352,6 +4370,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         if (IsEnglishLanguage || string.IsNullOrWhiteSpace(detail)) return detail;
         return detail
             .Replace("Vendor: ", "厂商：", StringComparison.Ordinal)
+            .Replace("Cores: ", "核心数：", StringComparison.Ordinal)
+            .Replace("Threads: ", "线程数：", StringComparison.Ordinal)
+            .Replace("Status: ", "状态：", StringComparison.Ordinal)
+            .Replace("Interface: ", "接口：", StringComparison.Ordinal)
+            .Replace("Media type: ", "介质类型：", StringComparison.Ordinal)
+            .Replace("Partitions: ", "分区数：", StringComparison.Ordinal)
+            .Replace("Refresh rate: ", "刷新率：", StringComparison.Ordinal)
+            .Replace("Output: ", "输出：", StringComparison.Ordinal)
             .Replace("Socket: ", "插槽：", StringComparison.Ordinal)
             .Replace("Board version: ", "主板版本：", StringComparison.Ordinal)
             .Replace("Slot: ", "插槽：", StringComparison.Ordinal)
@@ -4385,6 +4411,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         HardwareInventoryCategory.Storage => Text.Get("HardwareStorage"),
         HardwareInventoryCategory.Audio => Text.Get("HardwareAudio"),
         HardwareInventoryCategory.Network => Text.Get("HardwareNetwork"),
+        HardwareInventoryCategory.Battery => Text.Get("HardwareBattery"),
+        HardwareInventoryCategory.Keyboard => Text.Get("HardwareKeyboard"),
+        HardwareInventoryCategory.PointingDevice => Text.Get("HardwarePointing"),
+        HardwareInventoryCategory.Bluetooth => Text.Get("HardwareBluetooth"),
+        HardwareInventoryCategory.UsbController => Text.Get("HardwareUsb"),
         _ => category.ToString(),
     };
 
@@ -4736,6 +4767,21 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         status.IsAvailable && !string.IsNullOrWhiteSpace(value)
             ? value
             : status.State.ToString().ToUpperInvariant();
+
+    internal static string FormatBytePair(ulong used, ulong total)
+    {
+        var left = FormatBytes(used);
+        var right = FormatBytes(total);
+        var separator = left.LastIndexOf(' ');
+        var rightSeparator = right.LastIndexOf(' ');
+        if (separator >= 0 && rightSeparator >= 0 &&
+            string.Equals(left[(separator + 1)..], right[(rightSeparator + 1)..], StringComparison.Ordinal))
+        {
+            left = left[..separator];
+        }
+
+        return $"{left} / {right}";
+    }
 
     private static string FormatBytes(ulong bytes)
     {

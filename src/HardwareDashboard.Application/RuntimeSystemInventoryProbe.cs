@@ -232,12 +232,12 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                 var details = new List<string>();
                 AddNamedDetail(details, "Vendor", ManagementText(row, "Manufacturer"));
                 AddNamedDetail(details, "Socket", ManagementText(row, "SocketDesignation"));
-                AddCountDetail(details, ManagementUInt64(row, "NumberOfCores"), "cores");
-                AddCountDetail(details, ManagementUInt64(row, "NumberOfLogicalProcessors"), "threads");
+                AddNamedDetail(details, "Cores", ManagementUInt64(row, "NumberOfCores")?.ToString(CultureInfo.InvariantCulture));
+                AddNamedDetail(details, "Threads", ManagementUInt64(row, "NumberOfLogicalProcessors")?.ToString(CultureInfo.InvariantCulture));
                 var maxClock = ManagementUInt64(row, "MaxClockSpeed");
                 if (maxClock is > 0)
                 {
-                    details.Add($"{maxClock.Value.ToString(CultureInfo.InvariantCulture)} MHz max");
+                    details.Add($"Max frequency: {maxClock.Value.ToString(CultureInfo.InvariantCulture)} MHz");
                 }
                 else
                 {
@@ -299,7 +299,7 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                 AddNamedDetail(details, "Bank", ManagementText(row, "BankLabel"));
                 if (capacity is > 0)
                 {
-                    details.Add(FormatCapacity(capacity.Value));
+                    details.Add($"Capacity: {FormatCapacity(capacity.Value)}");
                 }
                 else
                 {
@@ -307,7 +307,7 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                 }
                 if (memoryType is not null)
                 {
-                    details.Add(memoryType);
+                    details.Add($"Memory type: {memoryType}");
                 }
                 else
                 {
@@ -315,7 +315,7 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                 }
                 if (configuredSpeed is > 0)
                 {
-                    details.Add($"{configuredSpeed.Value.ToString(CultureInfo.InvariantCulture)} MT/s");
+                    details.Add($"Configured speed: {configuredSpeed.Value.ToString(CultureInfo.InvariantCulture)} MT/s");
                 }
                 else
                 {
@@ -353,7 +353,7 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                 var height = ManagementUInt64(row, "CurrentVerticalResolution");
                 if (width is > 0 && height is > 0)
                 {
-                    details.Add($"Output {width} × {height}");
+                    details.Add($"Output: {width} × {height}");
                 }
                 else
                 {
@@ -362,7 +362,7 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                 var refresh = ManagementUInt64(row, "CurrentRefreshRate");
                 if (refresh is > 1 && refresh != uint.MaxValue)
                 {
-                    details.Add($"{refresh} Hz");
+                    details.Add($"Refresh rate: {refresh} Hz");
                 }
                 return new HardwareInventoryEntry(HardwareInventoryCategory.Graphics, name, JoinDetails(details));
             },
@@ -405,21 +405,21 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                 var size = ManagementUInt64(row, "Size");
                 if (size is > 0)
                 {
-                    details.Add(FormatCapacity(size.Value));
+                    details.Add($"Capacity: {FormatCapacity(size.Value)}");
                 }
                 var interfaceType = ManagementText(row, "InterfaceType");
                 if (interfaceType is not null)
                 {
-                    details.Add(interfaceType);
+                    details.Add($"Interface: {interfaceType}");
                 }
                 var mediaType = ManagementText(row, "MediaType");
                 if (mediaType is not null)
                 {
-                    details.Add(mediaType);
+                    details.Add($"Media type: {mediaType}");
                 }
                 AddNamedDetail(details, "Firmware", ManagementText(row, "FirmwareRevision"));
                 var partitions = ManagementUInt64(row, "Partitions");
-                if (partitions is > 0) details.Add($"{partitions} partitions");
+                if (partitions is > 0) details.Add($"Partitions: {partitions}");
 
                 return new HardwareInventoryEntry(
                     HardwareInventoryCategory.Storage,
@@ -479,8 +479,29 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
             },
             entries);
 
+        foreach (var (category, query, hasManufacturer) in new[]
+        {
+            (HardwareInventoryCategory.Battery, "SELECT Name, Status FROM Win32_Battery", false),
+            (HardwareInventoryCategory.Keyboard, "SELECT Name, Status FROM Win32_Keyboard", false),
+            (HardwareInventoryCategory.PointingDevice, "SELECT Name, Manufacturer, Status FROM Win32_PointingDevice", true),
+            (HardwareInventoryCategory.Bluetooth, "SELECT Name, Manufacturer, Status FROM Win32_PnPEntity WHERE PNPClass = 'Bluetooth'", true),
+            (HardwareInventoryCategory.UsbController, "SELECT Name, Manufacturer, Status FROM Win32_USBController", true),
+        })
+        {
+            AddWindowsManagementRows(@"root\cimv2", query, cancellationToken, row =>
+            {
+                var name = ManagementText(row, "Name");
+                if (name is null) return null;
+                var details = new List<string>();
+                var manufacturer = hasManufacturer ? ManagementText(row, "Manufacturer") : null;
+                var status = ManagementText(row, "Status");
+                if (manufacturer is not null) AddNamedDetail(details, "Vendor", manufacturer);
+                if (status is not null) AddNamedDetail(details, "Status", status);
+                return new HardwareInventoryEntry(category, name, JoinDetails(details));
+            }, entries);
+        }
+
         return entries
-            .DistinctBy(static entry => (entry.Category, entry.Name, entry.Detail))
             .OrderBy(static entry => entry.Category)
             .ThenBy(static entry => entry.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();

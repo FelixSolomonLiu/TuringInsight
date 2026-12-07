@@ -138,7 +138,10 @@ public sealed class UiLayoutContractTests
     [Fact]
     public void OverviewFourMetricCards_UseFourColumnsWhenThereIsRoom()
     {
+        Assert.Equal(4, AdaptiveMetricsPanel.GetColumnCount(1600, 4));
+        Assert.Equal(4, AdaptiveMetricsPanel.GetColumnCount(1320, 4));
         Assert.Equal(4, AdaptiveMetricsPanel.GetColumnCount(1306, 4));
+        Assert.Equal(2, AdaptiveMetricsPanel.GetColumnCount(1279, 4));
         Assert.Equal(2, AdaptiveMetricsPanel.GetColumnCount(1146, 4));
         Assert.Equal(2, AdaptiveMetricsPanel.GetColumnCount(946, 4));
     }
@@ -312,7 +315,7 @@ public sealed class UiLayoutContractTests
         var overview = ReadSource("src", "HardwareDashboard.UI", "Views", "Pages", "OverviewPage.axaml");
 
         Assert.Equal(16, Regex.Matches(overview, "<controls:MetricScaleMeter").Count);
-        Assert.Contains("ColumnDefinitions=\"66,*,Auto\"", overview, StringComparison.Ordinal);
+        Assert.Contains("SharedSizeGroup=\"Reading\"", overview, StringComparison.Ordinal);
         Assert.Contains("Value=\"{Binding DisplayCpuPower}\"", overview, StringComparison.Ordinal);
         Assert.Contains("Value=\"{Binding DisplayCpuMaxCoreUsage}\"", overview, StringComparison.Ordinal);
         Assert.Contains("Value=\"{Binding DisplayGpuPower}\"", overview, StringComparison.Ordinal);

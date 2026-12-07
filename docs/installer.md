@@ -30,7 +30,7 @@
 
 ## GitHub Actions 发布
 
-仓库上传到 GitHub 后，可在 **Actions → Build Windows installer → Run workflow** 手动构建单个安装 EXE，并从运行结果下载 `TuringInsight-windows-x64-installer` 工件。推送与 `Directory.Build.props` 版本一致的标签（例如当前版本 `v1.3.3-r153`）时，工作流会构建同一安装包，并将安装 EXE 和 SHA-256 校验文件附加到 GitHub Release。发布内容只有一个供用户运行的安装程序；Agent 和 HUD 作为安装目录内的应用组件部署。
+仓库上传到 GitHub 后，可在 **Actions → Build Windows installer → Run workflow** 手动构建单个安装 EXE，并从运行结果下载 `TuringInsight-windows-x64-installer` 工件。推送与 `Directory.Build.props` 版本一致的标签（例如当前版本 `v1.3.3-r160`）时，工作流会构建同一安装包，并将安装 EXE 和 SHA-256 校验文件附加到 GitHub Release。发布内容只有一个供用户运行的安装程序；Agent 和 HUD 作为安装目录内的应用组件部署。
 
 安装向导使用 [Inno Setup](https://jrsoftware.org/isinfo.php)；简体中文向导翻译来自 [kira-96/Inno-Setup-Chinese-Simplified-Translation](https://github.com/kira-96/Inno-Setup-Chinese-Simplified-Translation)，固定到提交 `1ff90acc4ed4aee82b1cda43253243deee3daed4`。其 MIT 许可证保存在源码的 `installer/Languages/LICENSE`，并随安装包安装到 `LICENSES/Inno-Setup-Chinese-Translation-MIT.txt`。
 

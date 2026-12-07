@@ -374,6 +374,14 @@ static List<string> InspectSummary(AdaptiveMetricsPanel panel)
             }
         }
 
+        foreach (var row in card.GetLogicalDescendants().OfType<Grid>().Where(grid => grid.Children.Any(child => child is MetricScaleMeter or TemperatureMeter)))
+        {
+            var meter = row.Children.First(child => child is MetricScaleMeter or TemperatureMeter);
+            var reading = row.Children.OfType<TextBlock>().FirstOrDefault(text => Grid.GetColumn(text) == 2 && text.IsVisible);
+            if (reading is not null && meter.Bounds.Right + 3 > GlyphRect(reading, row).Left)
+                failures.Add($"Meter overlaps reading: '{reading.Text}'.");
+        }
+
         var gauge = card.GetLogicalDescendants().OfType<Grid>().Single(grid => grid.Classes.Contains("metric-gauge"));
         var ring = gauge.Children.OfType<MetricRingGauge>().Single();
         var center = ring.TranslatePoint(new Point(ring.Bounds.Width / 2, ring.Bounds.Height / 2), gauge)!.Value;

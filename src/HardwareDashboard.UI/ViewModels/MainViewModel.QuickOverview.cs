@@ -61,9 +61,7 @@ public partial class MainViewModel
     public string QuickOverviewGpuMemoryText =>
         GpuMemoryCompactText.Replace(" / ", "/", StringComparison.Ordinal);
 
-    public string QuickOverviewMemoryCapacityText => MemoryCapacityUsageText
-        .Replace(" GiB / ", " / ", StringComparison.Ordinal)
-        .Replace(" MiB / ", " / ", StringComparison.Ordinal);
+    public string QuickOverviewMemoryCapacityText => MemoryCapacityUsageText;
 
     public IBrush QuickOverviewMemoryRingBrush => !IsCurrentReading(MemoryUtilizationSensorId)
         ? GameHudSemanticPalette.Muted
@@ -102,9 +100,10 @@ public partial class MainViewModel
     public bool IsQuickOverviewTrendCoverageVisible =>
         !string.IsNullOrEmpty(QuickOverviewTrendCoverageText);
 
-    public string QuickOverviewMemoryCapacityFullText => MemoryCapacityUsageText
-        .Replace(" GiB / ", "/", StringComparison.Ordinal)
-        .Replace(" MiB / ", "/", StringComparison.Ordinal);
+    public string QuickOverviewMemoryCapacityFullText =>
+        IsCurrentReading(MemoryUsedBytesSensorId) && IsCurrentReading(MemoryTotalBytesSensorId)
+            ? $"{FormatBytes(ToByteCount(ReadoutMemoryUsedBytes))} / {FormatBytes(ToByteCount(MemoryTotalBytes))}"
+            : "-- / --";
 
     public string QuickOverviewCpuTemperatureText => IsCpuTemperatureAvailable
         ? CpuTemperatureText : Text.Get("QuickOverviewNotRead");

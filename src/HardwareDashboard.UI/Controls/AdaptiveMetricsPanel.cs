@@ -17,18 +17,11 @@ public sealed class AdaptiveMetricsPanel : Panel
     public static int GetColumnCount(double width, int cardCount)
     {
         var columns = GetColumnCount(width);
-        // The narrowest inventory card still needs room for its gauge and
-        // longest memory/throughput readings. The old 270px threshold let
-        // those values spill into neighbouring cards at 1280px windows.
-        if (cardCount == 4 && width >= 300 * 4)
+        // Four cards need enough room for a gauge, labels, meter, and the
+        // longest reading. Use two balanced rows below that width.
+        if (cardCount == 4)
         {
-            return 4;
-        }
-
-        // Four inventory cards should form 2+2, not leave one oversized orphan.
-        if (cardCount == 4 && columns == 3)
-        {
-            return 2;
+            return width >= 320 * 4 ? 4 : width >= MinimumCardWidth * 2 ? 2 : 1;
         }
 
         return Math.Max(1, Math.Min(cardCount, columns));

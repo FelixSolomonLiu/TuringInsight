@@ -16,10 +16,24 @@ public sealed record SystemNetworkItemViewModel(
 public sealed record SystemHardwareDetailItemViewModel(
     string Name,
     string? Detail,
-    bool IsUnavailable)
+    bool IsUnavailable,
+    string FieldLabel = "规格")
 {
     public bool HasDetail => !string.IsNullOrWhiteSpace(Detail);
+    public IReadOnlyList<SystemHardwareFieldViewModel> Fields => string.IsNullOrWhiteSpace(Detail)
+        ? Array.Empty<SystemHardwareFieldViewModel>()
+        : Detail.Split('·', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(part =>
+            {
+                var separator = part.IndexOf('：');
+                if (separator < 0) separator = part.IndexOf(": ", StringComparison.Ordinal);
+                return separator > 0 && separator < 32
+                    ? new SystemHardwareFieldViewModel(part[..separator].Trim(), part[(separator + 1)..].Trim())
+                    : new SystemHardwareFieldViewModel(FieldLabel, part);
+            }).ToArray();
 }
+
+public sealed record SystemHardwareFieldViewModel(string Label, string Value);
 
 public sealed record SystemHardwareGroupViewModel(
     string Label,
@@ -27,6 +41,8 @@ public sealed record SystemHardwareGroupViewModel(
     HardwareInventoryCategory Category)
 {
     public Geometry Icon => IconGeometries[Category];
+    public int AvailableCount => Items.Count(item => !item.IsUnavailable);
+    public string Summary => Items.FirstOrDefault(item => !item.IsUnavailable)?.Name ?? Items.FirstOrDefault()?.Name ?? "--";
 
     private static readonly IReadOnlyDictionary<HardwareInventoryCategory, Geometry> IconGeometries = new Dictionary<HardwareInventoryCategory, Geometry>
     {
@@ -38,5 +54,10 @@ public sealed record SystemHardwareGroupViewModel(
         [HardwareInventoryCategory.Storage] = Geometry.Parse("M10 16h.01m-7.798-4.423a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11zm19.734.436H2.054M6 16h.01"),
         [HardwareInventoryCategory.Audio] = Geometry.Parse("M6.0 2.0 H18.0 A2.0 2.0 0 0 1 20.0 4.0 V20.0 A2.0 2.0 0 0 1 18.0 22.0 H6.0 A2.0 2.0 0 0 1 4.0 20.0 V4.0 A2.0 2.0 0 0 1 6.0 2.0 Z M12 6h.01 M16.0 14.0 A4.0 4.0 0 1 1 8.0 14.0 A4.0 4.0 0 1 1 16.0 14.0 Z M12 14h.01"),
         [HardwareInventoryCategory.Network] = Geometry.Parse("M17.0 16.0 H21.0 A1.0 1.0 0 0 1 22.0 17.0 V21.0 A1.0 1.0 0 0 1 21.0 22.0 H17.0 A1.0 1.0 0 0 1 16.0 21.0 V17.0 A1.0 1.0 0 0 1 17.0 16.0 Z M3.0 16.0 H7.0 A1.0 1.0 0 0 1 8.0 17.0 V21.0 A1.0 1.0 0 0 1 7.0 22.0 H3.0 A1.0 1.0 0 0 1 2.0 21.0 V17.0 A1.0 1.0 0 0 1 3.0 16.0 Z M10.0 2.0 H14.0 A1.0 1.0 0 0 1 15.0 3.0 V7.0 A1.0 1.0 0 0 1 14.0 8.0 H10.0 A1.0 1.0 0 0 1 9.0 7.0 V3.0 A1.0 1.0 0 0 1 10.0 2.0 Z M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3m-7-4V8"),
+        [HardwareInventoryCategory.Battery] = Geometry.Parse("M3 7H19V17H3Z M19 10H21V14H19 M7 10V14 M11 10V14"),
+        [HardwareInventoryCategory.Keyboard] = Geometry.Parse("M3 6H21V18H3Z M6 9H7 M10 9H11 M14 9H15 M18 9H19 M6 12H7 M10 12H11 M14 12H15 M18 12H19 M7 15H17"),
+        [HardwareInventoryCategory.PointingDevice] = Geometry.Parse("M12 2C8 2 6 5 6 9V15C6 19 8 22 12 22C16 22 18 19 18 15V9C18 5 16 2 12 2Z M12 3V9"),
+        [HardwareInventoryCategory.Bluetooth] = Geometry.Parse("M12 2V22L18 17L6 7 M6 17L18 7L12 2"),
+        [HardwareInventoryCategory.UsbController] = Geometry.Parse("M12 22V4 M9 7L12 4L15 7 M12 13L7 9 M12 16L17 12 M5 7H9V11H5Z M15 10H19V14H15Z"),
     };
 }

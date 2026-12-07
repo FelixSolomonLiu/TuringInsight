@@ -49,6 +49,15 @@ internal static class PageLayoutAudit
                     window.Height = height;
                     Dispatcher.UIThread.RunJobs();
                     PopulateRows(page, source, english);
+                    if (page is HardwarePage)
+                    {
+                        var header = page.FindControl<Grid>("HardwareDetailHeader")!;
+                        var group = HardwareGroupFixtures(english)[0];
+                        header.DataContext = group;
+                        var headerTexts = header.GetLogicalDescendants().OfType<TextBlock>().ToArray();
+                        headerTexts[0].Text = group.Label;
+                        headerTexts[1].Text = group.Summary;
+                    }
                     if (page is ThermalPage)
                     {
                         page.FindControl<Expander>("FanCurveSimulationPanel")!.IsExpanded = true;
@@ -59,6 +68,19 @@ internal static class PageLayoutAudit
                     }
                     Dispatcher.UIThread.RunJobs();
                     var errors = Inspect(page).ToList();
+                    if (page is PerformancePage or ThermalPage)
+                    {
+                        var summary = page.FindControl<HardwareDashboard.UI.Controls.AdaptiveMetricsPanel>(
+                            page is PerformancePage ? "PerformanceSummary" : "ThermalSummary")!;
+                        foreach (var cardRow in summary.Children.GroupBy(card => Math.Round(card.Bounds.Y, 1)))
+                        {
+                            var meters = cardRow.SelectMany(card => card.GetLogicalDescendants().OfType<ProgressBar>())
+                                .Where(meter => meter.IsVisible).ToArray();
+                            var meterTops = meters.Select(meter => meter.TranslatePoint(default, summary)!.Value.Y).ToArray();
+                            if (meterTops.Length > 1 && meterTops.Max() - meterTops.Min() > 1)
+                                errors.Add("Summary card meters are not aligned.");
+                        }
+                    }
                     var texts = VisibleTexts(page);
                     if (name is "SettingsPage" or "SensorsPage" or "CapabilitiesPage" or "HardwarePage" or "HistoryAlertsPage" &&
                         texts.Any(text => text.FontSize < 10))
@@ -401,6 +423,8 @@ internal static class PageLayoutAudit
                 "{Binding LocalFixedDrives}" => new[] { new SystemDriveItemViewModel("C:\\ Windows / Local layout fixture", "999.9 GiB", "500.0 GiB available"), new SystemDriveItemViewModel("D:\\ Local layout fixture", "4.0 TiB", "2.0 TiB available") },
                 "{Binding LocalNetworkAdapters}" => new[] { new SystemNetworkItemViewModel("Intel Ethernet Connection I219-V / long adapter name fixture", "UP / ETHERNET", "10.0 Gbps") },
                 "{Binding LocalHardwareGroups}" => HardwareGroupFixtures(english),
+                "{Binding OtherHardwareGroups}" => HardwareGroupFixtures(english).Skip(1).ToArray(),
+                "{Binding SelectedHardwareGroup.Items}" => HardwareGroupFixtures(english)[0].Items,
                 "{Binding HardwareDevices}" => new[] { new HardwareDeviceItemViewModel("CPU", "Intel Core i9-14900K 24-Core Processor", "Intel / 14900K", "INVENTORY · TELEMETRY · TEMPERATURE · UTILIZATION · CLOCK · POWER", "/intelcpu/0/layout-fixture"), new HardwareDeviceItemViewModel("STORAGE", "Samsung SSD 990 PRO 4TB / long hardware name fixture", "Samsung / SSD 990 PRO", "INVENTORY · TEMPERATURE · UTILIZATION", "/storage/0/layout-fixture") },
                 "{Binding RecentAlertEventsView}" => new[] { new AlertEventItemViewModel("12:34:56", "CRITICAL", "Layout fixture: temperature is above the critical threshold; missing fan telemetry must not be represented as zero RPM."), new AlertEventItemViewModel("12:34:57", "WARNING", "Layout fixture: stale provider reading; recovery requires fresh samples.") },
                 "{Binding GameHudProfileNames}" => new[] { "ExampleGame-Win64-Shipping", "AnotherGame" },
@@ -412,6 +436,10 @@ internal static class PageLayoutAudit
             if (controls[index] is ComboBox combo)
             {
                 combo.SelectedIndex = 0;
+            }
+            else if (controls[index] is ListBox list && page is HardwarePage)
+            {
+                list.SelectedIndex = 0;
             }
         }
     }
@@ -426,6 +454,11 @@ internal static class PageLayoutAudit
         new(english ? "Storage" : "磁盘", [new("Samsung SSD 990 PRO 4TB", "3726 GiB · NVMe", false), new(english ? "Volume C:\\" : "卷 C:\\", "999.9 GiB · 500.0 GiB available", false)], HardwareInventoryCategory.Storage),
         new(english ? "Audio" : "声卡", [new("Realtek High Definition Audio", "Realtek · OK", false)], HardwareInventoryCategory.Audio),
         new(english ? "Network" : "网卡", [new("Intel Wi-Fi 7 BE200 320MHz", "Wireless · 2.4 Gbps · active", false)], HardwareInventoryCategory.Network),
+        new(english ? "Battery" : "电池", [new("Battery fixture", "Status: OK", false)], HardwareInventoryCategory.Battery),
+        new(english ? "Keyboard" : "键盘", [new("Keyboard fixture", "Status: OK", false)], HardwareInventoryCategory.Keyboard),
+        new(english ? "Mouse / Touchpad" : "鼠标与触控板", [new("Pointing device fixture", "Status: OK", false)], HardwareInventoryCategory.PointingDevice),
+        new(english ? "Bluetooth" : "蓝牙", [new("Bluetooth fixture", "Status: OK", false)], HardwareInventoryCategory.Bluetooth),
+        new(english ? "USB controllers" : "USB 控制器", [new("USB controller fixture", "Status: OK", false)], HardwareInventoryCategory.UsbController),
     ];
 
     private static SensorReadingItemViewModel[] SensorFixtures()

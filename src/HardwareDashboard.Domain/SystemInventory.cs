@@ -269,6 +269,11 @@ public enum HardwareInventoryCategory
     Storage = 5,
     Audio = 6,
     Network = 7,
+    Battery = 8,
+    Keyboard = 9,
+    PointingDevice = 10,
+    Bluetooth = 11,
+    UsbController = 12,
 }
 
 /// <summary>
