@@ -348,6 +348,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private string _selectedSensorDeviceFilter = "All";
 
+    public IReadOnlyList<string> SensorQualityOptions => new[] { Text.Get("SensorAll"), Text.Get("SensorQualityGood"), Text.Get("SensorQualityEstimated"), Text.Get("SensorQualityStale"), Text.Get("SensorQualityUnavailable"), Text.Get("SensorQualityError") };
+    [ObservableProperty] private int _sensorQualityFilterIndex;
+    [ObservableProperty] private string? _sensorProviderFilter;
+    [ObservableProperty] private IReadOnlyList<string> _sensorProviderOptions = Array.Empty<string>();
+
     [ObservableProperty]
     private bool _showFavoriteSensorsOnly;
 
@@ -1451,6 +1456,32 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public string VisibleSensorCountText =>
         $"{VisibleSensorReadings.Count} / {AllSensorReadings.Count} SENSORS";
 
+    private readonly Dictionary<string, SensorDisplayGroup> _sensorDisplayGroups = new(StringComparer.Ordinal);
+
+    public IReadOnlyList<SensorDisplayGroup> SensorDisplayGroups => VisibleSensorReadings
+        .GroupBy(static sensor => sensor.DeviceKind)
+        .Select(group =>
+        {
+            var items = group.ToArray();
+            if (!_sensorDisplayGroups.TryGetValue(group.Key, out var existing))
+            {
+                existing = new SensorDisplayGroup(group.Key, items);
+                _sensorDisplayGroups.Add(group.Key, existing);
+            }
+            else
+            {
+                existing.Items = items;
+            }
+            existing.DisplayName = group.Key switch
+            {
+                "COOLINGDEVICE" => Text.Get("SensorCooling"),
+                "CPU" => "CPU", "GPU" => "GPU",
+                "STORAGE" => Text.Get("SensorStorage"),
+                _ => group.Key,
+            };
+            return existing;
+        }).ToArray();
+
     public bool HasVisibleSensors => VisibleSensorReadings.Count > 0;
 
     public bool HasNoVisibleSensors => !HasVisibleSensors;
@@ -1558,6 +1589,13 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public bool IsSensorTypeUtilization => SelectedSensorTypeFilter == "Utilization";
     public bool IsSensorTypeFan => SelectedSensorTypeFilter == "FanSpeed";
     public bool IsSensorTypePower => SelectedSensorTypeFilter == "Power";
+
+    public IReadOnlyList<string> SensorDeviceOptions => new[] { Text.Get("SensorAll"), Text.Get("SensorCpu"), Text.Get("SensorGpu"), Text.Get("SensorStorage"), Text.Get("SensorCooling") };
+    public int SensorDeviceFilterIndex
+    {
+        get => SelectedSensorDeviceFilter switch { "CPU" => 1, "GPU" => 2, "STORAGE" => 3, "COOLINGDEVICE" => 4, _ => 0 };
+        set => SelectedSensorDeviceFilter = value switch { 1 => "CPU", 2 => "GPU", 3 => "STORAGE", 4 => "COOLINGDEVICE", _ => "All" };
+    }
 
     public bool IsSensorDeviceAll => SelectedSensorDeviceFilter == "All";
     public bool IsSensorDeviceCpu => SelectedSensorDeviceFilter == "CPU";
@@ -2354,12 +2392,17 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(TelemetryModeShortText));
         OnPropertyChanged(nameof(TelemetryDetailHeaderText));
         OnPropertyChanged(nameof(DeviceInventorySourceText));
+        OnPropertyChanged(nameof(SensorQualityOptions));
+        OnPropertyChanged(nameof(SensorDeviceOptions));
         OnPropertyChanged(nameof(SimulationCapabilityText));
         OnPropertyChanged(nameof(SamplingHeaderText));
         OnPropertyChanged(nameof(CurrentPageKicker));
     }
 
     partial void OnSensorSearchTextChanged(string value) => UpdateSensorFilter();
+    partial void OnSensorQualityFilterIndexChanged(int value) => UpdateSensorFilter();
+    partial void OnSensorProviderFilterChanged(string? value) => UpdateSensorFilter();
+
 
     partial void OnSelectedSensorTypeFilterChanged(string value)
     {
@@ -2373,6 +2416,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     partial void OnSelectedSensorDeviceFilterChanged(string value)
     {
+        OnPropertyChanged(nameof(SensorDeviceFilterIndex));
         OnPropertyChanged(nameof(IsSensorDeviceAll));
         OnPropertyChanged(nameof(IsSensorDeviceCpu));
         OnPropertyChanged(nameof(IsSensorDeviceGpu));
@@ -2437,6 +2481,12 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     partial void OnAllSensorReadingsChanged(IReadOnlyList<SensorReadingItemViewModel> value)
     {
+        var providers = value.Select(static sensor => sensor.Provider).Where(static name => !string.IsNullOrWhiteSpace(name))
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(static name => name, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (!SensorProviderOptions.SequenceEqual(providers, StringComparer.OrdinalIgnoreCase))
+        {
+            SensorProviderOptions = providers;
+        }
         OnPropertyChanged(nameof(LhmCatalogCountText));
         OnPropertyChanged(nameof(VisibleSensorCountText));
         OnPropertyChanged(nameof(FavoriteSensorReadings));
@@ -2445,6 +2495,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     partial void OnVisibleSensorReadingsChanged(IReadOnlyList<SensorReadingItemViewModel> value)
     {
         OnPropertyChanged(nameof(VisibleSensorCountText));
+        OnPropertyChanged(nameof(SensorDisplayGroups));
         OnPropertyChanged(nameof(HasVisibleSensors));
         OnPropertyChanged(nameof(HasNoVisibleSensors));
     }
@@ -4428,6 +4479,16 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 string.Equals(sensor.SensorKind, SelectedSensorTypeFilter, StringComparison.Ordinal))
             .Where(sensor => SelectedSensorDeviceFilter == "All" ||
                 string.Equals(sensor.DeviceKind, SelectedSensorDeviceFilter, StringComparison.Ordinal))
+            .Where(sensor => string.IsNullOrEmpty(SensorProviderFilter) || string.Equals(sensor.Provider, SensorProviderFilter, StringComparison.OrdinalIgnoreCase))
+            .Where(sensor => SensorQualityFilterIndex switch
+            {
+                1 => sensor.IsGood,
+                2 => sensor.IsEstimated,
+                3 => sensor.IsStale,
+                4 => sensor.IsUnavailable,
+                5 => sensor.IsError,
+                _ => true,
+            })
             .Where(sensor => query.Length == 0 ||
                 sensor.SearchIndex.Contains(query, StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(static sensor => sensor.IsFavorite)

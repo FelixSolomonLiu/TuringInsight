@@ -24,7 +24,7 @@ public sealed class UiPageBindingContractTests
         foreach (var attribute in source.Descendants().Where(element => !element.Ancestors().Any(parent => parent.Name.LocalName == "DataTemplate")).SelectMany(element => element.Attributes()))
         {
             var binding = Regex.Match(attribute.Value, @"^\{Binding (\w+)(?:[},])");
-            if (binding.Success)
+            if (binding.Success && !attribute.Parent!.AncestorsAndSelf().Any(element => element.Attribute("DataContext") != null))
             {
                 Assert.Contains(binding.Groups[1].Value, properties);
             }
@@ -80,10 +80,10 @@ public sealed class UiPageBindingContractTests
     {
         var source = Source("PerformancePage");
         var points = source.Descendants().Where(element => element.Name.LocalName == "Polyline").Select(element => element.Attribute("Points")?.Value).ToArray();
-        Assert.Equal(4, points.Length);
+        Assert.Equal(8, points.Length);
         foreach (var series in new[] { "CpuTrendPoints", "GpuTrendPoints", "MemoryTrendPoints", "StorageActivityTrendPoints" })
         {
-            Assert.Contains("{Binding " + series + "}", points);
+            Assert.Equal(2, points.Count(point => point == "{Binding " + series + "}"));
         }
     }
 

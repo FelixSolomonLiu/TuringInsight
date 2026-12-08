@@ -96,17 +96,12 @@ internal static class PageLayoutAudit
 
                     if (page is SensorsPage)
                     {
-                        var list = page.GetVisualDescendants().OfType<ListBox>().Single();
-                        var items = list.GetVisualDescendants().OfType<ListBoxItem>().ToArray();
-                        if (items.Length != 6 || items.Any(item => item.Bounds.Height is < 40 or > 48))
+                        var groups = page.GetVisualDescendants().OfType<Expander>().ToArray();
+                        if (groups.Length == 0 || groups.Any(group => !group.IsExpanded))
                         {
-                            errors.Add("Sensor row density or realized row count is incorrect.");
+                            errors.Add("Sensor groups are not visible and expanded.");
                         }
 
-                        if (list.VerticalAlignment != Avalonia.Layout.VerticalAlignment.Stretch)
-                        {
-                            errors.Add("The sensor list must stretch with the viewport while keeping rows top-aligned.");
-                        }
                     }
                     errors.AddRange(InspectTexts(window, VisibleTexts(window).Where(text => !text.GetVisualAncestors().OfType<UserControl>().Any(control => control.GetType().Namespace == typeof(OverviewPage).Namespace)).ToArray()));
                     var templateRows = page.GetVisualDescendants().OfType<ItemsControl>().Sum(control => control.ItemCount);
@@ -418,7 +413,11 @@ internal static class PageLayoutAudit
         {
             controls[index].ItemsSource = elements[index].Attribute("ItemsSource")!.Value switch
             {
+                "{Binding SensorDeviceOptions}" => new[] { "All", "CPU", "GPU", "Storage", "Cooling" },
+                "{Binding SensorQualityOptions}" => new[] { "All", "Good", "Estimated", "Stale", "Unavailable", "Error" },
+                "{Binding SensorProviderOptions}" => new[] { "LHM-RUNTIME", "RUNTIME-SYSTEM" },
                 "{Binding VisibleSensorReadings}" => fixtures,
+                "{Binding SensorDisplayGroups}" => fixtures.GroupBy(sensor => sensor.DeviceKind).Select(group => new SensorDisplayGroup(group.Key, group.ToArray())).ToArray(),
                 "{Binding FavoriteSensorReadings}" => fixtures.Take(3).ToArray(),
                 "{Binding LocalFixedDrives}" => new[] { new SystemDriveItemViewModel("C:\\ Windows / Local layout fixture", "999.9 GiB", "500.0 GiB available"), new SystemDriveItemViewModel("D:\\ Local layout fixture", "4.0 TiB", "2.0 TiB available") },
                 "{Binding LocalNetworkAdapters}" => new[] { new SystemNetworkItemViewModel("Intel Ethernet Connection I219-V / long adapter name fixture", "UP / ETHERNET", "10.0 Gbps") },

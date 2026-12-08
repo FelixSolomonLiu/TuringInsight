@@ -4,7 +4,7 @@
              xmlns:vm="using:HardwareDashboard.UI.ViewModels"
              x:Class="HardwareDashboard.UI.Views.Pages.PerformancePage"
              x:DataType="vm:MainViewModel">
-    <Grid RowDefinitions="Auto,*" RowSpacing="12" MinHeight="430">
+    <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="12" MinHeight="430">
         <Border Classes="panel" Padding="0">
         <controls:AdaptiveMetricsPanel x:Name="PerformanceSummary" Grid.IsSharedSizeScope="True">
             <Border Grid.Column="0" Padding="12,14" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,0">
@@ -58,7 +58,7 @@
         </controls:AdaptiveMetricsPanel>
         </Border>
 
-        <controls:ResponsiveOverviewPanel Grid.Row="1" SideWidth="350">
+        <controls:ResponsiveOverviewPanel Grid.Row="1" SideWidth="500" Threshold="1050">
             <Border Classes="panel" Padding="17" MinHeight="340">
                 <Grid RowDefinitions="Auto,*,Auto">
                     <Grid ColumnDefinitions="*,Auto">
@@ -117,6 +117,13 @@
             </Border>
 
             <StackPanel Grid.Column="1" Spacing="12">
+                <Border Classes="panel" Padding="12" MinHeight="100"><Grid ColumnDefinitions="120,*" ColumnSpacing="12"><StackPanel Spacing="6"><TextBlock Text="{Binding Text[CpuLoad]}" Classes="kicker"/><TextBlock Text="{Binding CpuUsageText}" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="{Binding CpuPowerSourceValueText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap"/></StackPanel><Grid Grid.Column="1" RowDefinitions="*,Auto" ColumnDefinitions="28,*" RowSpacing="3"><Grid RowDefinitions="Auto,*,Auto"><TextBlock Text="100" Classes="mono muted" FontSize="10"/><TextBlock Grid.Row="2" Text="0" Classes="mono muted" FontSize="10"/></Grid><Grid Grid.Column="1"><Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,1"/><Viewbox Stretch="Fill" Margin="0,3"><Canvas Width="1000" Height="220"><Polyline Points="{Binding CpuTrendPoints}" Stroke="{StaticResource CpuBrush}" StrokeThickness="3"/></Canvas></Viewbox></Grid><Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto"><TextBlock Text="{Binding HistoryStartLabelText}" Classes="mono muted" FontSize="10"/><TextBlock Grid.Column="1" Text="{Binding Text[Now]}" Classes="mono muted" FontSize="10"/></Grid></Grid></Grid></Border>
+                <Border Classes="panel" Padding="12" MinHeight="100"><Grid ColumnDefinitions="120,*" ColumnSpacing="12"><StackPanel Spacing="6"><TextBlock Text="{Binding Text[GpuLoad]}" Classes="kicker"/><TextBlock Text="{Binding GpuUsageText}" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="{Binding GpuMemoryCompactText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap"/></StackPanel><Grid Grid.Column="1" RowDefinitions="*,Auto" ColumnDefinitions="28,*" RowSpacing="3"><Grid RowDefinitions="Auto,*,Auto"><TextBlock Text="100" Classes="mono muted" FontSize="10"/><TextBlock Grid.Row="2" Text="0" Classes="mono muted" FontSize="10"/></Grid><Grid Grid.Column="1"><Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,1"/><Viewbox Stretch="Fill" Margin="0,3"><Canvas Width="1000" Height="220"><Polyline Points="{Binding GpuTrendPoints}" Stroke="{StaticResource GpuBrush}" StrokeThickness="3"/></Canvas></Viewbox></Grid><Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto"><TextBlock Text="{Binding HistoryStartLabelText}" Classes="mono muted" FontSize="10"/><TextBlock Grid.Column="1" Text="{Binding Text[Now]}" Classes="mono muted" FontSize="10"/></Grid></Grid></Grid></Border>
+                <Border Classes="panel" Padding="12" MinHeight="100"><Grid ColumnDefinitions="120,*" ColumnSpacing="12"><StackPanel Spacing="6"><TextBlock Text="{Binding Text[Memory]}" Classes="kicker"/><TextBlock Text="{Binding MemoryUsageText}" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="{Binding Text[LocalOsCounter]}" Classes="mono muted" FontSize="10" TextWrapping="Wrap"/></StackPanel><Grid Grid.Column="1" RowDefinitions="*,Auto" ColumnDefinitions="28,*" RowSpacing="3"><Grid RowDefinitions="Auto,*,Auto"><TextBlock Text="100" Classes="mono muted" FontSize="10"/><TextBlock Grid.Row="2" Text="0" Classes="mono muted" FontSize="10"/></Grid><Grid Grid.Column="1"><Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,1"/><Viewbox Stretch="Fill" Margin="0,3"><Canvas Width="1000" Height="220"><Polyline Points="{Binding MemoryTrendPoints}" Stroke="{StaticResource MemoryBrush}" StrokeThickness="3"/></Canvas></Viewbox></Grid><Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto"><TextBlock Text="{Binding HistoryStartLabelText}" Classes="mono muted" FontSize="10"/><TextBlock Grid.Column="1" Text="{Binding Text[Now]}" Classes="mono muted" FontSize="10"/></Grid></Grid></Grid></Border>
+                <Border Classes="panel" Padding="12" MinHeight="100"><Grid ColumnDefinitions="120,*" ColumnSpacing="12"><StackPanel Spacing="6"><TextBlock Text="{Binding Text[DiskActivity]}" Classes="kicker" TextWrapping="Wrap"/><TextBlock Text="{Binding StorageActiveText}" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="{Binding StorageReadText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap"/></StackPanel><Grid Grid.Column="1" RowDefinitions="*,Auto" ColumnDefinitions="28,*" RowSpacing="3"><Grid RowDefinitions="Auto,*,Auto"><TextBlock Text="100" Classes="mono muted" FontSize="10"/><TextBlock Grid.Row="2" Text="0" Classes="mono muted" FontSize="10"/></Grid><Grid Grid.Column="1"><Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,1"/><Viewbox Stretch="Fill" Margin="0,3"><Canvas Width="1000" Height="220"><Polyline Points="{Binding StorageActivityTrendPoints}" Stroke="{StaticResource DiskActivityBrush}" StrokeThickness="3"/></Canvas></Viewbox></Grid><Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto"><TextBlock Text="{Binding HistoryStartLabelText}" Classes="mono muted" FontSize="10"/><TextBlock Grid.Column="1" Text="{Binding Text[Now]}" Classes="mono muted" FontSize="10"/></Grid></Grid></Grid></Border>
+            </StackPanel>
+        </controls:ResponsiveOverviewPanel>
+        <controls:ResponsiveOverviewPanel Grid.Row="2" SideWidth="500" Threshold="1050">
                 <Border Classes="panel" Padding="16">
                     <StackPanel Spacing="13">
                         <TextBlock Text="{Binding Text[ResourceStream]}" Classes="kicker" TextWrapping="Wrap" />
@@ -160,7 +167,6 @@
                                    Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="10" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
-            </StackPanel>
         </controls:ResponsiveOverviewPanel>
     </Grid>
 </UserControl>

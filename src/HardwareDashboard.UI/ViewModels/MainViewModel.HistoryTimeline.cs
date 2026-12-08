@@ -23,6 +23,11 @@ public partial class MainViewModel
     [ObservableProperty] private GameSessionSummary? _lastGameSession;
     [ObservableProperty] private string _gameSessionExportStatus = string.Empty;
 
+    public bool HasHistoryRangeError => !string.IsNullOrWhiteSpace(HistoryRangeError);
+    public bool HasGameSessionExportStatus => !string.IsNullOrWhiteSpace(GameSessionExportStatus);
+    partial void OnHistoryRangeErrorChanged(string value) => OnPropertyChanged(nameof(HasHistoryRangeError));
+    partial void OnGameSessionExportStatusChanged(string value) => OnPropertyChanged(nameof(HasGameSessionExportStatus));
+
     public bool HasLastGameSession => LastGameSession is not null;
 
     public string GameSessionSummaryText => LastGameSession is { } session

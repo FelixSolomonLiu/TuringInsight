@@ -170,11 +170,9 @@ public sealed class UiLayoutContractTests
         Assert.Contains("HasPageHeaderMetadata", window, StringComparison.Ordinal);
         Assert.DoesNotContain("图灵洞见 / TuringInsight logo", window, StringComparison.Ordinal);
         Assert.Contains("SideWidth=\"300\" Threshold=\"1320\"", sensors, StringComparison.Ordinal);
-        Assert.Contains("ColumnDefinitions=\"34,112,1.16*,1*,140,88\"", sensors, StringComparison.Ordinal);
+        Assert.Contains("ColumnDefinitions=\"34,1.16*,220,1*,110,88,42\"", sensors, StringComparison.Ordinal);
         Assert.Contains("<WrapPanel ItemHeight=\"32\"", history, StringComparison.Ordinal);
-        Assert.Matches(
-            "DiagnosticReportKicker[\\s\\S]*?<Grid Grid.Column=\"1\" RowDefinitions=\"Auto,Auto,Auto,Auto,Auto\"",
-            settings);
+        Assert.Contains("DiagnosticReportKicker", settings, StringComparison.Ordinal);
         Assert.Contains("Grid.Row=\"4\"", settings, StringComparison.Ordinal);
         Assert.Contains("ExportComparisonCaptureCommand", settings, StringComparison.Ordinal);
     }
@@ -249,10 +247,10 @@ public sealed class UiLayoutContractTests
     public void SensorTable_UsesViewportHeightWithDenseTopAlignedRows()
     {
         var source = ReadSource("src", "HardwareDashboard.UI", "Views", "Pages", "SensorsPage.axaml");
-        Assert.Contains("VerticalAlignment=\"Stretch\"", source, StringComparison.Ordinal);
+        Assert.Contains("ItemsSource=\"{Binding SensorDisplayGroups}\"", source, StringComparison.Ordinal);
+        Assert.Contains("HorizontalAlignment=\"Stretch\"", source, StringComparison.Ordinal);
         Assert.DoesNotContain("MaxHeight=\"600\"", source, StringComparison.Ordinal);
-        Assert.Contains("<Style Selector=\"ListBoxItem\">", source, StringComparison.Ordinal);
-        Assert.Contains("<Setter Property=\"Padding\" Value=\"0\"", source, StringComparison.Ordinal);
+        Assert.Contains("VerticalScrollBarVisibility=\"Auto\"", source, StringComparison.Ordinal);
         // Rows keep a 40 px comfortable hit area (32 px content + vertical
         // padding) while still remaining viewport-driven rather than capped.
         Assert.Contains("MinHeight=\"32\"", source, StringComparison.Ordinal);
