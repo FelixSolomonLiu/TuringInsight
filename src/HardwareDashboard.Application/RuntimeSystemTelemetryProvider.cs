@@ -23,6 +23,11 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider, IDisposa
     public const string MemoryCommittedBytesSensorId = "runtime-system/memory/0/data-size/committed";
     public const string MemoryCommitLimitBytesSensorId = "runtime-system/memory/0/data-size/commit-limit";
     public const string MemoryCachedBytesSensorId = "runtime-system/memory/0/data-size/cached";
+    public const string MemoryKernelPagedBytesSensorId = "runtime-system/memory/0/data-size/kernel-paged";
+    public const string MemoryKernelNonpagedBytesSensorId = "runtime-system/memory/0/data-size/kernel-nonpaged";
+    public const string ProcessCountSensorId = "runtime-system/os/0/count/processes";
+    public const string ThreadCountSensorId = "runtime-system/os/0/count/threads";
+    public const string HandleCountSensorId = "runtime-system/os/0/count/handles";
     public const string NetworkReceiveRateSensorId = "runtime-system/network/aggregate/rate/receive";
     public const string NetworkTransmitRateSensorId = "runtime-system/network/aggregate/rate/transmit";
     public const string SystemDriveFreeSpaceSensorId = "runtime-system/storage/system-drive/free-percent";
@@ -125,6 +130,41 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider, IDisposa
             "Memory System Cache Bytes",
             SensorKind.DataSize,
             SensorUnit.Byte,
+            0),
+        new(
+            MemoryKernelPagedBytesSensorId,
+            MemoryDeviceId,
+            "Memory Kernel Paged Pool Bytes",
+            SensorKind.DataSize,
+            SensorUnit.Byte,
+            0),
+        new(
+            MemoryKernelNonpagedBytesSensorId,
+            MemoryDeviceId,
+            "Memory Kernel Non-Paged Pool Bytes",
+            SensorKind.DataSize,
+            SensorUnit.Byte,
+            0),
+        new(
+            ProcessCountSensorId,
+            CpuDeviceId,
+            "OS Process Count",
+            SensorKind.Unknown,
+            SensorUnit.None,
+            0),
+        new(
+            ThreadCountSensorId,
+            CpuDeviceId,
+            "OS Thread Count",
+            SensorKind.Unknown,
+            SensorUnit.None,
+            0),
+        new(
+            HandleCountSensorId,
+            CpuDeviceId,
+            "OS Handle Count",
+            SensorKind.Unknown,
+            SensorUnit.None,
             0),
         new(
             NetworkReceiveRateSensorId,
@@ -247,6 +287,11 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider, IDisposa
                 memory.CommittedBytes,
                 memory.CommitLimitBytes,
                 memory.CachedBytes,
+                memory.KernelPagedBytes,
+                memory.KernelNonpagedBytes,
+                memory.ProcessCount,
+                memory.ThreadCount,
+                memory.HandleCount,
                 network.Receive,
                 network.Transmit,
                 systemDrive.Reading,
@@ -403,6 +448,11 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider, IDisposa
                 Unavailable(MemoryCommittedBytesSensorId, capturedAt, diagnostic),
                 Unavailable(MemoryCommitLimitBytesSensorId, capturedAt, diagnostic),
                 Unavailable(MemoryCachedBytesSensorId, capturedAt, diagnostic),
+                Unavailable(MemoryKernelPagedBytesSensorId, capturedAt, diagnostic),
+                Unavailable(MemoryKernelNonpagedBytesSensorId, capturedAt, diagnostic),
+                Unavailable(ProcessCountSensorId, capturedAt, diagnostic),
+                Unavailable(ThreadCountSensorId, capturedAt, diagnostic),
+                Unavailable(HandleCountSensorId, capturedAt, diagnostic),
                 diagnostic);
         }
 
@@ -418,6 +468,11 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider, IDisposa
                 Unavailable(MemoryCommittedBytesSensorId, capturedAt, diagnostic),
                 Unavailable(MemoryCommitLimitBytesSensorId, capturedAt, diagnostic),
                 Unavailable(MemoryCachedBytesSensorId, capturedAt, diagnostic),
+                Unavailable(MemoryKernelPagedBytesSensorId, capturedAt, diagnostic),
+                Unavailable(MemoryKernelNonpagedBytesSensorId, capturedAt, diagnostic),
+                Unavailable(ProcessCountSensorId, capturedAt, diagnostic),
+                Unavailable(ThreadCountSensorId, capturedAt, diagnostic),
+                Unavailable(HandleCountSensorId, capturedAt, diagnostic),
                 $"memory: {diagnostic}");
         }
 
@@ -437,6 +492,21 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider, IDisposa
             counters.CachedBytes.HasValue
                 ? Good(MemoryCachedBytesSensorId, counters.CachedBytes.Value, capturedAt)
                 : Unavailable(MemoryCachedBytesSensorId, capturedAt, "Memory system-cache counter is unavailable."),
+            counters.KernelPagedBytes.HasValue
+                ? Good(MemoryKernelPagedBytesSensorId, counters.KernelPagedBytes.Value, capturedAt)
+                : Unavailable(MemoryKernelPagedBytesSensorId, capturedAt, "Kernel paged-pool counter is unavailable."),
+            counters.KernelNonpagedBytes.HasValue
+                ? Good(MemoryKernelNonpagedBytesSensorId, counters.KernelNonpagedBytes.Value, capturedAt)
+                : Unavailable(MemoryKernelNonpagedBytesSensorId, capturedAt, "Kernel non-paged-pool counter is unavailable."),
+            counters.ProcessCount.HasValue
+                ? Good(ProcessCountSensorId, counters.ProcessCount.Value, capturedAt)
+                : Unavailable(ProcessCountSensorId, capturedAt, "OS process count is unavailable."),
+            counters.ThreadCount.HasValue
+                ? Good(ThreadCountSensorId, counters.ThreadCount.Value, capturedAt)
+                : Unavailable(ThreadCountSensorId, capturedAt, "OS thread count is unavailable."),
+            counters.HandleCount.HasValue
+                ? Good(HandleCountSensorId, counters.HandleCount.Value, capturedAt)
+                : Unavailable(HandleCountSensorId, capturedAt, "OS handle count is unavailable."),
             null);
     }
 
@@ -629,6 +699,11 @@ public sealed class RuntimeSystemTelemetryProvider : IHardwareProvider, IDisposa
         SensorReading CommittedBytes,
         SensorReading CommitLimitBytes,
         SensorReading CachedBytes,
+        SensorReading KernelPagedBytes,
+        SensorReading KernelNonpagedBytes,
+        SensorReading ProcessCount,
+        SensorReading ThreadCount,
+        SensorReading HandleCount,
         string? FailureDiagnostic);
 
     private readonly record struct NetworkReadingResult(

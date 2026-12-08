@@ -13,6 +13,7 @@ public partial class MainViewModel
     private double _displayCpuPower;
     private double _displayCpuClockMegahertz;
     private double _displayCpuMaxCoreUsage;
+    private double _displayCpuFanRpm;
     private double _displayGpuUsage;
     private double _displayGpuTemperature;
     private double _displayGpuPower;
@@ -40,6 +41,7 @@ public partial class MainViewModel
     private double _readoutCpuPower;
     private double _readoutCpuClockMegahertz;
     private double _readoutCpuMaxCoreUsage;
+    private double _readoutCpuFanRpm;
     private double _readoutGpuUsage;
     private double _readoutGpuTemperature;
     private double _readoutGpuPower;
@@ -68,6 +70,7 @@ public partial class MainViewModel
     public double DisplayCpuPower { get => _displayCpuPower; private set => SetProperty(ref _displayCpuPower, value); }
     public double DisplayCpuClockMegahertz { get => _displayCpuClockMegahertz; private set => SetProperty(ref _displayCpuClockMegahertz, value); }
     public double DisplayCpuMaxCoreUsage { get => _displayCpuMaxCoreUsage; private set => SetProperty(ref _displayCpuMaxCoreUsage, value); }
+    public double DisplayCpuFanRpm { get => _displayCpuFanRpm; private set => SetProperty(ref _displayCpuFanRpm, value); }
     public double DisplayGpuUsage { get => _displayGpuUsage; private set => SetProperty(ref _displayGpuUsage, value); }
     public double DisplayGpuTemperature { get => _displayGpuTemperature; private set => SetProperty(ref _displayGpuTemperature, value); }
     public double DisplayGpuPower { get => _displayGpuPower; private set => SetProperty(ref _displayGpuPower, value); }
@@ -96,6 +99,7 @@ public partial class MainViewModel
     public double ReadoutCpuPower => _readoutCpuPower;
     public double ReadoutCpuClockMegahertz => _readoutCpuClockMegahertz;
     public double ReadoutCpuMaxCoreUsage => _readoutCpuMaxCoreUsage;
+    public double ReadoutCpuFanRpm => _readoutCpuFanRpm;
     public double ReadoutGpuUsage => _readoutGpuUsage;
     public double ReadoutGpuTemperature => _readoutGpuTemperature;
     public double ReadoutGpuPower => _readoutGpuPower;
@@ -131,6 +135,7 @@ public partial class MainViewModel
         _metricMotion.Retarget(nameof(DisplayCpuPower), CpuPower, value => DisplayCpuPower = value);
         _metricMotion.Retarget(nameof(DisplayCpuClockMegahertz), CpuClockMegahertz, value => DisplayCpuClockMegahertz = value);
         _metricMotion.Retarget(nameof(DisplayCpuMaxCoreUsage), CpuMaxCoreUsage, value => DisplayCpuMaxCoreUsage = value);
+        _metricMotion.Retarget(nameof(DisplayCpuFanRpm), CpuFanRpm, value => DisplayCpuFanRpm = value);
         _metricMotion.Retarget(nameof(DisplayGpuUsage), GpuUsage, value => DisplayGpuUsage = value);
         _metricMotion.Retarget(nameof(DisplayGpuTemperature), GpuTemperature, value => DisplayGpuTemperature = value);
         _metricMotion.Retarget(nameof(DisplayGpuPower), GpuPower, value => DisplayGpuPower = value);
@@ -159,6 +164,7 @@ public partial class MainViewModel
         _metricReadouts.Retarget(nameof(ReadoutCpuPower), CpuPower, value => _readoutCpuPower = value, MetricReadoutCadence.Medium);
         _metricReadouts.Retarget(nameof(ReadoutCpuClockMegahertz), CpuClockMegahertz, value => _readoutCpuClockMegahertz = value, MetricReadoutCadence.Medium);
         _metricReadouts.Retarget(nameof(ReadoutCpuMaxCoreUsage), CpuMaxCoreUsage, value => _readoutCpuMaxCoreUsage = value, MetricReadoutCadence.Fast);
+        _metricReadouts.Retarget(nameof(ReadoutCpuFanRpm), CpuFanRpm, value => _readoutCpuFanRpm = value, MetricReadoutCadence.Slow, FanStopRequiresImmediatePresentation);
         _metricReadouts.Retarget(nameof(ReadoutGpuUsage), GpuUsage, value => _readoutGpuUsage = value, MetricReadoutCadence.Fast);
         _metricReadouts.Retarget(nameof(ReadoutGpuTemperature), GpuTemperature, value => _readoutGpuTemperature = value, MetricReadoutCadence.Slow, TemperatureRequiresImmediatePresentation);
         _metricReadouts.Retarget(nameof(ReadoutGpuPower), GpuPower, value => _readoutGpuPower = value, MetricReadoutCadence.Medium);

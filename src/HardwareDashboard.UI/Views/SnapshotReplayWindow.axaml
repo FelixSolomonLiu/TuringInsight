@@ -5,10 +5,10 @@
         x:CompileBindings="False"
         WindowStartupLocation="CenterOwner"
         Icon="avares://TuringInsight/Assets/turing-insight-logo.ico"
-        Width="740" Height="545" MinWidth="470" MinHeight="350"
+        Width="780" Height="560" MinWidth="470" MinHeight="350"
         Background="#0B1217" Foreground="#E8F4F8">
-    <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="10" Margin="18">
-        <TextBlock x:Name="SnapshotStatus" FontSize="16" TextWrapping="Wrap" />
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="10" Margin="18">
+        <TextBlock x:Name="SnapshotStatus" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
         <WrapPanel Grid.Row="1">
             <Button x:Name="PlayButton" Click="OnPlayClick" IsEnabled="False" Margin="0,0,8,0" />
             <Button x:Name="PreviousButton" Click="OnPreviousClick" IsEnabled="False" Margin="0,0,8,0" />
@@ -16,10 +16,16 @@
         </WrapPanel>
         <Slider Grid.Row="2" x:Name="FrameSlider" Minimum="0" Maximum="1" TickFrequency="1"
                 IsSnapToTickEnabled="True" IsEnabled="False" />
-        <ListBox Grid.Row="3" x:Name="ReadingsList" Background="#0A151A" BorderBrush="#1B2A33" BorderThickness="1">
+        <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBox x:Name="FilterBox" FontSize="12" Background="#070D10" BorderBrush="#1B2A33"
+                     TextChanged="OnFilterChanged" />
+            <CheckBox Grid.Column="1" x:Name="IssuesOnlyCheck" VerticalAlignment="Center"
+                      IsCheckedChanged="OnIssuesOnlyChanged" />
+        </Grid>
+        <ListBox Grid.Row="4" x:Name="ReadingsList" Background="#0A151A" BorderBrush="#1B2A33" BorderThickness="1">
             <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="views:SnapshotReplayRow">
-                    <Grid ColumnDefinitions="*,130,110" ColumnSpacing="12" Margin="0,4">
+                    <Grid ColumnDefinitions="*,140,110" ColumnSpacing="12" Margin="0,4">
                         <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                         <TextBlock Grid.Column="1" Text="{Binding Value}" TextTrimming="CharacterEllipsis" />
                         <TextBlock Grid.Column="2" Text="{Binding Quality}" />

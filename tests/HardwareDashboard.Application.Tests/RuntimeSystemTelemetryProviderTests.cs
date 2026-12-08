@@ -15,7 +15,7 @@ public sealed class RuntimeSystemTelemetryProviderTests
     {
         var probe = new QueueSystemTelemetryProbe(
             [Success(new CpuTimeCounters(1_000, 600))],
-            [Success(new MemoryCounters(1_000, 250, 700, 1_500, 320))],
+            [Success(new MemoryCounters(1_000, 250, 700, 1_500, 320, 64, 32, 180, 2_400, 75_000))],
             [Success(new NetworkByteCounters(100, 200))]);
         var provider = new RuntimeSystemTelemetryProvider(probe, new MutableTimeProvider(FixedNow));
 
@@ -42,6 +42,11 @@ public sealed class RuntimeSystemTelemetryProviderTests
                 RuntimeSystemTelemetryProvider.MemoryCommittedBytesSensorId,
                 RuntimeSystemTelemetryProvider.MemoryCommitLimitBytesSensorId,
                 RuntimeSystemTelemetryProvider.MemoryCachedBytesSensorId,
+                RuntimeSystemTelemetryProvider.MemoryKernelPagedBytesSensorId,
+                RuntimeSystemTelemetryProvider.MemoryKernelNonpagedBytesSensorId,
+                RuntimeSystemTelemetryProvider.ProcessCountSensorId,
+                RuntimeSystemTelemetryProvider.ThreadCountSensorId,
+                RuntimeSystemTelemetryProvider.HandleCountSensorId,
                 RuntimeSystemTelemetryProvider.NetworkReceiveRateSensorId,
                 RuntimeSystemTelemetryProvider.NetworkTransmitRateSensorId,
                 RuntimeSystemTelemetryProvider.SystemDriveFreeSpaceSensorId,
@@ -59,6 +64,11 @@ public sealed class RuntimeSystemTelemetryProviderTests
         AssertReading(snapshot, RuntimeSystemTelemetryProvider.MemoryCommittedBytesSensorId, 700, SensorQuality.Good);
         AssertReading(snapshot, RuntimeSystemTelemetryProvider.MemoryCommitLimitBytesSensorId, 1_500, SensorQuality.Good);
         AssertReading(snapshot, RuntimeSystemTelemetryProvider.MemoryCachedBytesSensorId, 320, SensorQuality.Good);
+        AssertReading(snapshot, RuntimeSystemTelemetryProvider.MemoryKernelPagedBytesSensorId, 64, SensorQuality.Good);
+        AssertReading(snapshot, RuntimeSystemTelemetryProvider.MemoryKernelNonpagedBytesSensorId, 32, SensorQuality.Good);
+        AssertReading(snapshot, RuntimeSystemTelemetryProvider.ProcessCountSensorId, 180, SensorQuality.Good);
+        AssertReading(snapshot, RuntimeSystemTelemetryProvider.ThreadCountSensorId, 2_400, SensorQuality.Good);
+        AssertReading(snapshot, RuntimeSystemTelemetryProvider.HandleCountSensorId, 75_000, SensorQuality.Good);
         AssertReading(snapshot, RuntimeSystemTelemetryProvider.SystemDriveFreeSpaceSensorId, 25, SensorQuality.Good);
         AssertUnavailableWarmUp(snapshot, RuntimeSystemTelemetryProvider.CpuUtilizationSensorId);
         AssertUnavailableWarmUp(snapshot, RuntimeSystemTelemetryProvider.NetworkReceiveRateSensorId);

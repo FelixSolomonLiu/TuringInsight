@@ -18,6 +18,7 @@ public partial class SnapshotReplayWindow : Window
     private readonly CancellationTokenSource _lifetime = new();
     private readonly DispatcherTimer _playback = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly bool _english;
+    private int _currentIndex;
 
     public SnapshotReplayWindow()
     {
@@ -33,6 +34,8 @@ public partial class SnapshotReplayWindow : Window
         PlayButton.Content = english ? "Play (1 frame/s)" : "播放（每秒一帧）";
         PreviousButton.Content = english ? "Previous frame" : "上一帧";
         NextButton.Content = english ? "Next frame" : "下一帧";
+        FilterBox.PlaceholderText = english ? "Filter sensor name or quality..." : "过滤传感器名称或质量...";
+        IssuesOnlyCheck.Content = english ? "Issues only" : "仅看异常/未读";
         FrameSlider.PropertyChanged += (_, args) =>
         {
             if (args.Property == RangeBase.ValueProperty)
@@ -103,23 +106,44 @@ public partial class SnapshotReplayWindow : Window
     private void RenderFrame(int index)
     {
         if (index < 0 || index >= _frames.Count) return;
+        _currentIndex = index;
         var snapshot = _frames[index];
         var readings = snapshot.Readings.ToDictionary(static reading => reading.SensorId, StringComparer.Ordinal);
-        ReadingsList.ItemsSource = snapshot.Sensors.Select(sensor =>
-        {
-            var reading = readings[sensor.Id];
-            var value = reading.Value is double measured
-                ? $"{measured.ToString("G6", CultureInfo.InvariantCulture)} {sensor.Unit}"
-                : "—";
-            return new SnapshotReplayRow(sensor.Name, value, reading.Quality.ToString());
-        }).ToArray();
+        var query = FilterBox.Text?.Trim() ?? string.Empty;
+        var issuesOnly = IssuesOnlyCheck.IsChecked == true;
+
+        var rows = snapshot.Sensors
+            .Where(sensor => readings.ContainsKey(sensor.Id))
+            .Select(sensor =>
+            {
+                var reading = readings[sensor.Id];
+                var value = reading.Value is double measured
+                    ? $"{measured.ToString("G6", CultureInfo.InvariantCulture)} {sensor.Unit}"
+                    : "—";
+                return (Row: new SnapshotReplayRow(sensor.Name, value, reading.Quality.ToString()), reading.Quality);
+            })
+            .Where(item => !issuesOnly || item.Quality != SensorQuality.Good)
+            .Where(item => query.Length == 0 ||
+                item.Row.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                item.Row.Quality.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .Select(static item => item.Row)
+            .ToArray();
+
+        ReadingsList.ItemsSource = rows;
         var time = snapshot.CapturedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss.fff zzz", CultureInfo.InvariantCulture);
+        var deltaText = index > 0
+            ? $" · Δt {(snapshot.CapturedAt - _frames[index - 1].CapturedAt).TotalSeconds:0.00}s"
+            : string.Empty;
         SnapshotStatus.Text = _english
-            ? $"Recorded {time} · frame {index + 1}/{_frames.Count} · sequence {snapshot.Sequence}"
-            : $"录制于 {time} · 第 {index + 1}/{_frames.Count} 帧 · 序号 {snapshot.Sequence}";
+            ? $"Recorded {time}{deltaText} · frame {index + 1}/{_frames.Count} · seq {snapshot.Sequence} · {rows.Length} shown"
+            : $"录制于 {time}{deltaText} · 第 {index + 1}/{_frames.Count} 帧 · 序号 {snapshot.Sequence} · 显示 {rows.Length} 项";
         PreviousButton.IsEnabled = index > 0;
         NextButton.IsEnabled = index < _frames.Count - 1;
     }
+
+    private void OnFilterChanged(object? sender, TextChangedEventArgs args) => RenderFrame(_currentIndex);
+
+    private void OnIssuesOnlyChanged(object? sender, RoutedEventArgs args) => RenderFrame(_currentIndex);
 
     private void OnPlayClick(object? sender, RoutedEventArgs args)
     {

@@ -5,80 +5,144 @@
              xmlns:vm="using:HardwareDashboard.UI.ViewModels"
              x:Class="HardwareDashboard.UI.Views.Pages.ThermalPage"
              x:DataType="vm:MainViewModel">
-    <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="16" MinHeight="600">
-        <Border Padding="0">
-            <controls:AdaptiveMetricsPanel x:Name="ThermalSummary" Grid.IsSharedSizeScope="True">
-                <Border Classes="panel" Margin="4" Padding="12,14"><Grid RowSpacing="7"><Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="ThermalTitle"/><RowDefinition Height="Auto" SharedSizeGroup="ThermalValue"/><RowDefinition Height="Auto" SharedSizeGroup="ThermalDetail"/><RowDefinition Height="Auto" SharedSizeGroup="ThermalExtra"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Width="18" Height="18"><Canvas Width="24" Height="24"><Path Data="M8 3H16V6H19V9H21V15H19V18H16V21H8V18H5V15H3V9H5V6H8Z M9 9H15V15H9Z" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"/></Canvas></Viewbox><TextBlock Text="{Binding Text[CpuPackage]}" Classes="kicker" VerticalAlignment="Center" TextWrapping="Wrap"/></StackPanel><TextBlock Grid.Row="1" Text="{Binding CpuTemperatureText}" Classes="metric-value" FontSize="21"  TextWrapping="Wrap" /><TextBlock Grid.Row="2" Text="{Binding CpuThermalMarginText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" /><TextBlock Grid.Row="3" Text="{Binding CpuTemperatureAvailabilityText}" ToolTip.Tip="{Binding CpuTemperatureDiagnosticDetailText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" /><ProgressBar Grid.Row="4" Classes="thermal" Value="{Binding CpuTemperature}" Maximum="{x:Static services:TelemetryVisualScales.TemperatureCelsiusMaximum}" /></Grid></Border>
-                <Border Grid.Column="1" Classes="panel" Margin="4" Padding="12,14"><Grid RowSpacing="7"><Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="ThermalTitle"/><RowDefinition Height="Auto" SharedSizeGroup="ThermalValue"/><RowDefinition Height="Auto" SharedSizeGroup="ThermalDetail"/><RowDefinition Height="Auto" SharedSizeGroup="ThermalExtra"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Width="18" Height="18"><Canvas Width="24" Height="24"><Path Data="M8 3H16V6H19V9H21V15H19V18H16V21H8V18H5V15H3V9H5V6H8Z M9 9H15V15H9Z" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"/></Canvas></Viewbox><TextBlock Text="{Binding Text[GpuCore]}" Classes="kicker" VerticalAlignment="Center" TextWrapping="Wrap"/></StackPanel><TextBlock Grid.Row="1" Text="{Binding GpuTemperatureText}" Classes="metric-value" FontSize="21"  TextWrapping="Wrap" /><TextBlock Grid.Row="2" Text="{Binding GpuThermalMarginText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" /><ProgressBar Grid.Row="4" Classes="thermal" Value="{Binding GpuTemperature}" Maximum="{x:Static services:TelemetryVisualScales.TemperatureCelsiusMaximum}" /></Grid></Border>
-                <Border Grid.Column="2" Classes="panel" Margin="4" Padding="12,14"><Grid RowSpacing="7"><Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="ThermalTitle"/><RowDefinition Height="Auto" SharedSizeGroup="ThermalValue"/><RowDefinition Height="Auto" SharedSizeGroup="ThermalDetail"/><RowDefinition Height="Auto" SharedSizeGroup="ThermalExtra"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Width="18" Height="18"><Canvas Width="24" Height="24"><Path Data="M12 12C8 8 9 3 12 3C15 3 15 7 12 12 M12 12C17 10 21 12 20 15C19 18 15 16 12 12 M12 12C12 17 9 21 6 19C4 17 7 14 12 12" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"/></Canvas></Viewbox><TextBlock Text="{Binding Text[ThermalState]}" Classes="kicker" VerticalAlignment="Center" TextWrapping="Wrap"/></StackPanel><TextBlock Grid.Row="1" Text="{Binding ThermalStateText}" Classes="metric-value provider-status" Classes.healthy="{Binding IsThermalNormal}" Classes.warning="{Binding IsThermalElevated}" FontSize="18" TextWrapping="Wrap" /><TextBlock Grid.Row="2" Text="{Binding Text[LhmOptionalNvmlReadOnly]}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" /></Grid></Border>
-                <Border Grid.Column="3" Classes="panel" Margin="4" Padding="12,14"><Grid RowSpacing="7"><Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="ThermalTitle"/><RowDefinition Height="Auto" SharedSizeGroup="ThermalValue"/><RowDefinition Height="Auto" SharedSizeGroup="ThermalDetail"/><RowDefinition Height="Auto" SharedSizeGroup="ThermalExtra"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Width="18" Height="18"><Canvas Width="24" Height="24"><Path Data="M5 4H19L21 18H3Z M3 14H21 M7 17H9" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"/></Canvas></Viewbox><TextBlock Text="{Binding Text[SensorStorage]}" Classes="kicker" VerticalAlignment="Center" TextWrapping="Wrap"/></StackPanel><TextBlock Grid.Row="1" Text="{Binding StorageSummaryText}" Classes="metric-value" FontSize="17" TextWrapping="Wrap" /><TextBlock Grid.Row="2" Text="{Binding StorageSensorSourceText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" /><ProgressBar Grid.Row="4" Classes="thermal" Value="{Binding StorageTemperature}" Maximum="{x:Static services:TelemetryVisualScales.TemperatureCelsiusMaximum}" /></Grid></Border>
-                <Border Grid.Column="4" Classes="panel" Margin="4" Padding="12,14"><Grid RowSpacing="7"><Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="ThermalTitle"/><RowDefinition Height="Auto" SharedSizeGroup="ThermalValue"/><RowDefinition Height="Auto" SharedSizeGroup="ThermalDetail"/><RowDefinition Height="Auto" SharedSizeGroup="ThermalExtra"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><StackPanel Orientation="Horizontal" Spacing="8"><Viewbox Width="18" Height="18"><Canvas Width="24" Height="24"><Path Data="M12 12C8 8 9 3 12 3C15 3 15 7 12 12 M12 12C17 10 21 12 20 15C19 18 15 16 12 12 M12 12C12 17 9 21 6 19C4 17 7 14 12 12" Stroke="{StaticResource AccentBrush}" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round"/></Canvas></Viewbox><TextBlock Text="{Binding Text[ChassisFanFastest]}" Classes="kicker" VerticalAlignment="Center" TextWrapping="Wrap"/></StackPanel><TextBlock Grid.Row="1" Text="{Binding FrontIntakeFanText}" Classes="metric-value" Foreground="{StaticResource FanBrush}" FontSize="17" TextWrapping="Wrap" /><TextBlock Grid.Row="2" Text="{Binding ChassisFanDutyText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" /><TextBlock Grid.Row="3" Text="{Binding ChassisFanSourceText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" /></Grid></Border>
-            </controls:AdaptiveMetricsPanel>
-        </Border>
-
-        <controls:ResponsiveOverviewPanel Grid.Row="1" SideWidth="350">
-            <Border Classes="panel" Padding="20" MinHeight="340">
-                <Grid RowDefinitions="Auto,*,Auto">
-                    <Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="4"><TextBlock Text="{Binding Text[ThermalState]}" Classes="kicker"  TextWrapping="Wrap" /><TextBlock Text="{Binding Text[TemperatureHistory]}" FontSize="18" FontWeight="SemiBold"  TextWrapping="Wrap" /></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="13" VerticalAlignment="Center"><TextBlock Text="— CPU" Foreground="{StaticResource CpuBrush}" Classes="mono" FontSize="10"  TextWrapping="Wrap" /><TextBlock Text="— GPU" Foreground="{StaticResource GpuBrush}" Classes="mono" FontSize="10"  TextWrapping="Wrap" /></StackPanel></Grid>
-                    <Grid Grid.Row="1" Margin="20,16,20,10" ColumnDefinitions="40,*">
-                        <Grid RowDefinitions="Auto,*,Auto,*,Auto" Margin="0,0,8,0"><TextBlock Text="130°C" Classes="mono muted" FontSize="9" HorizontalAlignment="Right"/><TextBlock Grid.Row="2" Text="65°C" Classes="mono muted" FontSize="9" HorizontalAlignment="Right"/><TextBlock Grid.Row="4" Text="0°C" Classes="mono muted" FontSize="9" HorizontalAlignment="Right"/></Grid>
-                        <Grid Grid.Column="1"><Grid RowDefinitions="*,*,*,*,*"><Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0"/><Border Grid.Row="1" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0"/><Border Grid.Row="2" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0"/><Border Grid.Row="3" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0"/><Border Grid.Row="4" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,1"/></Grid><Viewbox Stretch="Fill"><Canvas Width="1000" Height="220"><Polyline Points="{Binding CpuTemperatureTrendPoints}" Stroke="{StaticResource CpuBrush}" StrokeThickness="2" Classes="glow-cpu"/><Polyline Points="{Binding GpuTemperatureTrendPoints}" Stroke="{StaticResource GpuBrush}" StrokeThickness="2" Classes="glow-gpu"/></Canvas></Viewbox></Grid>
-                    </Grid>
-                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto"><TextBlock Text="{Binding HistoryStartLabelText}" Classes="mono muted" FontSize="9" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding Text[Now]}" Classes="mono muted" FontSize="9" TextWrapping="Wrap" /></Grid>
+    <Grid RowDefinitions="Auto,*" RowSpacing="14" MinHeight="600">
+        <!-- Top: Dynamic All-Live Thermal Zones with REAL hardware limits (e.g. NVMe Warning 82°C / Critical 84°C) + Read-Only badge. -->
+        <Border Classes="panel" Padding="16">
+            <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="{Binding Text[ThermalLiveZonesTitle]}" Classes="kicker" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding ThermalBalanceDetailText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding ThermalStateText}" Classes="mono provider-status"
+                                   Classes.healthy="{Binding IsThermalNormal}" Classes.warning="{Binding IsThermalElevated}"
+                                   FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Border Background="{StaticResource PageAltBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="5" Padding="9,4">
+                            <TextBlock Text="{Binding Text[ThermalReadOnlyBadge]}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="10" />
+                        </Border>
+                    </StackPanel>
                 </Grid>
-            </Border>
-            <Border Grid.Column="1" Classes="panel" Padding="18"><Grid RowDefinitions="Auto,*,Auto"><StackPanel Spacing="5"><TextBlock Text="{Binding Text[FanSensorStream]}" Classes="kicker" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[FanSpeed]}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" /></StackPanel><StackPanel Grid.Row="1" Margin="0,16,0,0" Spacing="10">
-                <Border Classes="panel" Padding="12"><StackPanel Spacing="8"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3"><TextBlock Text="{Binding Text[ChassisFanFastest]}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="{Binding ChassisFanSourceText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap"/></StackPanel><TextBlock Grid.Column="1" Text="{Binding FrontIntakeFanText}" Classes="metric-value" Foreground="{StaticResource FanBrush}" FontSize="17" VerticalAlignment="Center" TextWrapping="Wrap"/></Grid><Border Background="{StaticResource HairlineBrush}" Height="1"/><TextBlock Text="{Binding ChassisFanDutyText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap"/></StackPanel></Border>
-                <Border Classes="panel" Padding="12"><StackPanel Spacing="8"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3"><TextBlock Text="{Binding Text[GpuFan]}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/><TextBlock Text="{Binding GpuFanSourceText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap"/></StackPanel><TextBlock Grid.Column="1" Text="{Binding GpuFanText}" Classes="metric-value" Foreground="{StaticResource FanBrush}" FontSize="17" VerticalAlignment="Center" TextWrapping="Wrap"/></Grid><Border Background="{StaticResource HairlineBrush}" Height="1"/><TextBlock Text="{Binding GpuFanDutyText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap"/></StackPanel></Border>
-            </StackPanel><TextBlock Grid.Row="2" Text="{Binding Text[FanReadDescription]}" Classes="muted" FontSize="10" TextWrapping="Wrap"/></Grid></Border>
-        </controls:ResponsiveOverviewPanel>
 
-        <Border Grid.Row="2" Classes="panel" Padding="14,12">
-            <Grid ColumnDefinitions="155,*,Auto" ColumnSpacing="12">
-                <StackPanel Spacing="3">
-                    <TextBlock Text="{Binding Text[FanControlReadinessTitle]}" Classes="kicker" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding FanControlDeviceText}" Classes="mono muted" FontSize="9" TextWrapping="Wrap" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Spacing="3">
-                    <TextBlock Text="{Binding FanControlReadinessText}" FontSize="11" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding FanControlDriverText}" Classes="mono muted" FontSize="9" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding Text[FanControlReadinessDescription]}" Classes="muted" FontSize="9" TextWrapping="Wrap" />
-                </StackPanel>
-                <TextBlock Grid.Column="2" Text="{Binding Text[Locked]}" Classes="mono"
-                           Foreground="{StaticResource WarningBrush}" FontSize="10"
-                           VerticalAlignment="Center" TextWrapping="Wrap" />
-            </Grid>
-        </Border>
-        <Expander x:Name="FanCurveSimulationPanel" Grid.Row="3" Header="{Binding Text[FanCurveSimulation]}" HorizontalAlignment="Stretch">
-            <StackPanel Spacing="8" Margin="6">
-                <TextBlock Text="{Binding Text[FanCurveSimulationDescription]}" Classes="muted" TextWrapping="Wrap" />
-                <ItemsControl ItemsSource="{Binding FanCurvePreview.Points}">
+                <ItemsControl ItemsSource="{Binding LiveThermalZones}" IsVisible="{Binding HasLiveThermalZones}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:FanCurvePreviewPoint">
-                            <Grid ColumnDefinitions="*,24,*,18" ColumnSpacing="6" Margin="0,0,0,5">
-                                <NumericUpDown Value="{Binding Temperature, Mode=TwoWay}" Minimum="20" Maximum="110" Increment="1" FormatString="0.#" />
-                                <TextBlock Grid.Column="1" Text="°C" VerticalAlignment="Center" />
-                                <NumericUpDown Grid.Column="2" Value="{Binding Duty, Mode=TwoWay}" Minimum="0" Maximum="100" Increment="1" FormatString="0.#" />
-                                <TextBlock Grid.Column="3" Text="%" VerticalAlignment="Center" />
-                            </Grid>
+                        <DataTemplate x:DataType="vm:ThermalZoneItemViewModel">
+                            <Border Width="240" Margin="0,0,10,8" Padding="13,11" CornerRadius="8" Background="{StaticResource PanelDeepBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
+                                <StackPanel Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Column="1" Text="{Binding TemperatureText}" Classes="metric-value alert-state"
+                                                   Classes.warning="{Binding IsElevated}" Classes.critical="{Binding IsCritical}"
+                                                   FontSize="20" FontWeight="SemiBold" VerticalAlignment="Top" />
+                                    </Grid>
+                                    <ProgressBar Classes="thermal" Height="4" Value="{Binding TemperatureCelsius}" Maximum="{x:Static services:TelemetryVisualScales.TemperatureCelsiusMaximum}" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                        <TextBlock Text="{Binding LimitText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Column="1" Text="{Binding HeadroomText}" Classes="mono" Foreground="{StaticResource SuccessBrush}" FontSize="10" />
+                                    </Grid>
+                                    <TextBlock Text="{Binding SourceText}" Classes="mono dim" FontSize="10" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock Text="{Binding Text[FanCurveSimulationError]}" IsVisible="{Binding FanCurvePreview.HasInvalidCurve}"
-                           Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" />
-                <Viewbox Height="78" Stretch="Fill">
-                    <Canvas Width="1000" Height="100" Background="{StaticResource HairlineBrush}">
-                        <Polyline Points="{Binding FanCurvePreview.Plot}" Stroke="{StaticResource FanBrush}" StrokeThickness="2" />
-                    </Canvas>
-                </Viewbox>
-                <WrapPanel>
-                    <TextBlock Text="{Binding Text[FanCurveSimulationTemperature]}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <NumericUpDown Value="{Binding FanCurvePreview.SimulatedTemperature, Mode=TwoWay}" Minimum="20" Maximum="110"
-                                   Width="115" Increment="1" FormatString="0.#" Margin="0,0,8,0" />
-                    <TextBlock Text="{Binding FanCurvePreview.PreviewDutyText}" Classes="mono" VerticalAlignment="Center" Margin="0,0,12,0" />
-                    <Button Content="{Binding Text[FanCurveSimulationReset]}" Command="{Binding FanCurvePreview.ResetCommand}" />
-                </WrapPanel>
+
+                <TextBlock x:Name="ThermalNoZonesFallback" Text="{Binding Text[ThermalNoLiveZones]}" IsVisible="{Binding HasNoLiveThermalZones}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+
+                <Border IsVisible="{Binding HasThermalUnavailableZones}" Background="{StaticResource PageAltBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,7">
+                    <TextBlock Text="{Binding ThermalUnavailableZonesText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
+                </Border>
             </StackPanel>
-        </Expander>
+        </Border>
+
+        <!-- Bottom: Gap-aware Temperature History (CPU + GPU + SSD) on left; All Live Fan Channels (RPM + Duty %) on right. -->
+        <controls:ResponsiveOverviewPanel Grid.Row="1" SideWidth="400" Threshold="1080">
+            <Border Classes="panel" Padding="20" MinHeight="360">
+                <Grid RowDefinitions="Auto,*,Auto">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{Binding Text[ThermalState]}" Classes="kicker" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Text[TemperatureHistory]}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="13" VerticalAlignment="Center">
+                            <TextBlock Text="— CPU" Foreground="{StaticResource CpuBrush}" Classes="mono" FontSize="10" />
+                            <TextBlock Text="— GPU" Foreground="{StaticResource GpuBrush}" Classes="mono" FontSize="10" />
+                            <TextBlock Text="{Binding Text[ThermalSsdSeries]}" Foreground="{StaticResource DiskActivityBrush}" Classes="mono" FontSize="10" />
+                        </StackPanel>
+                    </Grid>
+                    <Grid Grid.Row="1" Margin="10,16,10,10" ColumnDefinitions="42,*">
+                        <Grid RowDefinitions="Auto,*,Auto,*,Auto" Margin="0,0,8,0">
+                            <TextBlock Text="130°C" Classes="mono muted" FontSize="10" HorizontalAlignment="Right" />
+                            <TextBlock Grid.Row="2" Text="65°C" Classes="mono muted" FontSize="10" HorizontalAlignment="Right" />
+                            <TextBlock Grid.Row="4" Text="0°C" Classes="mono muted" FontSize="10" HorizontalAlignment="Right" />
+                        </Grid>
+                        <Grid Grid.Column="1">
+                            <Grid RowDefinitions="*,*,*,*,*">
+                                <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" />
+                                <Border Grid.Row="1" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" />
+                                <Border Grid.Row="2" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" />
+                                <Border Grid.Row="3" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" />
+                                <Border Grid.Row="4" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,1" />
+                            </Grid>
+                            <Viewbox Stretch="Fill">
+                                <Canvas Width="1000" Height="220">
+                                    <controls:GapAwarePolyline Points="{Binding CpuTemperatureTrendPoints}" Stroke="{StaticResource CpuBrush}" StrokeThickness="2" />
+                                    <controls:GapAwarePolyline Points="{Binding GpuTemperatureTrendPoints}" Stroke="{StaticResource GpuBrush}" StrokeThickness="2" />
+                                    <controls:GapAwarePolyline Points="{Binding StorageTemperatureTrendPoints}" Stroke="{StaticResource DiskActivityBrush}" StrokeThickness="2" />
+                                </Canvas>
+                            </Viewbox>
+                        </Grid>
+                    </Grid>
+                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+                        <TextBlock Text="{Binding HistoryStartLabelText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="1" Text="{Binding Text[Now]}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" />
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <Border Grid.Column="1" Classes="panel" Padding="18">
+                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="{Binding Text[ThermalAllFans]}" Classes="kicker" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Text[FanSpeed]}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="10">
+                            <ItemsControl ItemsSource="{Binding ThermalFanChannels}" IsVisible="{Binding HasThermalFanChannels}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:FanChannelItemViewModel">
+                                        <Border Classes="panel" Background="{StaticResource PanelDeepBrush}" Padding="12" Margin="0,0,0,8">
+                                            <StackPanel Spacing="6">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                    <StackPanel Spacing="2">
+                                                        <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding SourceText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="1" Text="{Binding RpmText}" Classes="metric-value" Foreground="{StaticResource FanBrush}" FontSize="17" VerticalAlignment="Center" />
+                                                </Grid>
+                                                <Border Background="{StaticResource HairlineBrush}" Height="1" />
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Text="{Binding DutyText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding PeakRpmText}" Classes="mono muted" FontSize="11" />
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Border x:Name="ThermalNoFansFallback" Classes="panel" Padding="12" IsVisible="{Binding HasNoThermalFanChannels}">
+                                <StackPanel Spacing="8">
+                                    <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[ChassisFanFastest]}" FontSize="12" FontWeight="SemiBold" /><TextBlock Grid.Column="1" Text="{Binding FrontIntakeFanText}" Classes="mono" Foreground="{StaticResource FanBrush}" FontSize="12" /></Grid>
+                                    <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[GpuFan]}" FontSize="12" FontWeight="SemiBold" /><TextBlock Grid.Column="1" Text="{Binding GpuFanText}" Classes="mono" Foreground="{StaticResource FanBrush}" FontSize="12" /></Grid>
+                                    <TextBlock Text="{Binding Text[ThermalNoFansDetected]}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <TextBlock Grid.Row="2" Text="{Binding Text[FanReadDescription]}" Classes="muted" FontSize="10" TextWrapping="Wrap" />
+                </Grid>
+            </Border>
+        </controls:ResponsiveOverviewPanel>
     </Grid>
 </UserControl>

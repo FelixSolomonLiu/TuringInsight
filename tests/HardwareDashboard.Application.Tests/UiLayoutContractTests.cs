@@ -17,8 +17,8 @@ public sealed class UiLayoutContractTests
     [Fact]
     public void DiagnosticExport_ShowsTheSavedFilePaths()
     {
-        var settings = ReadSource("src", "HardwareDashboard.UI", "Views", "Pages", "SettingsPage.axaml");
-        Assert.Contains("Text=\"{Binding DiagnosticReportDetailText}\"", settings, StringComparison.Ordinal);
+        var diagnostics = ReadSource("src", "HardwareDashboard.UI", "Views", "Pages", "CapabilitiesPage.axaml");
+        Assert.Contains("Text=\"{Binding DiagnosticReportDetailText}\"", diagnostics, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -169,12 +169,13 @@ public sealed class UiLayoutContractTests
         Assert.Contains("VerticalContentAlignment=\"Stretch\"", window, StringComparison.Ordinal);
         Assert.Contains("HasPageHeaderMetadata", window, StringComparison.Ordinal);
         Assert.DoesNotContain("图灵洞见 / TuringInsight logo", window, StringComparison.Ordinal);
-        Assert.Contains("SideWidth=\"300\" Threshold=\"1320\"", sensors, StringComparison.Ordinal);
-        Assert.Contains("ColumnDefinitions=\"34,1.16*,220,1*,110,88,42\"", sensors, StringComparison.Ordinal);
+        Assert.Contains("SideWidth=\"310\" Threshold=\"1120\"", sensors, StringComparison.Ordinal);
+        Assert.Contains("ColumnDefinitions=\"34,1.16*,200,1*,110,88,42\"", sensors, StringComparison.Ordinal);
         Assert.Contains("<WrapPanel ItemHeight=\"32\"", history, StringComparison.Ordinal);
-        Assert.Contains("DiagnosticReportKicker", settings, StringComparison.Ordinal);
+        Assert.Contains("SelectSettingsTabCommand", settings, StringComparison.Ordinal);
         Assert.Contains("Grid.Row=\"4\"", settings, StringComparison.Ordinal);
-        Assert.Contains("ExportComparisonCaptureCommand", settings, StringComparison.Ordinal);
+        var diagnostics = ReadSource("src", "HardwareDashboard.UI", "Views", "Pages", "CapabilitiesPage.axaml");
+        Assert.Contains("ExportComparisonCaptureCommand", diagnostics, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -186,8 +187,7 @@ public sealed class UiLayoutContractTests
         Assert.Contains("Text[HardwareSystemInfo]", source, StringComparison.Ordinal);
         Assert.Contains("ItemsSource=\"{Binding LocalHardwareGroups}\"", source, StringComparison.Ordinal);
         Assert.Contains("Text[HardwareDetails]", source, StringComparison.Ordinal);
-        Assert.Contains("Text[HardwareProviderDetails]", source, StringComparison.Ordinal);
-        Assert.Contains("ItemsSource=\"{Binding HardwareDevices}\"", source, StringComparison.Ordinal);
+        Assert.Contains("ItemsSource=\"{Binding LocalFixedDrives}\"", source, StringComparison.Ordinal);
         Assert.DoesNotContain("SystemUptimeText", source, StringComparison.Ordinal);
         Assert.DoesNotContain("运行时间", source, StringComparison.Ordinal);
     }
@@ -205,10 +205,9 @@ public sealed class UiLayoutContractTests
     [Theory]
     [InlineData("PerformancePage.axaml")]
     [InlineData("ThermalPage.axaml")]
-    public void OtherFiveCardPages_UseTheMeasuredResponsivePanels(string page)
+    public void DeepAnalysisAndThermalPages_UseResponsivePanelsWithoutEllipsizedMetrics(string page)
     {
         var source = ReadSource("src", "HardwareDashboard.UI", "Views", "Pages", page);
-        Assert.Contains("<controls:AdaptiveMetricsPanel", source, StringComparison.Ordinal);
         Assert.Contains("<controls:ResponsiveOverviewPanel", source, StringComparison.Ordinal);
         Assert.DoesNotContain("ColumnDefinitions=\"*,*,*,*,*\"", source, StringComparison.Ordinal);
         Assert.DoesNotContain("TextTrimming=\"CharacterEllipsis\"", source, StringComparison.Ordinal);
@@ -229,7 +228,6 @@ public sealed class UiLayoutContractTests
     {
         var source = ReadSource("src", "HardwareDashboard.UI", "Views", "Pages", "PerformancePage.axaml");
         Assert.Contains("CpuPowerSourceValueText", source, StringComparison.Ordinal);
-        Assert.Contains("CombinedPowerSourceText", source, StringComparison.Ordinal);
         Assert.DoesNotContain("Text[SimPower]", source, StringComparison.Ordinal);
         Assert.DoesNotContain("Text[CpuSimGpuNvml]", source, StringComparison.Ordinal);
     }
@@ -301,10 +299,20 @@ public sealed class UiLayoutContractTests
 
         Assert.Equal(130d, TelemetryVisualScales.TemperatureCelsiusMaximum);
         Assert.Equal(TelemetryVisualScales.TemperatureCelsiusMaximum, TemperatureMeter.MaximumTemperature);
-        Assert.Equal(3, Regex.Matches(
+        Assert.Contains(
+            "Maximum=\"{x:Static services:TelemetryVisualScales.TemperatureCelsiusMaximum}\"",
             thermal,
-            "Maximum=\\\"\\{x:Static services:TelemetryVisualScales.TemperatureCelsiusMaximum\\}\\\"").Count);
+            StringComparison.Ordinal);
         Assert.Contains("Text=\"130°C\"", thermal, StringComparison.Ordinal);
+        Assert.DoesNotContain("FanCurveSimulationPanel", thermal, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OverviewCpuFanMeter_BindsVerifiedCpuFanNotChassisFan()
+    {
+        var overview = ReadSource("src", "HardwareDashboard.UI", "Views", "Pages", "OverviewPage.axaml");
+        Assert.Contains("Value=\"{Binding DisplayCpuFanRpm}\"", overview, StringComparison.Ordinal);
+        Assert.DoesNotContain("Value=\"{Binding DisplayFrontIntakeFanRpm}\"", overview, StringComparison.Ordinal);
     }
 
     [Fact]

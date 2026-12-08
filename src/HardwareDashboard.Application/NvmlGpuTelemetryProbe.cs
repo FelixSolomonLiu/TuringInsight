@@ -14,6 +14,7 @@ internal sealed class NvmlGpuTelemetryProbe : IDisposable
     private const int NvmlSuccess = 0;
     private const uint GpuTemperatureSensor = 0;
     private const uint GraphicsClock = 0;
+    private const uint MemoryClock = 2;
     private bool _initialized;
     private string? _initializationDiagnostic;
     private int _disposeState;
@@ -58,11 +59,15 @@ internal sealed class NvmlGpuTelemetryProbe : IDisposable
             var fanPercents = new List<double>();
             var fanRpms = new List<double>();
             var graphicsClocks = new List<double>();
+            var memoryClocks = new List<double>();
+            var powerLimits = new List<double>();
             var temperatureDiagnostics = new List<string>();
             var powerDiagnostics = new List<string>();
             var fanDiagnostics = new List<string>();
             var fanRpmDiagnostics = new List<string>();
             var graphicsClockDiagnostics = new List<string>();
+            var memoryClockDiagnostics = new List<string>();
+            var powerLimitDiagnostics = new List<string>();
 
             for (uint index = 0; index < deviceCount; index++)
             {
@@ -75,6 +80,8 @@ internal sealed class NvmlGpuTelemetryProbe : IDisposable
                     fanDiagnostics.Add(diagnostic);
                     fanRpmDiagnostics.Add(diagnostic);
                     graphicsClockDiagnostics.Add(diagnostic);
+                    memoryClockDiagnostics.Add(diagnostic);
+                    powerLimitDiagnostics.Add(diagnostic);
                     continue;
                 }
 
@@ -102,6 +109,15 @@ internal sealed class NvmlGpuTelemetryProbe : IDisposable
                     "nvmlDeviceGetClockInfo");
 
                 AddReading(
+                    NativeMethods.NvmlDeviceGetClockInfo(device, MemoryClock, out var memoryClockMegahertz),
+                    memoryClockMegahertz,
+                    memoryClocks,
+                    memoryClockDiagnostics,
+                    "nvmlDeviceGetClockInfo(mem)");
+
+                TryReadPowerLimit(device, powerLimits, powerLimitDiagnostics);
+
+                AddReading(
                     NativeMethods.NvmlDeviceGetFanSpeed(device, out var fanPercent),
                     fanPercent,
                     fanPercents,
@@ -122,7 +138,11 @@ internal sealed class NvmlGpuTelemetryProbe : IDisposable
                 Join(graphicsClockDiagnostics),
                 Join(fanDiagnostics),
                 Join(fanRpmDiagnostics),
-                "NVIDIA NVML / installed display driver");
+                "NVIDIA NVML / installed display driver",
+                memoryClocks.Count == 0 ? null : memoryClocks.Max(),
+                powerLimits.Count == 0 ? null : powerLimits.Sum(),
+                Join(memoryClockDiagnostics),
+                Join(powerLimitDiagnostics));
         }
         catch (Exception exception) when (IsInteropFailure(exception))
         {
@@ -179,6 +199,29 @@ internal sealed class NvmlGpuTelemetryProbe : IDisposable
         catch (EntryPointNotFoundException)
         {
             diagnostics.Add("nvmlDeviceGetFanSpeedRPM is not exported by the installed driver.");
+        }
+    }
+
+    private static void TryReadPowerLimit(
+        nint device,
+        ICollection<double> values,
+        ICollection<string> diagnostics)
+    {
+        try
+        {
+            var status = NativeMethods.NvmlDeviceGetPowerManagementLimit(device, out var limitMilliwatts);
+            if (status == NvmlSuccess && limitMilliwatts > 0)
+            {
+                values.Add(limitMilliwatts / 1_000d);
+            }
+            else if (status != NvmlSuccess)
+            {
+                diagnostics.Add(Diagnostic("nvmlDeviceGetPowerManagementLimit", status));
+            }
+        }
+        catch (EntryPointNotFoundException)
+        {
+            diagnostics.Add("nvmlDeviceGetPowerManagementLimit is not exported by the installed driver.");
         }
     }
 
@@ -252,5 +295,8 @@ internal sealed class NvmlGpuTelemetryProbe : IDisposable
 
         [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetFanSpeedRPM", CallingConvention = CallingConvention.Cdecl)]
         internal static extern int NvmlDeviceGetFanSpeedRpm(nint device, ref NvmlFanSpeedInfo fanSpeed);
+
+        [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetPowerManagementLimit", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int NvmlDeviceGetPowerManagementLimit(nint device, out uint limitMilliwatts);
     }
 }

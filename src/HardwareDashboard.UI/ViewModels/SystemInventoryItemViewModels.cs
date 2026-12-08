@@ -6,7 +6,11 @@ namespace HardwareDashboard.UI.ViewModels;
 public sealed record SystemDriveItemViewModel(
     string Name,
     string CapacityText,
-    string AvailableText);
+    string AvailableText,
+    double UsedPercent = 0,
+    string UsedSummaryText = "",
+    bool IsLowSpace = false,
+    bool IsCriticalSpace = false);
 
 public sealed record SystemNetworkItemViewModel(
     string Name,

@@ -56,7 +56,8 @@ public sealed record GameOverlayPreferences(
     bool ShowMemoryDetails = true,
     bool ShowMemoryDataRate = true,
     string IncludedProcesses = "",
-    string ExcludedProcesses = "")
+    string ExcludedProcesses = "",
+    bool ShowVram = false)
 {
     public static GameOverlayPreferences Default { get; } = new();
 
@@ -90,7 +91,8 @@ public sealed record GameOverlayPreferences(
         ShowMemoryDetails,
         ShowMemoryDataRate,
         NormalizeProcessList(IncludedProcesses),
-        NormalizeProcessList(ExcludedProcesses));
+        NormalizeProcessList(ExcludedProcesses),
+        ShowVram);
 
     /// <summary>Empty inclusion list means any foreground application that has
     /// confirmed real PresentMon frames; exclusions always win.</summary>

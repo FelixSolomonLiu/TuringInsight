@@ -358,7 +358,12 @@ public sealed class GameOverlayCoordinator : IDisposable
             hardware.MemoryUtilizationPercent,
             hardware.MemoryUsedBytes,
             hardware.MemoryTotalBytes,
-            hardware.MemoryConfiguredDataRateMegaTransfersPerSecond);
+            hardware.MemoryConfiguredDataRateMegaTransfersPerSecond,
+            options.ShowVram,
+            hardware.GpuMemoryUsedBytes,
+            hardware.GpuMemoryCapacityBytes,
+            metrics?.P99FrameTimeMilliseconds,
+            metrics?.PointOnePercentLowFps);
     }
 
     private void PublishRuntime(
@@ -374,7 +379,9 @@ public sealed class GameOverlayCoordinator : IDisposable
             processName,
             metrics?.Fps,
             metrics?.OnePercentLowFps,
-            metrics?.FrameTimeMilliseconds));
+            metrics?.FrameTimeMilliseconds,
+            metrics?.P99FrameTimeMilliseconds,
+            metrics?.PointOnePercentLowFps));
     }
 
     private void PublishCompletedSession(GameSessionSummary? report)

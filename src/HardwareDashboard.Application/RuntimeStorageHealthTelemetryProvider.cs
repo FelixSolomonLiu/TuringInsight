@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using System.Management;
+using System.Runtime.Versioning;
 using HardwareDashboard.Domain;
 
 namespace HardwareDashboard.Application;
@@ -15,6 +16,8 @@ public sealed class RuntimeStorageHealthTelemetryProvider : IHardwareProvider
     public const string ProviderId = "runtime-storage-health";
     public const string StorageDeviceId = "runtime-storage-health/physical/aggregate";
     public const string TemperatureSensorId = "runtime-storage-health/physical/aggregate/temperature/max";
+    public const string WearPercentSensorId = "runtime-storage-health/physical/aggregate/wear/max";
+    public const string PowerOnHoursSensorId = "runtime-storage-health/physical/aggregate/hours/max";
 
     private static readonly HardwareDevice Device = new(
         StorageDeviceId,
@@ -28,14 +31,33 @@ public sealed class RuntimeStorageHealthTelemetryProvider : IHardwareProvider
             ["aggregation"] = "Highest current temperature across physical drives",
         });
 
-    private static readonly SensorDescriptor Sensor = new(
-        TemperatureSensorId,
-        StorageDeviceId,
-        "Storage Maximum Current Temperature",
-        SensorKind.Temperature,
-        SensorUnit.Celsius,
-        -20,
-        100);
+    private static readonly SensorDescriptor[] Sensors =
+    [
+        new(
+            TemperatureSensorId,
+            StorageDeviceId,
+            "Storage Maximum Current Temperature",
+            SensorKind.Temperature,
+            SensorUnit.Celsius,
+            -20,
+            100),
+        new(
+            WearPercentSensorId,
+            StorageDeviceId,
+            "Storage Maximum Wear",
+            SensorKind.Utilization,
+            SensorUnit.Percent,
+            0,
+            100),
+        new(
+            PowerOnHoursSensorId,
+            StorageDeviceId,
+            "Storage Maximum Power-On Hours",
+            SensorKind.Unknown,
+            SensorUnit.None,
+            0,
+            1_000_000),
+    ];
 
     private readonly IStorageHealthTelemetryProbe _probe;
     private readonly TimeProvider _timeProvider;
@@ -76,9 +98,9 @@ public sealed class RuntimeStorageHealthTelemetryProvider : IHardwareProvider
                 $"Storage health query failed ({exception.GetType().Name}).");
         }
 
-        var valid = result.TemperatureCelsius is > 0 and <= 100 &&
-                    double.IsFinite(result.TemperatureCelsius.Value);
-        var reading = valid
+        var validTemp = result.TemperatureCelsius is > 0 and <= 100 &&
+                        double.IsFinite(result.TemperatureCelsius.Value);
+        var tempReading = validTemp
             ? new SensorReading(
                 TemperatureSensorId,
                 result.TemperatureCelsius,
@@ -92,16 +114,47 @@ public sealed class RuntimeStorageHealthTelemetryProvider : IHardwareProvider
                 capturedAt,
                 result.Diagnostic ?? "Windows did not expose a physical-drive temperature.");
 
+        var validWear = result.WearPercent is >= 0 and <= 100 &&
+                        double.IsFinite(result.WearPercent.Value);
+        var wearReading = validWear
+            ? new SensorReading(
+                WearPercentSensorId,
+                result.WearPercent,
+                SensorQuality.Good,
+                capturedAt)
+            : new SensorReading(
+                WearPercentSensorId,
+                null,
+                SensorQuality.Unavailable,
+                capturedAt,
+                result.Diagnostic ?? "Windows did not expose a physical-drive wear counter.");
+
+        var validHours = result.PowerOnHours is >= 0 and <= 1_000_000 &&
+                         double.IsFinite(result.PowerOnHours.Value);
+        var hoursReading = validHours
+            ? new SensorReading(
+                PowerOnHoursSensorId,
+                result.PowerOnHours,
+                SensorQuality.Good,
+                capturedAt)
+            : new SensorReading(
+                PowerOnHoursSensorId,
+                null,
+                SensorQuality.Unavailable,
+                capturedAt,
+                result.Diagnostic ?? "Windows did not expose physical-drive power-on hours.");
+
+        var anyValid = validTemp || validWear || validHours;
         return ValueTask.FromResult(new HardwareSnapshot(
             Interlocked.Increment(ref _sequence),
             capturedAt,
             [Device],
-            [Sensor],
-            [reading],
+            Sensors,
+            [tempReading, wearReading, hoursReading],
             [new ProviderStatus(
                 ProviderId,
                 DisplayName,
-                valid ? ProviderHealth.Healthy : ProviderHealth.Unavailable,
+                anyValid ? ProviderHealth.Healthy : ProviderHealth.Unavailable,
                 result.Diagnostic)]));
     }
 }
@@ -114,7 +167,9 @@ internal interface IStorageHealthTelemetryProbe
 internal readonly record struct StorageHealthProbeResult(
     double? TemperatureCelsius,
     int DriveCount,
-    string? Diagnostic = null);
+    string? Diagnostic = null,
+    double? WearPercent = null,
+    double? PowerOnHours = null);
 
 internal sealed class WindowsStorageHealthTelemetryProbe : IStorageHealthTelemetryProbe
 {
@@ -130,41 +185,21 @@ internal sealed class WindowsStorageHealthTelemetryProbe : IStorageHealthTelemet
 
         try
         {
-            using var searcher = new ManagementObjectSearcher(
-                @"root\Microsoft\Windows\Storage",
-                "SELECT Temperature FROM MSFT_StorageReliabilityCounter");
-            using var results = searcher.Get();
-            var temperatures = new List<double>();
-            var driveCount = 0;
-            foreach (ManagementObject item in results)
+            return QueryReliabilityCounters("SELECT Temperature, Wear, PowerOnHours FROM MSFT_StorageReliabilityCounter");
+        }
+        catch (ManagementException exception) when (exception.ErrorCode != ManagementStatus.AccessDenied)
+        {
+            try
             {
-                using (item)
-                {
-                    driveCount++;
-                    if (double.TryParse(
-                            Convert.ToString(item["Temperature"], CultureInfo.InvariantCulture),
-                            NumberStyles.Float,
-                            CultureInfo.InvariantCulture,
-                            out var temperature) &&
-                        temperature is > 0 and <= 100 &&
-                        double.IsFinite(temperature))
-                    {
-                        temperatures.Add(temperature);
-                    }
-                }
+                return QueryReliabilityCounters("SELECT Temperature FROM MSFT_StorageReliabilityCounter");
             }
-
-            return temperatures.Count > 0
-                ? new StorageHealthProbeResult(
-                    temperatures.Max(),
-                    driveCount,
-                    $"{temperatures.Count.ToString(CultureInfo.InvariantCulture)} of {driveCount.ToString(CultureInfo.InvariantCulture)} drive(s) exposed current temperature; highest shown.")
-                : new StorageHealthProbeResult(
-                    null,
-                    driveCount,
-                    driveCount == 0
-                        ? "Windows returned no storage reliability counters."
-                        : "The physical drives did not expose a valid current temperature.");
+            catch (ManagementException fallbackException)
+            {
+                var detail = fallbackException.ErrorCode == ManagementStatus.AccessDenied
+                    ? "Windows storage reliability access was denied; enable and approve the read-only elevated Agent."
+                    : $"Windows storage reliability query failed ({fallbackException.ErrorCode}).";
+                return new StorageHealthProbeResult(null, 0, detail);
+            }
         }
         catch (UnauthorizedAccessException)
         {
@@ -179,6 +214,77 @@ internal sealed class WindowsStorageHealthTelemetryProbe : IStorageHealthTelemet
                 ? "Windows storage reliability access was denied; enable and approve the read-only elevated Agent."
                 : $"Windows storage reliability query failed ({exception.ErrorCode}).";
             return new StorageHealthProbeResult(null, 0, detail);
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static StorageHealthProbeResult QueryReliabilityCounters(string query)
+    {
+        using var searcher = new ManagementObjectSearcher(
+            @"root\Microsoft\Windows\Storage",
+            query);
+        using var results = searcher.Get();
+        var temperatures = new List<double>();
+        var wears = new List<double>();
+        var hoursList = new List<double>();
+        var driveCount = 0;
+        foreach (ManagementObject item in results)
+        {
+            using (item)
+            {
+                driveCount++;
+                if (TryReadDouble(item, "Temperature", out var temperature) &&
+                    temperature is > 0 and <= 100)
+                {
+                    temperatures.Add(temperature);
+                }
+
+                if (TryReadDouble(item, "Wear", out var wear) &&
+                    wear is >= 0 and <= 100)
+                {
+                    wears.Add(wear);
+                }
+
+                if (TryReadDouble(item, "PowerOnHours", out var hours) &&
+                    hours is >= 0 and <= 1_000_000)
+                {
+                    hoursList.Add(hours);
+                }
+            }
+        }
+
+        var diagnostic = temperatures.Count > 0
+            ? $"{temperatures.Count.ToString(CultureInfo.InvariantCulture)} of {driveCount.ToString(CultureInfo.InvariantCulture)} drive(s) exposed current temperature; highest shown."
+            : driveCount == 0
+                ? "Windows returned no storage reliability counters."
+                : "The physical drives did not expose a valid current temperature.";
+
+        return new StorageHealthProbeResult(
+            temperatures.Count > 0 ? temperatures.Max() : null,
+            driveCount,
+            diagnostic,
+            wears.Count > 0 ? wears.Max() : null,
+            hoursList.Count > 0 ? hoursList.Max() : null);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static bool TryReadDouble(ManagementObject item, string propertyName, out double value)
+    {
+        value = 0;
+        try
+        {
+            var raw = item[propertyName];
+            return raw is not null &&
+                   double.TryParse(
+                       Convert.ToString(raw, CultureInfo.InvariantCulture),
+                       NumberStyles.Float,
+                       CultureInfo.InvariantCulture,
+                       out value) &&
+                   double.IsFinite(value);
+        }
+        catch (ManagementException)
+        {
+            return false;
         }
     }
 }

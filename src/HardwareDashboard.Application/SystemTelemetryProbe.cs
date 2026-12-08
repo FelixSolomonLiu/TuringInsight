@@ -24,7 +24,12 @@ internal readonly record struct MemoryCounters(
     ulong AvailableBytes,
     ulong? CommittedBytes = null,
     ulong? CommitLimitBytes = null,
-    ulong? CachedBytes = null);
+    ulong? CachedBytes = null,
+    ulong? KernelPagedBytes = null,
+    ulong? KernelNonpagedBytes = null,
+    uint? ProcessCount = null,
+    uint? ThreadCount = null,
+    uint? HandleCount = null);
 
 internal readonly record struct NetworkByteCounters(
     ulong ReceivedBytes,
@@ -203,16 +208,36 @@ internal sealed class SystemTelemetryProbe : ISystemTelemetryProbe
         }
 
         ulong? cachedBytes = null;
+        ulong? kernelPagedBytes = null;
+        ulong? kernelNonpagedBytes = null;
+        uint? processCount = null;
+        uint? threadCount = null;
+        uint? handleCount = null;
         var performance = new WindowsNativeMethods.PerformanceInformation
         {
             Size = (uint)Marshal.SizeOf<WindowsNativeMethods.PerformanceInformation>(),
         };
         if (WindowsNativeMethods.GetPerformanceInfo(ref performance, performance.Size))
         {
+            var pageSize = performance.PageSize.ToUInt64();
+            if (performance.ProcessCount > 0)
+            {
+                processCount = performance.ProcessCount;
+            }
+
+            if (performance.ThreadCount > 0)
+            {
+                threadCount = performance.ThreadCount;
+            }
+
+            if (performance.HandleCount > 0)
+            {
+                handleCount = performance.HandleCount;
+            }
+
             try
             {
-                var candidate = checked(
-                    performance.SystemCache.ToUInt64() * performance.PageSize.ToUInt64());
+                var candidate = checked(performance.SystemCache.ToUInt64() * pageSize);
                 if (candidate <= status.TotalPhysical)
                 {
                     cachedBytes = candidate;
@@ -222,6 +247,22 @@ internal sealed class SystemTelemetryProbe : ISystemTelemetryProbe
             {
                 // The primary physical-memory counters remain valid. Cache is optional.
             }
+
+            try
+            {
+                kernelPagedBytes = checked(performance.KernelPaged.ToUInt64() * pageSize);
+            }
+            catch (OverflowException)
+            {
+            }
+
+            try
+            {
+                kernelNonpagedBytes = checked(performance.KernelNonPaged.ToUInt64() * pageSize);
+            }
+            catch (OverflowException)
+            {
+            }
         }
 
         return ProbeResult<MemoryCounters>.Success(new MemoryCounters(
@@ -229,7 +270,12 @@ internal sealed class SystemTelemetryProbe : ISystemTelemetryProbe
             status.AvailablePhysical,
             committedBytes,
             commitLimitBytes,
-            cachedBytes));
+            cachedBytes,
+            kernelPagedBytes,
+            kernelNonpagedBytes,
+            processCount,
+            threadCount,
+            handleCount));
     }
 
     private static ProbeResult<NetworkByteCounters> ReadWindowsNetworkByteCounters()

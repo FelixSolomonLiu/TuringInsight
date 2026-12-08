@@ -4,24 +4,151 @@
              xmlns:vm="using:HardwareDashboard.UI.ViewModels"
              x:Class="HardwareDashboard.UI.Views.Pages.CapabilitiesPage"
              x:DataType="vm:MainViewModel">
-    <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="12" MinHeight="610">
-        <Border Classes="panel" Padding="16,12">
-            <WrapPanel>
-                <Grid Width="240" ColumnDefinitions="24,*" ColumnSpacing="8" Margin="0,0,14,4"><Viewbox Width="20" Height="20" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="M4 4H20V16H4Z M8 20H16 M12 16V20" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"/></Canvas></Viewbox><StackPanel Grid.Column="1"><TextBlock Text="{Binding Text[RuntimePlatform]}" Classes="muted" FontSize="12"/><TextBlock Text="{Binding OperatingSystemText}" ToolTip.Tip="{Binding OperatingSystemText}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis"/></StackPanel></Grid>
-                <Grid Width="140" ColumnDefinitions="24,*" ColumnSpacing="8" Margin="0,0,14,4"><Viewbox Width="20" Height="20" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="M9 3H15V6H18V9H21V15H18V18H15V21H9V18H6V15H3V9H6V6H9Z M9 9H15V15H9Z" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"/></Canvas></Viewbox><StackPanel Grid.Column="1"><TextBlock Text="{Binding Text[Architecture]}" Classes="muted" FontSize="12"/><TextBlock Text="{Binding ArchitectureText}" FontWeight="SemiBold" FontSize="14"/></StackPanel></Grid>
-                <Grid Width="210" ColumnDefinitions="24,*" ColumnSpacing="8" Margin="0,0,14,4"><Viewbox Width="20" Height="20" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="M8 4L3 12L8 20 M16 4L21 12L16 20" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"/></Canvas></Viewbox><StackPanel Grid.Column="1"><TextBlock Text="{Binding Text[Runtime]}" Classes="muted" FontSize="12"/><TextBlock Text="{Binding FrameworkText}" FontWeight="SemiBold" FontSize="14"/></StackPanel></Grid>
-                <Grid Width="130" ColumnDefinitions="24,*" ColumnSpacing="8" Margin="0,0,14,4"><Viewbox Width="20" Height="20" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="M3 6L12 2L21 6L12 10Z M3 12L12 16L21 12 M3 18L12 22L21 18" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"/></Canvas></Viewbox><StackPanel Grid.Column="1"><TextBlock Text="{Binding Text[Devices]}" Classes="muted" FontSize="12"/><TextBlock Text="{Binding DeviceCountText}" FontWeight="SemiBold" FontSize="14"/></StackPanel></Grid>
-                <Grid Width="130" ColumnDefinitions="24,*" ColumnSpacing="8" Margin="0,0,14,4"><Viewbox Width="20" Height="20" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="M12 9A3 3 0 1 0 12 15A3 3 0 1 0 12 9 M6 5C2 9 2 15 6 19 M18 5C22 9 22 15 18 19" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"/></Canvas></Viewbox><StackPanel Grid.Column="1"><TextBlock Text="{Binding Text[SensorsLabel]}" Classes="muted" FontSize="12"/><TextBlock Text="{Binding SensorCountText}" FontWeight="SemiBold" FontSize="14"/></StackPanel></Grid>
-                <Grid Width="150" ColumnDefinitions="24,*" ColumnSpacing="8" Margin="0,0,14,4"><Viewbox Width="20" Height="20" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="M12 2A10 10 0 1 0 12 22A10 10 0 1 0 12 2 M8 12L11 15L16 9" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"/></Canvas></Viewbox><StackPanel Grid.Column="1"><TextBlock Text="{Binding Text[Quality]}" Classes="muted" FontSize="12"/><TextBlock Text="{Binding GoodSensorCountText}" FontWeight="SemiBold" FontSize="14"/></StackPanel></Grid>
-            </WrapPanel>
+    <Grid RowDefinitions="Auto,Auto" RowSpacing="12" MinHeight="610">
+        <!-- Slim 1-line Pipeline Health Strip (eliminates duplicated OS/Arch/Devices/Sensors/Quality cards). -->
+        <Border Classes="panel" Padding="16,11" Background="{StaticResource PageAltBrush}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                <StackPanel Spacing="3">
+                    <TextBlock Text="{Binding Text[DiagnosticsSummaryTitle]}" Classes="kicker" />
+                    <TextBlock Text="{Binding DiagnosticsPipelineSummaryText}" Classes="mono" FontSize="12" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding TelemetryModeShortText}" Classes="mono muted" FontSize="11" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding ProviderHealthText}" Classes="mono provider-status"
+                               Classes.healthy="{Binding IsProviderHealthy}" Classes.warning="{Binding IsProviderWarning}" Classes.error="{Binding IsProviderError}"
+                               FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
         </Border>
-        <controls:ResponsiveOverviewPanel Grid.Row="1" SideWidth="450">
-            <!-- Left: data-path matrix, presented as a readable table rather than stacked cards. -->
-            <Border x:Name="CapabilityMatrixPanel" Classes="panel" Padding="16" VerticalAlignment="Top"><Grid RowDefinitions="Auto,Auto,Auto"><StackPanel Spacing="4"><TextBlock Text="{Binding Text[CapabilityMatrix]}" Classes="kicker" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[CapabilityState]}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" /></StackPanel><Grid Grid.Row="1" ColumnDefinitions="1.1*,180,80" Margin="0,16,0,7"><TextBlock Text="{Binding Text[DataSources]}" Classes="mono muted" FontSize="12" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding Text[Availability]}" Classes="mono muted" FontSize="12" HorizontalAlignment="Right" TextWrapping="Wrap" /><TextBlock Grid.Column="2" Text="{Binding Text[ReadOnly]}" Classes="mono muted" FontSize="12" HorizontalAlignment="Right" TextWrapping="Wrap" /></Grid><StackPanel Grid.Row="2" Spacing="0"><Grid ColumnDefinitions="1.1*,180,80" Margin="0,8"><StackPanel><TextBlock Text="{Binding Text[WindowsGpuTelemetry]}" FontSize="12" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[WindowsGpuTelemetryDescription]}" Classes="muted" FontSize="12" TextWrapping="Wrap" /></StackPanel><TextBlock Grid.Column="1" Text="{Binding GpuTelemetryCapabilityText}" Classes="mono" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap"/><TextBlock Grid.Column="2" Text="{Binding Text[ReadOnly]}" Classes="mono muted" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid><Border Height="1" Background="{StaticResource HairlineBrush}"/><Grid ColumnDefinitions="1.1*,180,80" Margin="0,8"><StackPanel><TextBlock Text="{Binding Text[WindowsStorageTelemetry]}" FontSize="12" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[WindowsStorageTelemetryDescription]}" Classes="muted" FontSize="12" TextWrapping="Wrap" /></StackPanel><TextBlock Grid.Column="1" Text="{Binding StorageTelemetryCapabilityText}" Classes="mono" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap"/><TextBlock Grid.Column="2" Text="{Binding Text[ReadOnly]}" Classes="mono muted" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid><Border Height="1" Background="{StaticResource HairlineBrush}"/><Grid ColumnDefinitions="1.1*,180,80" Margin="0,8"><StackPanel><TextBlock Text="{Binding Text[CrossVendorSensors]}" FontSize="12" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[CrossVendorSensorsDescription]}" Classes="muted" FontSize="12" TextWrapping="Wrap" /></StackPanel><TextBlock Grid.Column="1" Text="{Binding LhmTelemetryCapabilityText}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap"/><TextBlock Grid.Column="2" Text="{Binding Text[ReadOnly]}" Classes="mono muted" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid><Border Height="1" Background="{StaticResource HairlineBrush}"/><Grid ColumnDefinitions="1.1*,180,80" Margin="0,8"><StackPanel><TextBlock Text="{Binding Text[LocalInventory]}" FontSize="12" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[LocalInventoryDescription]}" Classes="muted" FontSize="12" TextWrapping="Wrap" /></StackPanel><TextBlock Grid.Column="1" Text="{Binding LocalInventoryStatusText}" Classes="mono" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap"/><TextBlock Grid.Column="2" Text="{Binding Text[ReadOnly]}" Classes="mono muted" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid><Border Height="1" Background="{StaticResource HairlineBrush}"/><Grid ColumnDefinitions="1.1*,180,80" Margin="0,8"><StackPanel><TextBlock Text="{Binding Text[LocalTelemetry]}" FontSize="12" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[LocalTelemetryDescription]}" Classes="muted" FontSize="12" TextWrapping="Wrap" /></StackPanel><TextBlock Grid.Column="1" Text="{Binding Text[Available]}" Classes="mono" Foreground="{StaticResource SuccessBrush}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap" /><TextBlock Grid.Column="2" Text="{Binding Text[ReadOnly]}" Classes="mono muted" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid></StackPanel></Grid></Border>
 
-            <!-- Right: runtime state and access boundary. -->
-            <Border Grid.Column="1" Classes="panel" Padding="16" Background="{StaticResource PageAltBrush}" VerticalAlignment="Top"><StackPanel Spacing="14"><StackPanel Spacing="4"><TextBlock Text="{Binding Text[RuntimePlatform]}" Classes="kicker" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[RuntimeEnvironment]}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" /></StackPanel><Grid ColumnDefinitions="130,*"><TextBlock Text="{Binding Text[OperatingSystem]}" Classes="muted" FontSize="12" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding OperatingSystemText}" Classes="mono" FontSize="12" TextWrapping="Wrap"/></Grid><Grid ColumnDefinitions="130,*"><TextBlock Text="{Binding Text[Architecture]}" Classes="muted" FontSize="12" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding ArchitectureText}" Classes="mono" FontSize="12" TextWrapping="Wrap" /></Grid><Grid ColumnDefinitions="130,*"><TextBlock Text="{Binding Text[Runtime]}" Classes="muted" FontSize="12" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding FrameworkText}" Classes="mono" FontSize="12" TextWrapping="Wrap"/></Grid><Border Height="1" Background="{StaticResource HairlineBrush}"/><Grid RowDefinitions="Auto,Auto" RowSpacing="4"><StackPanel Spacing="3"><TextBlock Text="{Binding Text[HardwareAccessDriver]}" FontSize="12" TextWrapping="Wrap" /><TextBlock Text="{Binding LocalSensorAccessDetailText}" Classes="muted" FontSize="12" TextWrapping="Wrap"/></StackPanel><TextBlock Grid.Row="1" Text="{Binding LocalSensorAccessStatusText}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid><Grid RowDefinitions="Auto,Auto" RowSpacing="4"><StackPanel Spacing="3"><TextBlock Text="{Binding Text[CpuPackage]}" FontSize="12" TextWrapping="Wrap" /><Expander Header="{Binding Text[DiagnosticDetails]}"><TextBlock Text="{Binding CpuTemperatureDiagnosticDetailText}" Classes="muted" FontSize="12" TextWrapping="Wrap"/></Expander></StackPanel><TextBlock Grid.Row="1" Text="{Binding CpuTemperatureAvailabilityText}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid><Border Height="1" Background="{StaticResource HairlineBrush}"/><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="3"><TextBlock Text="{Binding Text[ActiveProvider]}" FontSize="12" TextWrapping="Wrap" /><TextBlock Text="{Binding ProviderDisplayName}" Classes="mono muted" FontSize="12" TextWrapping="Wrap"/></StackPanel><TextBlock Grid.Column="1" Text="{Binding ProviderHealthText}" Classes="mono provider-status" Classes.healthy="{Binding IsProviderHealthy}" Classes.warning="{Binding IsProviderWarning}" Classes.error="{Binding IsProviderError}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid><Grid ColumnDefinitions="*,*,*"><StackPanel Spacing="3"><TextBlock Text="{Binding Text[Devices]}" Classes="muted" FontSize="12" TextWrapping="Wrap" /><TextBlock Text="{Binding DeviceCountText}" Classes="mono" FontSize="12" TextWrapping="Wrap" /></StackPanel><StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="{Binding Text[SensorsLabel]}" Classes="muted" FontSize="12" TextWrapping="Wrap" /><TextBlock Text="{Binding SensorCountText}" Classes="mono" FontSize="12" TextWrapping="Wrap" /></StackPanel><StackPanel Grid.Column="2" Spacing="3"><TextBlock Text="{Binding Text[Quality]}" Classes="muted" FontSize="12" TextWrapping="Wrap" /><TextBlock Text="{Binding GoodSensorCountText}" Classes="mono" FontSize="12" TextWrapping="Wrap" /></StackPanel></Grid><Border Height="1" Background="{StaticResource HairlineBrush}"/><Grid RowDefinitions="Auto,Auto" RowSpacing="5"><StackPanel Spacing="3"><TextBlock Text="{Binding Text[FanWriteCapability]}" FontSize="12" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[FanWriteCapabilityDescription]}" Classes="muted" FontSize="12" TextWrapping="Wrap"/></StackPanel><TextBlock Grid.Row="1" Text="{Binding FanControlCapabilityText}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="12" TextWrapping="Wrap" /></Grid></StackPanel></Border>
+        <controls:ResponsiveOverviewPanel Grid.Row="1" SideWidth="470" Threshold="1120">
+            <!-- Left: Unified Provider Real-Time Health Table + Telemetry Mode & Access Controls -->
+            <StackPanel Spacing="12">
+                <Border x:Name="CapabilityMatrixPanel" Classes="panel" Padding="16" VerticalAlignment="Top">
+                    <Grid RowDefinitions="Auto,Auto,Auto">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding Text[CapabilitiesProviderHealth]}" Classes="kicker" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            <TextBlock Grid.Column="1" Text="{Binding LocalInventoryStatusText}" Classes="mono muted" FontSize="11" VerticalAlignment="Center" />
+                        </Grid>
+                        <Grid Grid.Row="1" ColumnDefinitions="1.1*,76,72,1.4*" Margin="0,10,0,6">
+                            <TextBlock Text="{Binding Text[CapabilitiesColProvider]}" Classes="mono muted" FontSize="11" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[CapabilitiesColState]}" Classes="mono muted" FontSize="11" />
+                            <TextBlock Grid.Column="2" Text="{Binding Text[CapabilitiesColSensors]}" Classes="mono muted" FontSize="11" HorizontalAlignment="Right" />
+                            <TextBlock Grid.Column="3" Text="{Binding Text[CapabilitiesColDetail]}" Classes="mono muted" FontSize="11" Margin="10,0,0,0" />
+                        </Grid>
+                        <ItemsControl Grid.Row="2" ItemsSource="{Binding ProviderHealthRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ProviderHealthItemViewModel">
+                                    <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,6">
+                                        <Grid ColumnDefinitions="1.1*,76,72,1.4*">
+                                            <StackPanel Spacing="1">
+                                                <TextBlock Text="{Binding DisplayName}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding ProviderId}" Classes="mono dim" FontSize="10" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{Binding HealthText}" Classes="mono provider-status"
+                                                       Classes.healthy="{Binding IsHealthy}" Classes.warning="{Binding IsDegraded}" Classes.error="{Binding IsUnavailable}"
+                                                       FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Column="2" Text="{Binding SensorCoverageText}" Classes="mono" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="3" Text="{Binding DiagnosticText}" Classes="muted" FontSize="11" Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Grid>
+                </Border>
+
+                <!-- Telemetry Mode & Sensor Access Controls (moved from Settings for single ownership). -->
+                <Border Classes="panel" Padding="16">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="{Binding Text[DiagnosticsModeTitle]}" Classes="kicker" />
+                        <controls:SettingsRowPanel>
+                            <TextBlock Text="{Binding Text[TelemetryMode]}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            <TextBlock Grid.Column="1" Text="{Binding TelemetryModeStatusText}" Classes="mono muted" FontSize="12" TextWrapping="Wrap" />
+                            <WrapPanel Grid.Column="2">
+                                <Button Content="{Binding Text[RealOnly]}" Classes="profile" Classes.active="{Binding IsRealOnlyMode}" Command="{Binding SelectTelemetryModeCommand}" CommandParameter="RealOnly" Margin="0,0,7,4" />
+                                <Button Content="{Binding Text[MixedDemo]}" Classes="profile" Classes.active="{Binding IsMixedDemoMode}" Command="{Binding SelectTelemetryModeCommand}" CommandParameter="MixedDemo" Margin="0,0,7,4" />
+                            </WrapPanel>
+                        </controls:SettingsRowPanel>
+                        <controls:SettingsRowPanel x:Name="SimulationScenarioRow" IsVisible="{Binding IsMixedDemoMode}">
+                            <TextBlock Text="{Binding Text[SimulationScenario]}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            <TextBlock Grid.Column="1" Text="{Binding SimulationScenarioText}" Classes="mono muted" FontSize="12" TextWrapping="Wrap" />
+                            <WrapPanel Grid.Column="2">
+                                <Button Content="{Binding Text[Baseline]}" Classes="profile" Classes.active="{Binding IsNormalScenario}" Command="{Binding SelectSimulationScenarioCommand}" CommandParameter="Normal" Margin="0,0,7,4" />
+                                <Button Content="{Binding Text[SensorStale]}" Classes="profile" Classes.active="{Binding IsSensorStaleScenario}" Command="{Binding SelectSimulationScenarioCommand}" CommandParameter="SensorStale" Margin="0,0,7,4" />
+                                <Button Content="{Binding Text[FanDisconnected]}" Classes="profile" Classes.active="{Binding IsFanDisconnectedScenario}" Command="{Binding SelectSimulationScenarioCommand}" CommandParameter="FanDisconnected" Margin="0,0,7,4" />
+                            </WrapPanel>
+                        </controls:SettingsRowPanel>
+                        <controls:SettingsRowPanel>
+                            <TextBlock Text="{Binding Text[LocalAgent]}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock Text="{Binding AgentIpcStatusText}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="12" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding LocalSensorAccessStatusText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <WrapPanel Grid.Column="2">
+                                <Button Content="{Binding AgentIpcToggleText}" Classes="profile" IsEnabled="{Binding IsAgentIpcSupported}" Command="{Binding ToggleAgentIpcCommand}" Margin="0,0,7,4" />
+                                <Button Content="{Binding Text[RetryAgentElevation]}" Classes="profile" IsEnabled="{Binding CanRequestElevatedAgent}" Command="{Binding RequestElevatedAgentCommand}" Margin="0,0,7,4" />
+                            </WrapPanel>
+                        </controls:SettingsRowPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Right: Sanitized Diagnostic Export, Same-Window HWiNFO Comparison, SQLite Maintenance & Safety Boundary -->
+            <Border Grid.Column="1" Classes="panel" Padding="16" Background="{StaticResource PageAltBrush}" VerticalAlignment="Top">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="{Binding Text[DiagnosticsToolsTitle]}" Classes="kicker" TextWrapping="Wrap" />
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{Binding Text[DiagnosticReport]}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding DiagnosticReportStatusText}" Classes="mono muted" FontSize="12" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding DiagnosticReportDetailText}" Classes="mono dim" FontSize="11" TextWrapping="Wrap" />
+                        <WrapPanel>
+                            <Button Content="{Binding Text[PreviewDiagnosticReport]}" Classes="profile" Command="{Binding PreviewDiagnosticReportCommand}" Margin="0,0,7,4" />
+                        </WrapPanel>
+                        <Border x:Name="DiagnosticReportPreviewPanel" IsVisible="{Binding IsDiagnosticReportPreviewOpen}" Padding="10" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="6">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="{Binding DiagnosticReportPreviewText}" Classes="mono" FontSize="11" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Text[DiagnosticReportPreviewScope]}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                                <WrapPanel>
+                                    <Button Content="{Binding Text[ExportDiagnosticReport]}" Classes="profile" Command="{Binding ExportDiagnosticReportCommand}" Margin="0,0,7,4" />
+                                    <Button Content="{Binding Text[MinimizePromptCancel]}" Classes="profile" Command="{Binding CancelDiagnosticReportPreviewCommand}" Margin="0,0,7,4" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <Border Height="1" Background="{StaticResource HairlineBrush}" />
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{Binding Text[ComparisonCapture]}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding ComparisonCaptureStatusText}" Classes="mono muted" FontSize="12" TextWrapping="Wrap" ToolTip.Tip="{Binding ComparisonCaptureDetailText}" />
+                        <WrapPanel>
+                            <Button Content="{Binding Text[ExportComparisonCapture]}" Classes="profile" Command="{Binding ExportComparisonCaptureCommand}" Margin="0,0,7,4" />
+                            <Button Content="{Binding Text[ImportComparisonReference]}" Classes="profile" Click="OnImportComparisonReferenceClick" Margin="0,0,7,4" />
+                        </WrapPanel>
+                    </StackPanel>
+
+                    <Border Height="1" Background="{StaticResource HairlineBrush}" />
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="{Binding Text[HistoryMaintenance]}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding HistoryMaintenanceStatusText}" Classes="mono muted" FontSize="12" TextWrapping="Wrap" />
+                        <WrapPanel IsEnabled="{Binding IsHistoryMaintenanceAvailable}">
+                            <Button Content="{Binding Text[HistoryCheckRepair]}" Classes="profile" Command="{Binding CheckAndRepairHistoryDatabaseCommand}" Margin="0,0,7,4" />
+                            <Button Content="{Binding Text[HistoryBackup]}" Classes="profile" Command="{Binding BackupHistoryDatabaseCommand}" Margin="0,0,7,4" />
+                        </WrapPanel>
+                    </StackPanel>
+
+                    <Border Height="1" Background="{StaticResource HairlineBrush}" />
+                    <StackPanel Spacing="4">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding Text[HardwareWrites]}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[Locked]}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="11" />
+                        </Grid>
+                        <TextBlock Text="{Binding Text[TelemetryOnlyNoWritePath]}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding LocalSensorAccessDetailText}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
         </controls:ResponsiveOverviewPanel>
-        <Border Grid.Row="2" Classes="panel" Padding="16"><Grid ColumnDefinitions="*,*" ColumnSpacing="30"><StackPanel Spacing="9"><TextBlock Text="{Binding Text[CapabilityDisclaimer]}" Classes="kicker" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[FallbackTelemetryDescription]}" Classes="muted" FontSize="12" TextWrapping="Wrap"/><TextBlock Text="{Binding SimulationCapabilityText}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="12" TextWrapping="Wrap" /></StackPanel><StackPanel Grid.Column="1" Spacing="9"><TextBlock Text="{Binding Text[RuntimeTruth]}" Classes="kicker" TextWrapping="Wrap" /><TextBlock Text="{Binding TelemetryModeShortText}" Classes="mono muted" FontSize="12" TextWrapping="Wrap" /><TextBlock Text="{Binding Text[ProfilesDoNotAffectMetrics]}" Classes="muted" FontSize="12" TextWrapping="Wrap"/></StackPanel></Grid></Border>
     </Grid>
 </UserControl>

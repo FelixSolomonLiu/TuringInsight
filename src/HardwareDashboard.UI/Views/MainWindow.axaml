@@ -241,12 +241,14 @@
             <Setter Property="MinHeight" Value="0" />
         </Style>
         <Style Selector="ProgressBar.metric">
+            <Setter Property="MinWidth" Value="0" />
             <Setter Property="Height" Value="3" />
             <Setter Property="Background" Value="{StaticResource MetricTrackBrush}" />
             <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
             <Setter Property="CornerRadius" Value="0" />
         </Style>
         <Style Selector="ProgressBar.thermal">
+            <Setter Property="MinWidth" Value="0" />
             <Setter Property="Height" Value="2" />
             <Setter Property="Background" Value="{StaticResource ThermalTrackBrush}" />
             <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
@@ -395,9 +397,14 @@
                                 Classes.active="{Binding IsHistoryPage}"
                                 Command="{Binding SelectPageCommand}" CommandParameter="History"
                                 ToolTip.Tip="{Binding Text[NavHistory]}">
-                            <Canvas Width="24" Height="24"><Path Width="24" Height="24" Stretch="None"
-                                  Data="M12 6V12L14.229 13.114M13.265 21.92A10 10 0 1 1 21.83 13.847M15 18H21M18 15L15 18L18 21"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Fill="Transparent" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas>
+                            <Grid Width="28" Height="28">
+                                <Canvas Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center"><Path Width="24" Height="24" Stretch="None"
+                                      Data="M12 6V12L14.229 13.114M13.265 21.92A10 10 0 1 1 21.83 13.847M15 18H21M18 15L15 18L18 21"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Fill="Transparent" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas>
+                                <Ellipse Width="7" Height="7" Fill="{StaticResource WarningBrush}"
+                                         HorizontalAlignment="Right" VerticalAlignment="Top"
+                                         IsVisible="{Binding HasActiveAlertBadge}" />
+                            </Grid>
                         </Button>
                         <Button Classes="nav"
                                 AutomationProperties.Name="{Binding Text[NavSettings]}"
@@ -410,13 +417,16 @@
                         </Button>
                     </StackPanel>
                     </Grid>
-                    <Grid Grid.Row="2" Margin="12,0,12,18" ToolTip.Tip="{Binding ProviderDisplayName}">
+                    <Button Grid.Row="2" Classes="nav" Margin="12,0,12,18" Height="36"
+                            Command="{Binding NavigateToCapabilitiesFromChromeCommand}"
+                            ToolTip.Tip="{Binding HeaderProbeSummaryText}"
+                            AutomationProperties.Name="{Binding Text[NavCapabilities]}">
                         <Ellipse Width="8" Height="8" Classes="provider-status"
                                  Classes.healthy="{Binding IsProviderHealthy}"
                                  Classes.warning="{Binding IsProviderWarning}"
                                  Classes.error="{Binding IsProviderError}"
                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Grid>
+                    </Button>
                 </Grid>
             </Border>
 
@@ -433,11 +443,15 @@
                     <StackPanel x:Name="PageHeaderMetadata" Grid.Column="1" Orientation="Horizontal" Spacing="11"
                                 VerticalAlignment="Center" HorizontalAlignment="Right"
                                 IsVisible="{Binding HasPageHeaderMetadata}">
-                        <TextBlock Text="{Binding LocalMachineText}" Classes="mono muted" FontSize="11" ToolTip.Tip="{Binding LocalMachineText}" />
+                        <TextBlock Text="{Binding OverviewTelemetryAgentBadgeText}" Classes="mono muted" FontSize="11" ToolTip.Tip="{Binding TelemetryModeShortText}" />
                         <Border Width="1" Height="15" Background="{StaticResource HairlineBrush}" />
-                        <TextBlock Text="{Binding LocalOperatingSystemText}" Classes="mono muted" FontSize="11" ToolTip.Tip="{Binding LocalOperatingSystemText}" />
+                        <TextBlock Text="{Binding HeaderProbeSummaryText}" Classes="mono provider-status"
+                                   Classes.healthy="{Binding IsProviderHealthy}" Classes.warning="{Binding IsProviderWarning}" Classes.error="{Binding IsProviderError}"
+                                   FontSize="11" ToolTip.Tip="{Binding DiagnosticsPipelineSummaryText}" />
                         <Border Width="1" Height="15" Background="{StaticResource HairlineBrush}" />
-                        <TextBlock Text="{Binding LocalInventoryCapturedText}" Classes="mono muted" FontSize="11" />
+                        <TextBlock Text="{Binding HeaderRuntimePillText}" Classes="mono alert-state"
+                                   Classes.normal="{Binding IsAlertNormal}" Classes.warning="{Binding IsAlertWarning}" Classes.critical="{Binding IsAlertCritical}"
+                                   FontSize="11" ToolTip.Tip="{Binding CurrentAlertSummary}" />
                     </StackPanel>
                 </Grid>
 

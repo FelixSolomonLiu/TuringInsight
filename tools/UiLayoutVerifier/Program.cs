@@ -249,11 +249,26 @@ static void ApplyLayoutFixture(MainWindow window, OverviewPage page, string repo
         ["FrontIntakeFanText"] = "9999 RPM",
         ["ProviderHealthText"] = "DEGRADED",
         ["GoodSensorCountText"] = "999 / 999 GOOD",
+        ["QuickOverviewSensorQualityText"] = english ? "999 good / 0 other" : "999 正常 / 0 其他",
         ["DeviceCountText"] = "99 DEVICES",
+        ["CombinedPowerText"] = "999 W",
+        ["OverviewMeasuredPowerBreakdownText"] = "CPU 250 W · GPU 450 W",
+        ["OverviewDiskChartHeaderDetailText"] = "1.4 ms · Q 0.40 · 41°C",
+        ["OverviewFocusSensorsHeadingText"] = english ? "Pinned Favorites" : "置顶收藏传感器",
+        ["HeaderProbeSummaryText"] = english ? "6 OK · 2 DEG · 1 N/A" : "6 正常 · 2 降级 · 1 未就绪",
+        ["OverviewThermalHotspotText"] = english ? "GPU 78°C · 12°C headroom" : "GPU 78°C · 余量 12°C",
+        ["OverviewSystemDriveSummaryText"] = "62% · 500.0 GiB",
+        ["QuickOverviewAlertStateText"] = english ? "NORMAL" : "正常",
+        ["OverviewOsScaleText"] = english ? "214 proc · 3,420 thr · 98K hdl" : "214 进程 · 3,420 线程 · 98K 句柄",
+        ["OverviewActiveNetworkLinkText"] = "2.5 Gbps",
+        ["OverviewTelemetryAgentBadgeText"] = english ? "Local Read-Only" : "本机只读采集",
         ["SystemUptimeText"] = english ? "999d 23h 59m" : "999天 23小时 59分钟",
+        ["SessionUptimeText"] = english ? "Session 02h 15m" : "本次 02小时 15分钟",
     };
     var source = XDocument.Load(Path.Combine(repository, "src", "HardwareDashboard.UI", "Views", "Pages", "OverviewPage.axaml"));
-    var sourceTexts = source.Descendants().Where(element => element.Name.LocalName == "TextBlock").ToArray();
+    var sourceTexts = source.Descendants()
+        .Where(element => element.Name.LocalName == "TextBlock" && !element.Ancestors().Any(parent => parent.Name.LocalName == "DataTemplate"))
+        .ToArray();
     var controls = page.GetLogicalDescendants().OfType<TextBlock>().ToArray();
     if (sourceTexts.Length != controls.Length)
     {
@@ -275,6 +290,39 @@ static void ApplyLayoutFixture(MainWindow window, OverviewPage page, string repo
             controls[index].Text = string.Empty;
             controls[index].IsVisible = false;
         }
+    }
+
+    var itemsControls = page.GetLogicalDescendants().OfType<ItemsControl>()
+        .Where(control => control is not ComboBox)
+        .ToArray();
+    if (itemsControls.Length >= 1)
+    {
+        itemsControls[0].ItemsSource = new[]
+        {
+            new OverviewFocusItemViewModel(
+                english ? "System Drive Free" : "系统盘可用空间",
+                "6.2% · 14.7 GiB",
+                english ? "Critically low space" : "空间告急，建议清理",
+                false,
+                true),
+            new OverviewFocusItemViewModel(
+                english ? "Thermal Hotspot" : "当前最高热源",
+                english ? "GPU 78°C · 12°C headroom" : "GPU 78°C · 余量 12°C",
+                english ? "Ref 83°C" : "参考线 83°C",
+                false,
+                false),
+            new OverviewFocusItemViewModel(
+                english ? "Measured Power" : "整机已测功耗",
+                "CPU 250 W · GPU 450 W",
+                "GPU Fan 35%",
+                false,
+                false),
+        };
+    }
+
+    if (itemsControls.Length >= 2)
+    {
+        itemsControls[1].IsVisible = false;
     }
 
     var sourceButtons = source.Descendants().Where(element => element.Name.LocalName == "Button").ToArray();

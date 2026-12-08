@@ -14,7 +14,9 @@ public sealed record PresentMonMetrics(
     DateTimeOffset? LastFrameAt,
     int FrameCount,
     string State,
-    string Diagnostic);
+    string Diagnostic,
+    double? PointOnePercentLowFps = null,
+    double? P99FrameTimeMilliseconds = null);
 
 /// <summary>
 /// Runs the audited standalone PresentMon console binary for one process and
@@ -164,12 +166,24 @@ public sealed class PresentMonFrameMonitor : IDisposable
             double? fps = recent.Length == 0 ? null : 1000d / recent.Average();
             double? frameTime = recent.Length == 0 ? null : recent.Average();
             double? onePercentLow = null;
+            double? pointOnePercentLow = null;
+            double? p99FrameTime = null;
             if (recent.Length > 0 && all.Length >= 30)
             {
                 Array.Sort(all);
                 var worstCount = Math.Max(1, (int)Math.Ceiling(all.Length * 0.01));
                 var worstAverage = all.Skip(all.Length - worstCount).Average();
                 onePercentLow = worstAverage > 0 ? 1000d / worstAverage : null;
+
+                var p99Index = Math.Clamp((int)Math.Floor((all.Length - 1) * 0.99), 0, all.Length - 1);
+                p99FrameTime = all[p99Index];
+
+                if (all.Length >= 100)
+                {
+                    var worstPointOneCount = Math.Max(1, (int)Math.Ceiling(all.Length * 0.001));
+                    var worstPointOneAverage = all.Skip(all.Length - worstPointOneCount).Average();
+                    pointOnePercentLow = worstPointOneAverage > 0 ? 1000d / worstPointOneAverage : null;
+                }
             }
 
             return new PresentMonMetrics(
@@ -180,7 +194,9 @@ public sealed class PresentMonFrameMonitor : IDisposable
                 samples.LastOrDefault()?.CapturedAt,
                 samples.Length,
                 DescribeCaptureState(_state, samples.Length, recent.Length),
-                _diagnostic);
+                _diagnostic,
+                pointOnePercentLow,
+                p99FrameTime);
         }
     }
 

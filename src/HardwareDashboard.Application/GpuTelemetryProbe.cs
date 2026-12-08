@@ -26,7 +26,17 @@ internal sealed record GpuSupplementalTelemetry(
     string? GraphicsClockDiagnostic = null,
     string? FanDiagnostic = null,
     string? FanRpmDiagnostic = null,
-    string? Source = null);
+    string? Source = null,
+    double? MemoryClockMegahertz = null,
+    double? PowerLimitWatts = null,
+    string? MemoryClockDiagnostic = null,
+    string? PowerLimitDiagnostic = null);
+
+internal sealed record GpuEngineBreakdown(
+    double? Engine3DPercent = null,
+    double? EngineCopyPercent = null,
+    double? EngineVideoDecodePercent = null,
+    double? EngineVideoEncodePercent = null);
 
 internal sealed record GpuAdapterTelemetry(
     string StableId,
@@ -36,7 +46,9 @@ internal sealed record GpuAdapterTelemetry(
     double? UtilizationPercent,
     ulong? DedicatedMemoryUsageBytes,
     string? UtilizationDiagnostic = null,
-    string? MemoryDiagnostic = null);
+    string? MemoryDiagnostic = null,
+    ulong? SharedMemoryUsageBytes = null,
+    GpuEngineBreakdown? EngineBreakdown = null);
 
 internal readonly record struct GpuCounterValue(string InstanceName, double Value);
 
@@ -57,6 +69,7 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
 {
     private const string UtilizationCounterPath = @"\GPU Engine(*)\Utilization Percentage";
     private const string DedicatedUsageCounterPath = @"\GPU Adapter Memory(*)\Dedicated Usage";
+    private const string SharedUsageCounterPath = @"\GPU Adapter Memory(*)\Shared Usage";
     private const uint ErrorSuccess = 0;
     private const uint PdhFmtDouble = 0x00000200;
     private const uint PdhFmtNoCap100 = 0x00008000;
@@ -71,6 +84,7 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
     private nint _query;
     private nint _utilizationCounter;
     private nint _dedicatedUsageCounter;
+    private nint _sharedUsageCounter;
     private string? _initializationDiagnostic;
     private bool _hasCollected;
     private int _disposeState;
@@ -95,7 +109,11 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
 
             IReadOnlyDictionary<string, double> utilizationByAdapter =
                 new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            IReadOnlyDictionary<string, GpuEngineBreakdown> enginesByAdapter =
+                new Dictionary<string, GpuEngineBreakdown>(StringComparer.OrdinalIgnoreCase);
             IReadOnlyDictionary<string, ulong> memoryByAdapter =
+                new Dictionary<string, ulong>(StringComparer.OrdinalIgnoreCase);
+            IReadOnlyDictionary<string, ulong> sharedMemoryByAdapter =
                 new Dictionary<string, ulong>(StringComparer.OrdinalIgnoreCase);
             string? utilizationDiagnostic = _initializationDiagnostic;
             string? memoryDiagnostic = _initializationDiagnostic;
@@ -109,8 +127,16 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
                     var memoryRead = ReadFormattedArray(_dedicatedUsageCounter);
                     utilizationByAdapter = WindowsGpuCounterParser.AggregateUtilization(
                         utilizationRead.Values);
+                    enginesByAdapter = WindowsGpuCounterParser.AggregateUtilizationByEngineType(
+                        utilizationRead.Values);
                     memoryByAdapter = WindowsGpuCounterParser.AggregateDedicatedMemory(
                         memoryRead.Values);
+                    if (_sharedUsageCounter != nint.Zero)
+                    {
+                        var sharedRead = ReadFormattedArray(_sharedUsageCounter);
+                        sharedMemoryByAdapter = WindowsGpuCounterParser.AggregateDedicatedMemory(
+                            sharedRead.Values);
+                    }
                     utilizationDiagnostic = utilizationByAdapter.Count == 0
                         ? (!_hasCollected
                             ? "Waiting for a second GPU engine counter sample."
@@ -138,6 +164,10 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
                     var hasMemory = memoryByAdapter.TryGetValue(
                         adapter.CounterKey,
                         out var memory);
+                    var hasShared = sharedMemoryByAdapter.TryGetValue(
+                        adapter.CounterKey,
+                        out var sharedMemory);
+                    enginesByAdapter.TryGetValue(adapter.CounterKey, out var breakdown);
                     return new GpuAdapterTelemetry(
                         adapter.StableId,
                         adapter.Name,
@@ -146,7 +176,9 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
                         hasUtilization ? utilization : null,
                         hasMemory ? memory : null,
                         hasUtilization ? null : utilizationDiagnostic,
-                        hasMemory ? null : memoryDiagnostic);
+                        hasMemory ? null : memoryDiagnostic,
+                        hasShared ? sharedMemory : null,
+                        breakdown);
                 })
                 .ToArray();
 
@@ -176,6 +208,7 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
                 _query = nint.Zero;
                 _utilizationCounter = nint.Zero;
                 _dedicatedUsageCounter = nint.Zero;
+                _sharedUsageCounter = nint.Zero;
             }
 
             _nvmlProbe?.Dispose();
@@ -214,6 +247,17 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
         if (status != ErrorSuccess)
         {
             FailInitialization("PdhAddEnglishCounter(GPU Adapter Memory)", status);
+            return;
+        }
+
+        // Optional shared GPU memory counter; non-fatal if absent on older drivers.
+        if (NativeMethods.PdhAddEnglishCounterW(
+                _query,
+                SharedUsageCounterPath,
+                nint.Zero,
+                out var sharedCounter) == ErrorSuccess)
+        {
+            _sharedUsageCounter = sharedCounter;
         }
     }
 
@@ -228,6 +272,7 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
         _query = nint.Zero;
         _utilizationCounter = nint.Zero;
         _dedicatedUsageCounter = nint.Zero;
+        _sharedUsageCounter = nint.Zero;
     }
 
     private static PdhArrayReadResult ReadFormattedArray(nint counter)
@@ -517,6 +562,108 @@ internal static class WindowsGpuCounterParser
                 static group => group.Key,
                 static group => Math.Clamp(group.Max(static entry => entry.Value), 0, 100),
                 StringComparer.OrdinalIgnoreCase);
+    }
+
+    public static IReadOnlyDictionary<string, GpuEngineBreakdown> AggregateUtilizationByEngineType(
+        IEnumerable<GpuCounterValue> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        var perEngine = new Dictionary<(string Adapter, string Engine, string Category), double>();
+
+        foreach (var value in values)
+        {
+            if (!double.IsFinite(value.Value) || value.Value < 0 ||
+                !TryParseWithType(value.InstanceName, out var adapter, out var engine, out var engineType))
+            {
+                continue;
+            }
+
+            var category = ClassifyEngineType(engineType);
+            if (category is null)
+            {
+                continue;
+            }
+
+            var key = (adapter, engine, category);
+            perEngine[key] = perEngine.GetValueOrDefault(key) + value.Value;
+        }
+
+        return perEngine
+            .GroupBy(static entry => entry.Key.Adapter, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                static group => group.Key,
+                static group =>
+                {
+                    double? MaxFor(string category)
+                    {
+                        var matches = group.Where(entry => entry.Key.Category == category).ToArray();
+                        return matches.Length == 0 ? null : Math.Clamp(matches.Max(entry => entry.Value), 0, 100);
+                    }
+
+                    return new GpuEngineBreakdown(
+                        MaxFor("3D"),
+                        MaxFor("Copy"),
+                        MaxFor("VideoDecode"),
+                        MaxFor("VideoEncode"));
+                },
+                StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static string? ClassifyEngineType(string engineType)
+    {
+        if (string.Equals(engineType, "3d", StringComparison.OrdinalIgnoreCase))
+        {
+            return "3D";
+        }
+
+        if (engineType.StartsWith("copy", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Copy";
+        }
+
+        if (engineType.StartsWith("videodecode", StringComparison.OrdinalIgnoreCase))
+        {
+            return "VideoDecode";
+        }
+
+        if (engineType.StartsWith("videoencode", StringComparison.OrdinalIgnoreCase))
+        {
+            return "VideoEncode";
+        }
+
+        return null;
+    }
+
+    private static bool TryParseWithType(
+        string instanceName,
+        out string adapter,
+        out string engine,
+        out string engineType)
+    {
+        adapter = string.Empty;
+        engine = string.Empty;
+        engineType = string.Empty;
+        if (!TryParse(instanceName, requireEngine: true, out adapter, out var parsedEngine) ||
+            parsedEngine is null)
+        {
+            return false;
+        }
+
+        var typeIndex = instanceName.IndexOf(EngineTypeMarker, StringComparison.OrdinalIgnoreCase);
+        if (typeIndex < 0)
+        {
+            return false;
+        }
+
+        var rawType = instanceName[(typeIndex + EngineTypeMarker.Length)..].Trim();
+        if (rawType.Length == 0)
+        {
+            return false;
+        }
+
+        engine = parsedEngine;
+        engineType = rawType;
+        return true;
     }
 
     public static IReadOnlyDictionary<string, ulong> AggregateDedicatedMemory(

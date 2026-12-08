@@ -204,6 +204,26 @@ public sealed class RuntimeGpuTelemetryProviderTests
         Assert.Equal(adapterA, WindowsGpuCounterParser.AdapterKey(0, 10));
     }
 
+    [Fact]
+    public void CounterParser_Separates3DCopyVideoDecodeAndVideoEncodeEngines()
+    {
+        var adapter = "luid_0x00000000_0x0000000a";
+        var breakdown = WindowsGpuCounterParser.AggregateUtilizationByEngineType(
+        [
+            new GpuCounterValue($"pid_100_{adapter}_phys_0_eng_0_engtype_3D", 45.5),
+            new GpuCounterValue($"pid_200_{adapter}_phys_0_eng_0_engtype_3D", 14.5),
+            new GpuCounterValue($"pid_100_{adapter}_phys_0_eng_1_engtype_Copy", 12.0),
+            new GpuCounterValue($"pid_100_{adapter}_phys_0_eng_2_engtype_VideoDecode", 28.0),
+            new GpuCounterValue($"pid_100_{adapter}_phys_0_eng_3_engtype_VideoEncode", 8.5),
+        ]);
+
+        var entry = breakdown[adapter];
+        Assert.Equal(60.0, entry.Engine3DPercent);
+        Assert.Equal(12.0, entry.EngineCopyPercent);
+        Assert.Equal(28.0, entry.EngineVideoDecodePercent);
+        Assert.Equal(8.5, entry.EngineVideoEncodePercent);
+    }
+
     private static void AssertReading(
         HardwareSnapshot snapshot,
         string sensorId,

@@ -21,6 +21,13 @@ public sealed class RuntimeGpuTelemetryProvider : IHardwareProvider, IDisposable
     public const string GpuClockSensorId = "runtime-gpu/aggregate/clock/graphics";
     public const string GpuFanPercentSensorId = "runtime-gpu/aggregate/fan/percent";
     public const string GpuFanRpmSensorId = "runtime-gpu/aggregate/fan/rpm";
+    public const string SharedMemoryUsageSensorId = "runtime-gpu/aggregate/memory/shared-used";
+    public const string GpuEngine3DSensorId = "runtime-gpu/aggregate/utilization/engine-3d";
+    public const string GpuEngineCopySensorId = "runtime-gpu/aggregate/utilization/engine-copy";
+    public const string GpuEngineVideoDecodeSensorId = "runtime-gpu/aggregate/utilization/engine-video-decode";
+    public const string GpuEngineVideoEncodeSensorId = "runtime-gpu/aggregate/utilization/engine-video-encode";
+    public const string GpuMemoryClockSensorId = "runtime-gpu/aggregate/clock/memory";
+    public const string GpuPowerLimitSensorId = "runtime-gpu/aggregate/power/limit";
 
     private static readonly SensorDescriptor[] Sensors =
     [
@@ -51,6 +58,13 @@ public sealed class RuntimeGpuTelemetryProvider : IHardwareProvider, IDisposable
         new(GpuClockSensorId, GpuDeviceId, "GPU Graphics Clock", SensorKind.Clock, SensorUnit.Megahertz, 0, 20_000),
         new(GpuFanPercentSensorId, GpuDeviceId, "GPU Fan Duty", SensorKind.FanSpeed, SensorUnit.Percent, 0, 100),
         new(GpuFanRpmSensorId, GpuDeviceId, "GPU Fan Speed", SensorKind.FanSpeed, SensorUnit.RevolutionsPerMinute, 0, 20_000),
+        new(SharedMemoryUsageSensorId, GpuDeviceId, "Shared GPU Memory Used", SensorKind.DataSize, SensorUnit.Byte, 0),
+        new(GpuEngine3DSensorId, GpuDeviceId, "GPU 3D Engine", SensorKind.Utilization, SensorUnit.Percent, 0, 100),
+        new(GpuEngineCopySensorId, GpuDeviceId, "GPU Copy Engine", SensorKind.Utilization, SensorUnit.Percent, 0, 100),
+        new(GpuEngineVideoDecodeSensorId, GpuDeviceId, "GPU Video Decode Engine", SensorKind.Utilization, SensorUnit.Percent, 0, 100),
+        new(GpuEngineVideoEncodeSensorId, GpuDeviceId, "GPU Video Encode Engine", SensorKind.Utilization, SensorUnit.Percent, 0, 100),
+        new(GpuMemoryClockSensorId, GpuDeviceId, "GPU Memory Clock", SensorKind.Clock, SensorUnit.Megahertz, 0, 40_000),
+        new(GpuPowerLimitSensorId, GpuDeviceId, "GPU Power Limit", SensorKind.Power, SensorUnit.Watt, 0, 2_000),
     ];
 
     private readonly object _captureLock = new();
@@ -208,6 +222,13 @@ public sealed class RuntimeGpuTelemetryProvider : IHardwareProvider, IDisposable
                     Unavailable(GpuClockSensorId, capturedAt, diagnostic),
                     Unavailable(GpuFanPercentSensorId, capturedAt, diagnostic),
                     Unavailable(GpuFanRpmSensorId, capturedAt, diagnostic),
+                    Unavailable(SharedMemoryUsageSensorId, capturedAt, diagnostic),
+                    Unavailable(GpuEngine3DSensorId, capturedAt, diagnostic),
+                    Unavailable(GpuEngineCopySensorId, capturedAt, diagnostic),
+                    Unavailable(GpuEngineVideoDecodeSensorId, capturedAt, diagnostic),
+                    Unavailable(GpuEngineVideoEncodeSensorId, capturedAt, diagnostic),
+                    Unavailable(GpuMemoryClockSensorId, capturedAt, diagnostic),
+                    Unavailable(GpuPowerLimitSensorId, capturedAt, diagnostic),
                 ],
                 ProviderHealth.Unavailable,
                 diagnostic);
@@ -301,6 +322,49 @@ public sealed class RuntimeGpuTelemetryProvider : IHardwareProvider, IDisposable
             capturedAt,
             supplemental?.FanRpmDiagnostic ?? "No supported GPU fan-RPM query is available.");
 
+        var sharedValues = result.Adapters
+            .Where(static adapter => adapter.SharedMemoryUsageBytes.HasValue)
+            .Select(static adapter => adapter.SharedMemoryUsageBytes!.Value)
+            .ToArray();
+        var sharedMemory = sharedValues.Length == 0
+            ? Unavailable(SharedMemoryUsageSensorId, capturedAt, "Shared GPU memory usage is unavailable.")
+            : new SensorReading(SharedMemoryUsageSensorId, Sum(sharedValues), SensorQuality.Good, capturedAt);
+
+        var engine3D = AggregateEngineReading(
+            GpuEngine3DSensorId,
+            result.Adapters.Select(static adapter => adapter.EngineBreakdown?.Engine3DPercent),
+            capturedAt,
+            "GPU 3D engine counter is unavailable.");
+        var engineCopy = AggregateEngineReading(
+            GpuEngineCopySensorId,
+            result.Adapters.Select(static adapter => adapter.EngineBreakdown?.EngineCopyPercent),
+            capturedAt,
+            "GPU Copy engine counter is unavailable.");
+        var engineDecode = AggregateEngineReading(
+            GpuEngineVideoDecodeSensorId,
+            result.Adapters.Select(static adapter => adapter.EngineBreakdown?.EngineVideoDecodePercent),
+            capturedAt,
+            "GPU Video Decode engine counter is unavailable.");
+        var engineEncode = AggregateEngineReading(
+            GpuEngineVideoEncodeSensorId,
+            result.Adapters.Select(static adapter => adapter.EngineBreakdown?.EngineVideoEncodePercent),
+            capturedAt,
+            "GPU Video Encode engine counter is unavailable.");
+        var memoryClock = OptionalReading(
+            GpuMemoryClockSensorId,
+            supplemental?.MemoryClockMegahertz,
+            0,
+            40_000,
+            capturedAt,
+            supplemental?.MemoryClockDiagnostic ?? "No supported GPU memory-clock query is available.");
+        var powerLimit = OptionalReading(
+            GpuPowerLimitSensorId,
+            supplemental?.PowerLimitWatts,
+            1,
+            2_000,
+            capturedAt,
+            supplemental?.PowerLimitDiagnostic ?? "No supported GPU power-limit query is available.");
+
         if (utilization.Quality is SensorQuality.Unavailable or SensorQuality.Error)
         {
             diagnostics.Add(utilization.Diagnostic ?? "GPU utilization is unavailable.");
@@ -319,9 +383,26 @@ public sealed class RuntimeGpuTelemetryProvider : IHardwareProvider, IDisposable
             : Truncate(string.Join("; ", diagnostics.Distinct(StringComparer.Ordinal)), 1_024);
 
         return new AggregatedGpuTelemetry(
-            [utilization, memoryUsage, capacity, temperature, power, graphicsClock, fanPercent, fanRpm],
+            [
+                utilization, memoryUsage, capacity, temperature, power, graphicsClock, fanPercent, fanRpm,
+                sharedMemory, engine3D, engineCopy, engineDecode, engineEncode, memoryClock, powerLimit,
+            ],
             health,
             providerDiagnostic);
+    }
+
+    private static SensorReading AggregateEngineReading(
+        string sensorId,
+        IEnumerable<double?> values,
+        DateTimeOffset capturedAt,
+        string unavailableDiagnostic)
+    {
+        var valid = values.Where(static value => value.HasValue && double.IsFinite(value.Value))
+            .Select(static value => Math.Clamp(value!.Value, 0, 100))
+            .ToArray();
+        return valid.Length == 0
+            ? Unavailable(sensorId, capturedAt, unavailableDiagnostic)
+            : new SensorReading(sensorId, valid.Max(), SensorQuality.Good, capturedAt);
     }
 
     private static ulong SumCapacity(IEnumerable<GpuAdapterTelemetry> adapters) =>

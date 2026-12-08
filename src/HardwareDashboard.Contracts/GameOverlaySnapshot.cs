@@ -54,7 +54,13 @@ public sealed record GameOverlaySnapshot(
     double? MemoryUtilizationPercent,
     double? MemoryUsedBytes,
     double? MemoryTotalBytes,
-    double? MemoryConfiguredDataRateMegaTransfersPerSecond)
+    double? MemoryConfiguredDataRateMegaTransfersPerSecond,
+    bool ShowVram = false,
+    double? GpuMemoryUsedBytes = null,
+    double? GpuMemoryCapacityBytes = null,
+    double? P99FrameTimeMilliseconds = null,
+    double? PointOnePercentLowFps = null,
+    int? SessionDurationSeconds = null)
 {
     public const int CurrentProtocolVersion = 3;
 }

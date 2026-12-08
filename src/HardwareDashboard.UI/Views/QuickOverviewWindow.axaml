@@ -59,7 +59,9 @@
       <Setter Property="Width" Value="30" />
       <Setter Property="Height" Value="30" />
       <Setter Property="Padding" Value="0" />
-      <Setter Property="FontSize" Value="14" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="15" />
     </Style>
     <Style Selector="Button.quickInlineAction">
       <Setter Property="BorderThickness" Value="0" />
@@ -238,13 +240,13 @@
                       <TextBlock Text="{Binding Text[QuickOverviewUsage]}" Classes="quickLabel" HorizontalAlignment="Center" />
                     </StackPanel>
                   </Grid></Viewbox>
-                  <Grid Grid.Column="1" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4" ColumnSpacing="6" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Text[QuickOverviewDetails]}" Classes="quickLabel" />
-                    <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding QuickOverviewMemoryCapacityText}" Classes="mono" HorizontalAlignment="Right" ToolTip.Tip="{Binding QuickOverviewMemoryCapacityFullText}" />
-                    <TextBlock Grid.Row="2" Text="{Binding Text[QuickOverviewRatedDataRate]}" Classes="quickLabel" />
-                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding MemoryConfiguredDataRateText}" Classes="mono" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" />
-                    <TextBlock Grid.Row="3" Text="{Binding Text[QuickOverviewTemperature]}" Classes="quickLabel" />
-                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding QuickOverviewMemoryTemperatureText}" Classes="mono" Foreground="{Binding QuickOverviewMemoryTemperatureBrush}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" ToolTip.Tip="{Binding MemoryTemperatureSourceText}" />
+                  <Grid Grid.Column="1" ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="7" ColumnSpacing="6" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Text[QuickOverviewMemoryUsed]}" Classes="quickLabel" />
+                    <TextBlock Grid.Column="1" Text="{Binding QuickOverviewMemoryCapacityText}" Classes="mono" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding QuickOverviewMemoryCapacityFullText}" />
+                    <TextBlock Grid.Row="1" Text="{Binding Text[QuickOverviewRatedDataRate]}" Classes="quickLabel" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding MemoryConfiguredDataRateText}" Classes="mono" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Row="2" Text="{Binding QuickOverviewMemoryThirdLabelText}" Classes="quickLabel" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding QuickOverviewMemoryThirdValueText}" Classes="mono" Foreground="{Binding QuickOverviewMemoryTemperatureBrush}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" ToolTip.Tip="{Binding MemoryTemperatureSourceText}" />
                   </Grid>
                 </Grid>
               </StackPanel>

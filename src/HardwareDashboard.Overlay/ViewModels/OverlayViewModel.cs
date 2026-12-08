@@ -82,6 +82,8 @@ public partial class OverlayViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _hudGpuFrequencyPartText = " / --GHz";
     [ObservableProperty] private string _hudGpuPowerPartText = string.Empty;
     [ObservableProperty] private string _hudGpuFanPartText = string.Empty;
+    [ObservableProperty] private string _hudGpuVramPartText = string.Empty;
+    [ObservableProperty] private string _hudDiagnosticExtraText = "VRAM --GB/--GB   0.1%L --   P99 --ms";
     [ObservableProperty] private string _hudMemoryUtilizationPartText = "--%";
     [ObservableProperty] private string _hudMemoryDetailsPartText = " / --GB/--GB";
     [ObservableProperty] private string _hudMemoryDataRatePartText = " / --GT/s";
@@ -328,6 +330,14 @@ public partial class OverlayViewModel : ObservableObject, IDisposable
             snapshot.ShowFans,
             FormatUnit(_displayGpuFanRpm, "0", "RPM"),
             snapshot.ShowUtilization || snapshot.ShowTemperature || snapshot.ShowFrequency || snapshot.ShowPower);
+        HudGpuVramPartText = HudPart(
+            snapshot.ShowVram,
+            $"{FormatBytes(snapshot.GpuMemoryUsedBytes)}/{FormatBytes(snapshot.GpuMemoryCapacityBytes)}",
+            snapshot.ShowUtilization || snapshot.ShowTemperature || snapshot.ShowFrequency || snapshot.ShowPower || snapshot.ShowFans);
+        HudDiagnosticExtraText =
+            $"VRAM {FormatBytes(snapshot.GpuMemoryUsedBytes)}/{FormatBytes(snapshot.GpuMemoryCapacityBytes)}   " +
+            $"0.1%L {FormatNumber(snapshot.PointOnePercentLowFps, "0")}   " +
+            $"P99 {FormatUnit(snapshot.P99FrameTimeMilliseconds, "0.0", "ms")}";
         HudMemoryUtilizationPartText = HudPart(
             snapshot.ShowUtilization,
             FormatUnit(_displayMemoryUtilizationPercent, "0", "%"),

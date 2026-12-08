@@ -46,4 +46,19 @@ public sealed class UiTextCatalogTests
         Assert.Contains(nameof(UiTextCatalog.Language), notifications);
         Assert.Contains(notifications, static propertyName => propertyName is null or "");
     }
+
+    [Fact]
+    public void CatalogSource_ContainsNoDuplicateKeys()
+    {
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        var source = File.ReadAllText(Path.Combine(root, "src", "HardwareDashboard.UI", "ViewModels", "UiTextCatalog.cs"));
+        var keys = System.Text.RegularExpressions.Regex.Matches(source, "\\[\"(?<key>[^\"]+)\"\\]\\s*=")
+            .Select(static match => match.Groups["key"].Value)
+            .ToArray();
+        var duplicates = keys.GroupBy(static k => k, StringComparer.Ordinal)
+            .Where(static g => g.Count() > 1)
+            .Select(static g => g.Key)
+            .ToArray();
+        Assert.Empty(duplicates);
+    }
 }

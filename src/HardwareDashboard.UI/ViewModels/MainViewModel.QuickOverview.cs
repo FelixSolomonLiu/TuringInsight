@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Avalonia.Media;
 using HardwareDashboard.Overlay.Controls;
 using HardwareDashboard.UI.Services;
 
@@ -61,7 +61,8 @@ public partial class MainViewModel
     public string QuickOverviewGpuMemoryText =>
         GpuMemoryCompactText.Replace(" / ", "/", StringComparison.Ordinal);
 
-    public string QuickOverviewMemoryCapacityText => MemoryCapacityUsageText;
+    public string QuickOverviewMemoryCapacityText =>
+        MemoryCapacityUsageText.Replace(" / ", "/", StringComparison.Ordinal);
 
     public IBrush QuickOverviewMemoryRingBrush => !IsCurrentReading(MemoryUtilizationSensorId)
         ? GameHudSemanticPalette.Muted
@@ -167,13 +168,21 @@ public partial class MainViewModel
     {
         get
         {
+            if (_totalSensorCount > 0)
+            {
+                var other = Math.Max(0, _totalSensorCount - _goodSensorCount);
+                return IsEnglishLanguage
+                    ? $"{_goodSensorCount} good / {other} other"
+                    : $"{_goodSensorCount} 正常 / {other} 其他";
+            }
+
             var parts = GoodSensorCountText.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 3 || !int.TryParse(parts[0], out var good) ||
                 !int.TryParse(parts[2], out var total)) return GoodSensorCountText;
-            var other = Math.Max(0, total - good);
+            var fallbackOther = Math.Max(0, total - good);
             return IsEnglishLanguage
-                ? $"{good} good / {other} other"
-                : $"{good} 正常 / {other} 其他";
+                ? $"{good} good / {fallbackOther} other"
+                : $"{good} 正常 / {fallbackOther} 其他";
         }
     }
     public string QuickOverviewSensorQualityDetailText => IsEnglishLanguage

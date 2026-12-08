@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using HardwareDashboard.UI.ViewModels;
@@ -10,6 +11,15 @@ public partial class HistoryAlertsPage : UserControl
     public HistoryAlertsPage()
     {
         InitializeComponent();
+    }
+
+    private void OnAlertRowPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (DataContext is MainViewModel viewModel &&
+            sender is Control { DataContext: AlertEventItemViewModel alert })
+        {
+            viewModel.FocusAlertRowCommand.Execute(alert);
+        }
     }
 
     private async void OnOpenReplayClick(object? sender, RoutedEventArgs args)

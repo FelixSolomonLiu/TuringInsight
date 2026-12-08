@@ -477,11 +477,17 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<SystemHardwareGroupViewModel> OtherHardwareGroups => LocalHardwareGroups
         .Where(group => group.Category != SelectedHardwareGroup?.Category).ToArray();
 
-    partial void OnSelectedHardwareGroupChanged(SystemHardwareGroupViewModel? value) =>
+    partial void OnSelectedHardwareGroupChanged(SystemHardwareGroupViewModel? value)
+    {
         OnPropertyChanged(nameof(OtherHardwareGroups));
+        UpdateSelectedHardwareLiveHealth();
+    }
 
-    partial void OnLocalHardwareGroupsChanged(IReadOnlyList<SystemHardwareGroupViewModel> value) =>
+    partial void OnLocalHardwareGroupsChanged(IReadOnlyList<SystemHardwareGroupViewModel> value)
+    {
         OnPropertyChanged(nameof(OtherHardwareGroups));
+        UpdateSelectedHardwareLiveHealth();
+    }
 
     private SystemInventorySnapshot? _latestSystemInventory;
 
@@ -1431,8 +1437,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public Avalonia.Thickness NavigationIndicatorMargin => new(12, 18 + 54 * (SelectedPage switch
     {
-        "Performance" => 1, "Thermal" => 2, "Hardware" => 3, "Sensors" => 4,
-        "Capabilities" => 5, "History" => 6, "Settings" => 7, _ => 0,
+        "Performance" => 1,
+        "Thermal" => 2,
+        "Hardware" => 3,
+        "Sensors" => 4,
+        "Capabilities" => 5,
+        "History" => 6,
+        "Settings" => 7,
+        _ => 0,
     }), 0, 0);
 
     public bool IsOverviewPage => SelectedPage == "Overview";
@@ -1475,7 +1487,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             existing.DisplayName = group.Key switch
             {
                 "COOLINGDEVICE" => Text.Get("SensorCooling"),
-                "CPU" => "CPU", "GPU" => "GPU",
+                "CPU" => "CPU",
+                "GPU" => "GPU",
                 "STORAGE" => Text.Get("SensorStorage"),
                 _ => group.Key,
             };
@@ -2411,6 +2424,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsSensorTypeUtilization));
         OnPropertyChanged(nameof(IsSensorTypeFan));
         OnPropertyChanged(nameof(IsSensorTypePower));
+        NotifySensorTypeFilterExtended();
         UpdateSensorFilter();
     }
 
@@ -2603,6 +2617,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(ConfigurationBackupStatusText));
         OnPropertyChanged(nameof(TelemetryContinuityStatusText));
         NotifyGameHudPresentation();
+        NotifyInsightsProperties();
         RelocalizeAlerts();
     }
 
@@ -2773,7 +2788,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void SelectSensorTypeFilter(string? type)
     {
-        SelectedSensorTypeFilter = type is "Temperature" or "Utilization" or "FanSpeed" or "Power"
+        SelectedSensorTypeFilter = type is "Temperature" or "Utilization" or "FanSpeed" or "Power" or "Clock" or "Voltage" or "Current"
             ? type
             : "All";
     }
@@ -2806,6 +2821,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         SaveSensorCatalogPreferences();
         OnPropertyChanged(nameof(FavoriteSensorCountText));
         OnPropertyChanged(nameof(FavoriteSensorReadings));
+        OnPropertyChanged(nameof(PinnedFavoriteSensors));
+        OnPropertyChanged(nameof(HasPinnedFavorites));
+        OnPropertyChanged(nameof(HasNoPinnedFavorites));
         UpdateSensorFilter();
     }
 
@@ -4030,6 +4048,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             .ThenBy(static sensor => sensor.SensorName, StringComparer.OrdinalIgnoreCase)
             .ToArray();
         UpdateSensorFilter();
+        UpdateInsights(snapshot);
         _ = PersistSnapshotHistoryAsync(snapshot);
 
         var historyCapacity = RetainedHistoryCapacity;
@@ -4232,6 +4251,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     PersistentHistoryPointCountText = "0 POINTS";
                     PersistentHistoryMinimumText = "--";
                     PersistentHistoryMaximumText = "--";
+                    PersistentHistoryAverageText = "--";
+                    PersistentHistoryYAxisMaxText = "--";
+                    PersistentHistoryYAxisMidText = "--";
+                    PersistentHistoryYAxisMinText = "--";
                     PersistentHistorySeriesStatus = IsEnglishLanguage
                         ? "NO STORED SENSORS"
                         : "暂无已存储传感器";
@@ -4258,6 +4281,22 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 PersistentHistoryMaximumText = maximum is null
                     ? "MAX --"
                     : $"MAX {FormatPersistentHistoryValue(maximum.Value, selected.UnitText)}";
+                var validValues = points
+                    .Where(static p => p.Quality is SensorQuality.Good or SensorQuality.Estimated && double.IsFinite(p.Value))
+                    .Select(static p => p.Value)
+                    .ToArray();
+                PersistentHistoryAverageText = validValues.Length == 0
+                    ? "AVG --"
+                    : $"AVG {FormatPersistentHistoryValue(validValues.Average(), selected.UnitText)}";
+                PersistentHistoryYAxisMaxText = maximum is null
+                    ? "--"
+                    : FormatPersistentHistoryValue(maximum.Value, selected.UnitText);
+                PersistentHistoryYAxisMidText = minimum is not null && maximum is not null
+                    ? FormatPersistentHistoryValue((minimum.Value + maximum.Value) / 2d, selected.UnitText)
+                    : "--";
+                PersistentHistoryYAxisMinText = minimum is null
+                    ? "--"
+                    : FormatPersistentHistoryValue(minimum.Value, selected.UnitText);
                 PersistentHistoryStartText = from.ToLocalTime().ToString("MM-dd HH:mm", CultureInfo.InvariantCulture);
                 PersistentHistoryEndText = to.ToLocalTime().ToString("MM-dd HH:mm", CultureInfo.InvariantCulture);
                 PersistentHistorySeriesStatus = points.Count == 0
@@ -4315,10 +4354,21 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             ? FormatBytes(inventory.Memory.TotalPhysicalBytes!.Value)
             : inventory.Memory.Status.State.ToString().ToUpperInvariant();
         LocalFixedDrives = inventory.FixedDrives
-            .Select(static drive => new SystemDriveItemViewModel(
-                drive.Name,
-                FormatBytes((ulong)drive.TotalBytes),
-                $"{FormatBytes((ulong)drive.AvailableBytes)} FREE"))
+            .Select(static drive =>
+            {
+                var total = Math.Max(1d, drive.TotalBytes);
+                var usedBytes = Math.Max(0L, drive.TotalBytes - drive.AvailableBytes);
+                var usedPct = Math.Clamp(usedBytes * 100d / total, 0d, 100d);
+                var freePct = 100d - usedPct;
+                return new SystemDriveItemViewModel(
+                    drive.Name,
+                    FormatBytes((ulong)drive.TotalBytes),
+                    $"{FormatBytes((ulong)drive.AvailableBytes)} FREE",
+                    usedPct,
+                    $"{FormatBytes((ulong)usedBytes)} / {FormatBytes((ulong)drive.TotalBytes)} ({usedPct:0.0}%)",
+                    freePct < 15d,
+                    freePct < 8d);
+            })
             .ToArray();
         LocalNetworkAdapters = inventory.ActiveNetworkAdapters
             .Select(static adapter => new SystemNetworkItemViewModel(
@@ -4475,6 +4525,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         var query = SensorSearchText.Trim();
         VisibleSensorReadings = AllSensorReadings
             .Where(sensor => !ShowFavoriteSensorsOnly || sensor.IsFavorite)
+            .Where(sensor => !ShowSensorIssuesOnly || !sensor.IsGood)
+            .Where(sensor => !ShowGoodSensorsOnly || sensor.IsGood)
             .Where(sensor => SelectedSensorTypeFilter == "All" ||
                 string.Equals(sensor.SensorKind, SelectedSensorTypeFilter, StringComparison.Ordinal))
             .Where(sensor => SelectedSensorDeviceFilter == "All" ||
@@ -5850,6 +5902,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
         OnPropertyChanged(nameof(FavoriteSensorCountText));
         OnPropertyChanged(nameof(FavoriteSensorReadings));
+        OnPropertyChanged(nameof(PinnedFavoriteSensors));
+        OnPropertyChanged(nameof(HasPinnedFavorites));
+        OnPropertyChanged(nameof(HasNoPinnedFavorites));
         UpdateSensorFilter();
         LoadAlertRuleEditor(SelectedPersistentHistorySensor);
         NotifyAlertRuleProperties();

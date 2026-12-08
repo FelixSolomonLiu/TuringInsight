@@ -23,7 +23,9 @@ public sealed record GameHudHardwareSample(
     double? MemoryUtilizationPercent,
     double? MemoryUsedBytes,
     double? MemoryTotalBytes,
-    double? MemoryConfiguredDataRateMegaTransfersPerSecond);
+    double? MemoryConfiguredDataRateMegaTransfersPerSecond,
+    double? GpuMemoryUsedBytes = null,
+    double? GpuMemoryCapacityBytes = null);
 
 public sealed class GameHudVisibilityRequestEventArgs(bool visible) : EventArgs
 {
@@ -58,6 +60,7 @@ public partial class MainViewModel
     [ObservableProperty] private bool _showGameHudFrequency = true;
     [ObservableProperty] private bool _showGameHudMemoryDetails = true;
     [ObservableProperty] private bool _showGameHudMemoryDataRate = true;
+    [ObservableProperty] private bool _showGameHudVram;
     [ObservableProperty] private string _gameHudIncludedProcesses = string.Empty;
     [ObservableProperty] private string _gameHudExcludedProcesses = string.Empty;
     [ObservableProperty] private string _gameHudRuntimeState = "OFF";
@@ -65,6 +68,8 @@ public partial class MainViewModel
     [ObservableProperty] private double? _gameHudFps;
     [ObservableProperty] private double? _gameHudOnePercentLowFps;
     [ObservableProperty] private double? _gameHudFrameTimeMilliseconds;
+    [ObservableProperty] private double? _gameHudP99FrameTimeMilliseconds;
+    [ObservableProperty] private double? _gameHudPointOnePercentLowFps;
 
     public event EventHandler? GameHudPreviewRequested;
     public event EventHandler<GameHudVisibilityRequestEventArgs>? GameHudVisibilityRequested;
@@ -104,7 +109,7 @@ public partial class MainViewModel
     public double HudPreviewDesignHeight => SelectedGameHudLayout switch
     {
         "Vertical" => 132,
-        "Diagnostic" => 174,
+        "Diagnostic" => 196,
         _ => 40,
     };
     public string GameHudEnabledText => GameHudEnabled ? Text.Get("Enabled") : Text.Get("Disabled");
@@ -178,6 +183,14 @@ public partial class MainViewModel
         ShowGameHudFans,
         IsCurrentReading(_activeGpuFanRpmSensorId) ? $"{ReadoutGpuFanRpm:0}RPM" : "--RPM",
         ShowGameHudUtilization || ShowGameHudTemperature || ShowGameHudFrequency || ShowGameHudPower);
+    public string HudGpuVramPartText => HudPart(
+        ShowGameHudVram,
+        $"{FormatHudBytes(ReadoutGpuDedicatedMemoryUsageBytes, GpuDedicatedMemoryUsageSensorId)}/{FormatHudBytes(GpuDedicatedMemoryCapacityBytes, GpuDedicatedMemoryCapacitySensorId)}",
+        ShowGameHudUtilization || ShowGameHudTemperature || ShowGameHudFrequency || ShowGameHudPower || ShowGameHudFans);
+    public string HudDiagnosticExtraText =>
+        $"VRAM {FormatHudBytes(ReadoutGpuDedicatedMemoryUsageBytes, GpuDedicatedMemoryUsageSensorId)}/{FormatHudBytes(GpuDedicatedMemoryCapacityBytes, GpuDedicatedMemoryCapacitySensorId)}   " +
+        $"0.1%L {FormatNullable(GameHudPointOnePercentLowFps, "0")}   " +
+        $"P99 {(GameHudP99FrameTimeMilliseconds is double p99 ? $"{p99:0.0}ms" : "--ms")}";
     public string HudMemoryUtilizationPartText => HudPart(
         ShowGameHudUtilization,
         IsCurrentReading(MemoryUtilizationSensorId) ? $"{ReadoutMemoryUsage:0}%" : "--%",
@@ -278,6 +291,7 @@ public partial class MainViewModel
             ShowGameHudFrequency = preferences.ShowFrequency;
             ShowGameHudMemoryDetails = preferences.ShowMemoryDetails;
             ShowGameHudMemoryDataRate = preferences.ShowMemoryDataRate;
+            ShowGameHudVram = preferences.ShowVram;
             GameHudIncludedProcesses = preferences.IncludedProcesses;
             GameHudExcludedProcesses = preferences.ExcludedProcesses;
         }
@@ -312,7 +326,8 @@ public partial class MainViewModel
         ShowGameHudMemoryDetails,
         ShowGameHudMemoryDataRate,
         GameHudIncludedProcesses,
-        GameHudExcludedProcesses).Normalize();
+        GameHudExcludedProcesses,
+        ShowGameHudVram).Normalize();
 
     public bool IsGameHudProcessEligible(string processName) =>
         CaptureGameHudPreferences().IsProcessEligible(processName);
@@ -331,20 +346,26 @@ public partial class MainViewModel
         IsCurrentReading(MemoryUtilizationSensorId) ? MemoryUsage : null,
         IsCurrentReading(MemoryUsedBytesSensorId) ? MemoryUsedBytes : null,
         IsCurrentReading(MemoryTotalBytesSensorId) ? MemoryTotalBytes : null,
-        IsCurrentReading(MemoryConfiguredDataRateSensorId) ? MemoryConfiguredDataRate : null);
+        IsCurrentReading(MemoryConfiguredDataRateSensorId) ? MemoryConfiguredDataRate : null,
+        IsCurrentReading(GpuDedicatedMemoryUsageSensorId) ? GpuDedicatedMemoryUsageBytes : null,
+        IsCurrentReading(GpuDedicatedMemoryCapacitySensorId) ? GpuDedicatedMemoryCapacityBytes : null);
 
     public void UpdateGameHudRuntime(
         string state,
         string processName,
         double? fps,
         double? onePercentLowFps,
-        double? frameTimeMilliseconds)
+        double? frameTimeMilliseconds,
+        double? p99FrameTimeMilliseconds = null,
+        double? pointOnePercentLowFps = null)
     {
         GameHudRuntimeState = state;
         GameHudProcessName = processName;
         GameHudFps = fps;
         GameHudOnePercentLowFps = onePercentLowFps;
         GameHudFrameTimeMilliseconds = frameTimeMilliseconds;
+        GameHudP99FrameTimeMilliseconds = p99FrameTimeMilliseconds;
+        GameHudPointOnePercentLowFps = pointOnePercentLowFps;
         NotifyGameHudPresentation();
     }
 
@@ -551,6 +572,13 @@ public partial class MainViewModel
     partial void OnGameHudFpsChanged(double? value) => NotifyGameHudFrameValues();
     partial void OnGameHudOnePercentLowFpsChanged(double? value) => NotifyGameHudFrameValues();
     partial void OnGameHudFrameTimeMillisecondsChanged(double? value) => NotifyGameHudFrameValues();
+    partial void OnGameHudP99FrameTimeMillisecondsChanged(double? value) => NotifyGameHudFrameValues();
+    partial void OnGameHudPointOnePercentLowFpsChanged(double? value) => NotifyGameHudFrameValues();
+    partial void OnShowGameHudVramChanged(bool value)
+    {
+        NotifyGameHudHardwareValues();
+        PersistGameHudSizingChange();
+    }
 
     private void NotifyGameHudFrameValues()
     {
@@ -559,6 +587,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(HudOnePercentLowText));
         OnPropertyChanged(nameof(HudFrameTimeText));
         OnPropertyChanged(nameof(HudFrameSummaryText));
+        OnPropertyChanged(nameof(HudDiagnosticExtraText));
     }
 
     private void NotifyGameHudHardwareValues()
@@ -579,6 +608,8 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(HudGpuFrequencyPartText));
         OnPropertyChanged(nameof(HudGpuPowerPartText));
         OnPropertyChanged(nameof(HudGpuFanPartText));
+        OnPropertyChanged(nameof(HudGpuVramPartText));
+        OnPropertyChanged(nameof(HudDiagnosticExtraText));
         OnPropertyChanged(nameof(HudMemoryUtilizationPartText));
         OnPropertyChanged(nameof(HudMemoryDetailsPartText));
         OnPropertyChanged(nameof(HudMemoryDataRatePartText));

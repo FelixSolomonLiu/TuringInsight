@@ -54,16 +54,20 @@ public sealed class UiPageBindingContractTests
     }
 
     [Fact]
-    public void Settings_PreservesEveryManagementAction()
+    public void SettingsAndDiagnostics_PreserveEveryManagementAction()
     {
-        var commands = Source("SettingsPage").Descendants().Select(element => element.Attribute("Command")?.Value).Where(value => value != null).ToHashSet();
+        var commands = Source("SettingsPage").Descendants()
+            .Concat(Source("CapabilitiesPage").Descendants())
+            .Select(element => element.Attribute("Command")?.Value)
+            .Where(value => value != null)
+            .ToHashSet();
         foreach (var command in new[]
         {
             "SelectLanguageCommand", "ToggleMinimizeToTrayCommand", "SelectThemeCommand", "SelectSamplingIntervalCommand", "SelectHistoryWindowCommand",
             "ToggleStartWithWindowsCommand", "ToggleDesktopNotificationsCommand", "ToggleNotificationPauseCommand", "ToggleAgentIpcCommand",
             "SelectTelemetryModeCommand", "ExportDiagnosticReportCommand", "ExportComparisonCaptureCommand", "CheckAndRepairHistoryDatabaseCommand",
             "BackupHistoryDatabaseCommand", "CreateConfigurationBackupCommand", "RestoreLatestConfigurationBackupCommand", "RestoreSafeConfigurationDefaultsCommand",
-            "SelectSimulationScenarioCommand", "SelectPreviewProfileCommand",
+            "SelectSimulationScenarioCommand",
             "ShowGameHudCommand", "HideGameHudCommand", "ToggleGameHudAutoStartCommand", "PreviewGameHudCommand", "SelectGameHudLayoutCommand", "SelectGameHudSizeCommand",
             "SelectGameHudPositionCommand", "SetGameHudOpacityCommand",
             "RequestPresentMonAccessCommand",
@@ -73,17 +77,30 @@ public sealed class UiPageBindingContractTests
         }
 
         Assert.Contains(Source("SettingsPage").Descendants(), element => element.Attribute("Click")?.Value == "OnImportConfigurationBackupClick");
+        Assert.Contains(Source("CapabilitiesPage").Descendants(), element => element.Attribute("Click")?.Value == "OnImportComparisonReferenceClick");
     }
 
     [Fact]
-    public void PerformanceChart_PlotsEveryNamedLoadSeries()
+    public void PerformanceSubsystems_PlotDeepSeriesWithoutOverviewClone()
     {
         var source = Source("PerformancePage");
-        var points = source.Descendants().Where(element => element.Name.LocalName == "Polyline").Select(element => element.Attribute("Points")?.Value).ToArray();
-        Assert.Equal(8, points.Length);
-        foreach (var series in new[] { "CpuTrendPoints", "GpuTrendPoints", "MemoryTrendPoints", "StorageActivityTrendPoints" })
+        var points = source.Descendants()
+            .Where(element => element.Name.LocalName == "GapAwarePolyline")
+            .Select(element => element.Attribute("Points")?.Value)
+            .ToArray();
+        Assert.Equal(7, points.Length);
+        foreach (var series in new[]
         {
-            Assert.Equal(2, points.Count(point => point == "{Binding " + series + "}"));
+            "LiveCpuTrendPoints",
+            "GpuEngine3DTrendPoints",
+            "GpuEngineCopyTrendPoints",
+            "GpuEngineDecodeTrendPoints",
+            "GpuEngineEncodeTrendPoints",
+            "LiveMemoryTrendPoints",
+            "LiveStorageActivityTrendPoints",
+        })
+        {
+            Assert.Single(points, point => point == "{Binding " + series + "}");
         }
     }
 

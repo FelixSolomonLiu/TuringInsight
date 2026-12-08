@@ -58,20 +58,16 @@ internal static class PageLayoutAudit
                         headerTexts[0].Text = group.Label;
                         headerTexts[1].Text = group.Summary;
                     }
-                    if (page is ThermalPage)
-                    {
-                        page.FindControl<Expander>("FanCurveSimulationPanel")!.IsExpanded = true;
-                    }
-                    else if (page is SettingsPage)
+                    if (page is CapabilitiesPage)
                     {
                         page.FindControl<Border>("DiagnosticReportPreviewPanel")!.IsVisible = true;
+                        page.FindControl<HardwareDashboard.UI.Controls.SettingsRowPanel>("SimulationScenarioRow")!.IsVisible = false;
                     }
                     Dispatcher.UIThread.RunJobs();
                     var errors = Inspect(page).ToList();
-                    if (page is PerformancePage or ThermalPage)
+                    if (page is PerformancePage)
                     {
-                        var summary = page.FindControl<HardwareDashboard.UI.Controls.AdaptiveMetricsPanel>(
-                            page is PerformancePage ? "PerformanceSummary" : "ThermalSummary")!;
+                        var summary = page.FindControl<HardwareDashboard.UI.Controls.AdaptiveMetricsPanel>("PerformanceSummary")!;
                         foreach (var cardRow in summary.Children.GroupBy(card => Math.Round(card.Bounds.Y, 1)))
                         {
                             var meters = cardRow.SelectMany(card => card.GetLogicalDescendants().OfType<ProgressBar>())
@@ -267,6 +263,67 @@ internal static class PageLayoutAudit
             ["PersistentHistoryEndText"] = "2026-09-26 12:34",
             ["PersistentHistorySelectedSensorText"] = "CPU Package Temperature / °C",
             ["PersistentHistorySeriesStatus"] = "GOOD",
+            ["PersistentHistoryAverageText"] = "AVG 52.4 °C",
+            ["PersistentHistoryYAxisMaxText"] = "100.0",
+            ["PersistentHistoryYAxisMidText"] = "50.0",
+            ["PersistentHistoryYAxisMinText"] = "0.0",
+            ["HeaderRuntimePillText"] = english ? "LIVE · 1.0 s" : "实时 · 1.0 s",
+            ["HeaderProbeSummaryText"] = english ? "6 OK · 2 DEG · 1 N/A" : "6 正常 · 2 降级 · 1 未就绪",
+            ["DiagnosticsPipelineSummaryText"] = english ? "6 OK · 2 DEG · 1 N/A  |  58/79 good sensors  |  1.0 s" : "6 正常 · 2 降级 · 1 未就绪  |  58/79 有效传感器  |  周期 1.0 s",
+            ["OverviewTelemetryAgentBadgeText"] = english ? "Local Read-Only" : "本机只读采集",
+            ["OverviewActiveNetworkLinkText"] = "1.0 Gbps",
+            ["PerformanceTabCpuKpiText"] = "3.71 GHz",
+            ["PerformanceTabCpuSubText"] = english ? "127.8% × 2904 MHz base" : "睿频 127.8% · 基准 2904 MHz",
+            ["PerformanceTabGpuKpiText"] = "3D 96.4%",
+            ["PerformanceTabGpuSubText"] = "7000 MHz · 92 MiB",
+            ["PerformanceTabMemoryKpiText"] = "71%",
+            ["PerformanceTabMemorySubText"] = english ? "Paged 770 MiB · 1.0 GiB" : "分页池 770 MiB · 1.0 GiB",
+            ["PerformanceTabIoKpiText"] = "1.4 ms",
+            ["PerformanceTabIoSubText"] = "82 KB/s ↓ · 158 KB/s ↑",
+            ["CpuCoreLoadSummaryText"] = english ? "12 threads · peak 84.0%" : "12 线程在线 · 峰值 84.0%",
+            ["CpuBoostRatioText"] = english ? "127.8% × 2904 MHz base" : "睿频 127.8% · 基准 2904 MHz",
+            ["OsProcessCountText"] = "328",
+            ["OsThreadCountText"] = "6,278",
+            ["OsHandleCountText"] = "185,346",
+            ["MemoryAvailableCompactText"] = "4.8 GiB",
+            ["MemoryCommitPercentText"] = "71.2%",
+            ["ThermalUnavailableZonesText"] = english ? "Unavailable zones: CPU Package, Memory DIMM" : "未暴露温区：CPU 封装、内存 DIMM（当前固件或未安装可选驱动未暴露）",
+            ["InspectedSensorFavoriteButtonText"] = english ? "Pin Favorite" : "收藏置顶",
+            ["UnifiedHistoryExportStatusText"] = english ? "Ready · SQLite local bounded history" : "就绪 · 本机 SQLite 有界历史",
+            ["PerformanceMemoryDetailText"] = "120.0 / 128.0 GiB",
+            ["PerformanceStorageDetailText"] = "1.4 ms · Q 0.40",
+            ["OverviewMeasuredPowerBreakdownText"] = "CPU 250 W · GPU 450 W",
+            ["OverviewThermalHotspotText"] = english ? "GPU 78°C · 12°C headroom" : "GPU 78°C · 余量 12°C",
+            ["OverviewOsScaleText"] = english ? "214 proc · 3,420 thr · 98K hdl" : "214 进程 · 3,420 线程 · 98K 句柄",
+            ["GpuEngine3DText"] = "96.4%",
+            ["GpuEngineCopyText"] = "12.0%",
+            ["GpuEngineVideoDecodeText"] = "18.5%",
+            ["GpuEngineVideoEncodeText"] = "0.0%",
+            ["GpuSharedMemoryText"] = "1.2 GiB",
+            ["GpuMemoryClockText"] = "9501 MHz",
+            ["GpuPowerLimitText"] = "220 W / 350 W",
+            ["MemoryCapacityUsageText"] = "120.0 / 128.0 GiB",
+            ["MemoryCommittedText"] = "144.0 / 192.0 GiB",
+            ["MemoryCachedText"] = "24.0 GiB",
+            ["MemoryKernelPagedText"] = "1.2 GiB",
+            ["MemoryKernelNonpagedText"] = "512.0 MiB",
+            ["StorageResponseTimeText"] = "1.4 ms",
+            ["StorageQueueLengthText"] = "0.40",
+            ["StorageWearText"] = "4%",
+            ["ThermalBalanceDetailText"] = english ? "GPU 78°C · 420 W · 3 fan(s)" : "GPU 78°C · 合功耗 420 W · 3 个风扇",
+            ["MemoryTemperatureText"] = "48°C",
+            ["MemoryTemperatureUnavailableText"] = english ? "NOT EXPOSED" : "硬件未暴露",
+            ["MemoryTemperatureSourceText"] = english ? "DIMM / SPD read-only" : "DIMM / SPD 只读",
+            ["GameSessionRecapHeadlineText"] = english ? "Cyberpunk2077 · 42 min" : "Cyberpunk2077 · 42 分钟",
+            ["GameSessionRecapMetricsText"] = "FPS 128.4 · 1%L 92.1 · CPU 64%/76°C · GPU 98%/72°C",
+            ["GameHudLiveExamplesText"] = "CPU 38% 64°C 4.85 GHz  |  GPU 72% 68°C 6.4 / 16.0 GiB  |  RAM 58% 18.4 / 32.0 GiB",
+            ["InspectedSensorTitleText"] = "CPU Package Temperature",
+            ["InspectedSensorSubtitleText"] = "Intel Core i9-14900K · LHM-RUNTIME",
+            ["InspectedSensorValueText"] = "74.0 °C",
+            ["InspectedSensorMinText"] = "42.0 °C",
+            ["InspectedSensorAvgText"] = "61.5 °C",
+            ["InspectedSensorMaxText"] = "84.0 °C",
+            ["InspectedSensorDiagnosticText"] = "LOCAL LHM / READ ONLY",
         };
         string Resolve(string? binding)
         {
@@ -319,7 +376,14 @@ internal static class PageLayoutAudit
                 ToolTip.SetTip(texts[index], Resolve(tooltip.Value));
             }
 
-            if (sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasNoVisibleSensors}")
+            if (sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasNoVisibleSensors}" ||
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding IsMemoryTemperatureUnavailable}" ||
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasNoInspectedSensor}" ||
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasHardwareSpecCopyStatus}" ||
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasNoCpuCoreLoads}" ||
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasNoStorageDriveTelemetry}" ||
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasNoLiveThermalZones}" ||
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasHistoryRangeError}")
             {
                 texts[index].IsVisible = false;
             }
@@ -334,7 +398,11 @@ internal static class PageLayoutAudit
         }
         for (var index = 0; index < sourceButtons.Length; index++)
         {
-            buttons[index].Content = Resolve(sourceButtons[index].Attribute("Content")?.Value);
+            if (sourceButtons[index].Attribute("Content") is { } contentAttr)
+            {
+                buttons[index].Content = Resolve(contentAttr.Value);
+            }
+
             buttons[index].Command = new RelayCommand(static () => { });
         }
 
@@ -387,13 +455,35 @@ internal static class PageLayoutAudit
             }
         }
 
+        // Keep only the active tab visible on tabbed pages and hide empty-state fallbacks
+        // during static layout fixture inspection.
+        if (page is PerformancePage)
+        {
+            page.FindControl<HardwareDashboard.UI.Controls.ResponsiveOverviewPanel>("PerformanceTabCpuPanel")!.IsVisible = true;
+            page.FindControl<HardwareDashboard.UI.Controls.ResponsiveOverviewPanel>("PerformanceTabGpuPanel")!.IsVisible = false;
+            page.FindControl<HardwareDashboard.UI.Controls.ResponsiveOverviewPanel>("PerformanceTabMemoryPanel")!.IsVisible = false;
+            page.FindControl<HardwareDashboard.UI.Controls.ResponsiveOverviewPanel>("PerformanceTabIoPanel")!.IsVisible = false;
+        }
+        else if (page is ThermalPage)
+        {
+            page.FindControl<Border>("ThermalNoFansFallback")!.IsVisible = false;
+            page.FindControl<TextBlock>("ThermalNoZonesFallback")!.IsVisible = false;
+        }
+        else if (page is SettingsPage)
+        {
+            page.FindControl<Border>("SettingsGeneralPanel")!.IsVisible = true;
+            page.FindControl<Border>("SettingsSamplingPanel")!.IsVisible = false;
+            page.FindControl<Border>("SettingsQuickOverviewPanel")!.IsVisible = false;
+            page.FindControl<Border>("SettingsGameHudPanel")!.IsVisible = false;
+        }
+
         window.FindControl<TextBlock>("PageTitle")!.Text = catalogue.Get(titleKey);
         window.FindControl<TextBlock>("PageDescription")!.Text = english ? "LAYOUT TEST FIXTURE · Not live hardware data." : "排版测试样本 · 以下不是实时硬件数据。";
         window.FindControl<StackPanel>("PageHeaderMetadata")!.IsVisible = true;
         var metadata = window.FindControl<StackPanel>("PageHeaderMetadata")!.Children.OfType<TextBlock>().ToArray();
-        metadata[0].Text = values["LocalMachineText"];
-        metadata[1].Text = values["LocalOperatingSystemText"];
-        metadata[2].Text = values["LocalInventoryCapturedText"];
+        metadata[0].Text = values["OverviewTelemetryAgentBadgeText"];
+        metadata[1].Text = values["HeaderProbeSummaryText"];
+        metadata[2].Text = values["HeaderRuntimePillText"];
     }
 
     private static void PopulateRows(UserControl page, XDocument source, bool english)
@@ -413,19 +503,56 @@ internal static class PageLayoutAudit
         {
             controls[index].ItemsSource = elements[index].Attribute("ItemsSource")!.Value switch
             {
+                "{Binding LiveLoadRangeOptions}" => english ? new[] { "1 min", "5 min", "10 min", "30 min", "1 hour" } : new[] { "1 分钟", "5 分钟", "10 分钟", "30 分钟", "1 小时" },
+                "{Binding PerformanceWindowStats}" => new[]
+                {
+                    new WindowStatItemViewModel("CPU", "42.0%", "12.0%", "31.5%", "94.2%", "88.0%", "cpu"),
+                    new WindowStatItemViewModel("GPU", "68.0%", "4.0%", "52.0%", "99.0%", "95.5%", "gpu"),
+                    new WindowStatItemViewModel(english ? "Memory" : "内存", "58%", "52%", "56%", "64%", "62%", "memory"),
+                    new WindowStatItemViewModel(english ? "Disk activity" : "磁盘活动", "14%", "0%", "9%", "88%", "61%", "storage"),
+                },
+                "{Binding CpuCoreLoads}" => Enumerable.Range(1, 12).Select(i =>
+                    new CpuThreadLoadItemViewModel($"C{(i + 1) / 2}·T{(i % 2 == 1 ? 1 : 2)}", $"CPU Core #{(i + 1) / 2} Thread #{(i % 2 == 1 ? 1 : 2)}", i * 7.0, $"{i * 7.0:0.0}%", i >= 10)).ToArray(),
+                "{Binding StorageDriveTelemetryItems}" => new[]
+                {
+                    new DriveTelemetryItemViewModel("Samsung SSD 990 PRO", "14.2%", 14.2, english ? "R 4.2% · W 10.0%" : "读 4.2% · 写 10.0%", "41°C", english ? "Limit 82°C (41°C left)" : "告警 82°C · 余量 41°C"),
+                },
+                "{Binding LiveThermalZones}" => new[]
+                {
+                    new ThermalZoneItemViewModel("gpu/temp", english ? "GPU CORE" : "GPU 核心", "NVIDIA NVML · 125 W", 49d, "49°C", english ? "34°C headroom" : "余量 34°C", english ? "Ref 83°C" : "参考线 83°C", false, false, "gpu"),
+                    new ThermalZoneItemViewModel("nvme/0", "NVMe SSD #1", "Composite Temperature", 41d, "41°C", english ? "41°C headroom" : "余量 41°C", english ? "HW Warn 82°C / Crit 84°C" : "硬件告警 82°C · 临界 84°C", false, false, "storage"),
+                    new ThermalZoneItemViewModel("ssd/1", "SATA SSD #2", "Temperature", 36d, "36°C", english ? "34°C headroom" : "余量 34°C", english ? "Ref 70°C" : "参考线 70°C", false, false, "storage"),
+                },
+                "{Binding ThermalFanChannels}" => new[]
+                {
+                    new FanChannelItemViewModel("runtime-gpu/aggregate/fan/percent", "GPU Fan Duty", "NVIDIA GeForce", "35%", english ? "Peak 52%" : "峰值 52%", english ? "DRIVER DUTY % (RPM N/A)" : "驱动占空比（RPM 未导出）"),
+                    new FanChannelItemViewModel("lhm-runtime/cpu/fan/0", "CPU_FAN", "Motherboard SuperIO", "1450 RPM", english ? "Peak 1820 RPM" : "峰值 1820 RPM", english ? "RPM ONLY" : "仅转速"),
+                },
+                "{Binding SelectedHardwareLiveHealthItems}" => new[]
+                {
+                    new LiveHardwareHealthItemViewModel(english ? "Total load" : "总利用率", "42.0%", "4.85 GHz"),
+                    new LiveHardwareHealthItemViewModel(english ? "Temperature" : "温度", "64°C", "LOCAL DIRECT READ"),
+                    new LiveHardwareHealthItemViewModel(english ? "Power" : "功耗", "65 W", "1450 RPM"),
+                },
+                "{Binding ProviderHealthRows}" => new[]
+                {
+                    new ProviderHealthItemViewModel("runtime-system", "Runtime OS telemetry", english ? "HEALTHY" : "正常", true, false, false, "16 / 16", english ? "Read-only polling active." : "只读采集正常。"),
+                    new ProviderHealthItemViewModel("runtime-gpu", "Runtime GPU telemetry", english ? "HEALTHY" : "正常", true, false, false, "14 / 15", english ? "WDDM PDH + NVML read-only." : "WDDM PDH + NVML 只读。"),
+                    new ProviderHealthItemViewModel("runtime-lhm", "Built-in LHM read-only", english ? "DEGRADED" : "降级", false, true, false, "32 / 48", english ? "Partial hardware sensor exposure." : "部分硬件传感器可见。"),
+                },
                 "{Binding SensorDeviceOptions}" => new[] { "All", "CPU", "GPU", "Storage", "Cooling" },
                 "{Binding SensorQualityOptions}" => new[] { "All", "Good", "Estimated", "Stale", "Unavailable", "Error" },
                 "{Binding SensorProviderOptions}" => new[] { "LHM-RUNTIME", "RUNTIME-SYSTEM" },
                 "{Binding VisibleSensorReadings}" => fixtures,
                 "{Binding SensorDisplayGroups}" => fixtures.GroupBy(sensor => sensor.DeviceKind).Select(group => new SensorDisplayGroup(group.Key, group.ToArray())).ToArray(),
                 "{Binding FavoriteSensorReadings}" => fixtures.Take(3).ToArray(),
-                "{Binding LocalFixedDrives}" => new[] { new SystemDriveItemViewModel("C:\\ Windows / Local layout fixture", "999.9 GiB", "500.0 GiB available"), new SystemDriveItemViewModel("D:\\ Local layout fixture", "4.0 TiB", "2.0 TiB available") },
+                "{Binding LocalFixedDrives}" => new[] { new SystemDriveItemViewModel("C:\\", "235.4 GiB", "14.7 GiB FREE", 93.7, "220.7 / 235.4 GiB (93.7%)", true, true), new SystemDriveItemViewModel("D:\\", "1.8 TiB", "820.0 GiB FREE", 55.2, "1.0 / 1.8 TiB (55.2%)", false, false) },
                 "{Binding LocalNetworkAdapters}" => new[] { new SystemNetworkItemViewModel("Intel Ethernet Connection I219-V / long adapter name fixture", "UP / ETHERNET", "10.0 Gbps") },
                 "{Binding LocalHardwareGroups}" => HardwareGroupFixtures(english),
                 "{Binding OtherHardwareGroups}" => HardwareGroupFixtures(english).Skip(1).ToArray(),
                 "{Binding SelectedHardwareGroup.Items}" => HardwareGroupFixtures(english)[0].Items,
                 "{Binding HardwareDevices}" => new[] { new HardwareDeviceItemViewModel("CPU", "Intel Core i9-14900K 24-Core Processor", "Intel / 14900K", "INVENTORY · TELEMETRY · TEMPERATURE · UTILIZATION · CLOCK · POWER", "/intelcpu/0/layout-fixture"), new HardwareDeviceItemViewModel("STORAGE", "Samsung SSD 990 PRO 4TB / long hardware name fixture", "Samsung / SSD 990 PRO", "INVENTORY · TEMPERATURE · UTILIZATION", "/storage/0/layout-fixture") },
-                "{Binding RecentAlertEventsView}" => new[] { new AlertEventItemViewModel("12:34:56", "CRITICAL", "Layout fixture: temperature is above the critical threshold; missing fan telemetry must not be represented as zero RPM."), new AlertEventItemViewModel("12:34:57", "WARNING", "Layout fixture: stale provider reading; recovery requires fresh samples.") },
+                "{Binding RecentAlertEventsView}" or "{Binding FilteredRecentAlertEvents}" => new[] { new AlertEventItemViewModel("12:34:56", "CRITICAL", "Layout fixture: temperature is above the critical threshold; missing fan telemetry must not be represented as zero RPM."), new AlertEventItemViewModel("12:34:57", "WARNING", "Layout fixture: stale provider reading; recovery requires fresh samples.") },
                 "{Binding GameHudProfileNames}" => new[] { "ExampleGame-Win64-Shipping", "AnotherGame" },
                 "{Binding PersistentHistorySensors}" => new[] { new PersistentHistorySensorItemViewModel("fixture/temp", "CPU Package Temperature", "CPU Package Temperature", "CPU", SensorUnit.Celsius, "°C", DateTimeOffset.UtcNow) },
                 "{Binding FanCurvePreview.Points}" => new FanCurvePreviewModel().Points,

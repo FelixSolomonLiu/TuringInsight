@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using HardwareDashboard.UI.ViewModels;
 
@@ -10,13 +11,26 @@ public partial class SensorsPage : UserControl
     {
         InitializeComponent();
     }
+
     private void OnSensorAliasEditClick(object? sender, RoutedEventArgs e)
     {
-        SensorAliasEditor.BringIntoView();
+        SensorInspectorPanel.BringIntoView();
+    }
+
+    private void OnSensorRowPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (DataContext is MainViewModel viewModel &&
+            sender is Control { DataContext: SensorReadingItemViewModel sensor })
+        {
+            viewModel.InspectSensorCommand.Execute(sensor);
+        }
     }
 
     private void OnClearSensorProviderClick(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is MainViewModel viewModel) viewModel.SensorProviderFilter = null;
+        if (DataContext is MainViewModel viewModel)
+        {
+            viewModel.SensorProviderFilter = null;
+        }
     }
 }

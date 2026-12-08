@@ -17,10 +17,27 @@ public sealed class RuntimeStorageHealthTelemetryProviderTests
 
         var snapshot = await provider.CaptureAsync();
 
-        var reading = Assert.Single(snapshot.Readings);
+        var reading = snapshot.Readings.Single(r => r.SensorId == RuntimeStorageHealthTelemetryProvider.TemperatureSensorId);
         Assert.Equal(47, reading.Value);
         Assert.Equal(SensorQuality.Good, reading.Quality);
         Assert.Equal(ProviderHealth.Healthy, Assert.Single(snapshot.Providers).Health);
+    }
+
+    [Fact]
+    public async Task Capture_ExposesWearAndPowerOnHoursWhenAvailable()
+    {
+        var provider = new RuntimeStorageHealthTelemetryProvider(
+            new FixedProbe(new StorageHealthProbeResult(42, 2, "2 drives sampled.", WearPercent: 7, PowerOnHours: 1_240)),
+            new FixedTimeProvider(FixedNow));
+
+        var snapshot = await provider.CaptureAsync();
+
+        var wear = snapshot.Readings.Single(r => r.SensorId == RuntimeStorageHealthTelemetryProvider.WearPercentSensorId);
+        var hours = snapshot.Readings.Single(r => r.SensorId == RuntimeStorageHealthTelemetryProvider.PowerOnHoursSensorId);
+        Assert.Equal(7, wear.Value);
+        Assert.Equal(SensorQuality.Good, wear.Quality);
+        Assert.Equal(1_240, hours.Value);
+        Assert.Equal(SensorQuality.Good, hours.Quality);
     }
 
     [Fact]
@@ -32,7 +49,7 @@ public sealed class RuntimeStorageHealthTelemetryProviderTests
 
         var snapshot = await provider.CaptureAsync();
 
-        var reading = Assert.Single(snapshot.Readings);
+        var reading = snapshot.Readings.Single(r => r.SensorId == RuntimeStorageHealthTelemetryProvider.TemperatureSensorId);
         Assert.Null(reading.Value);
         Assert.Equal(SensorQuality.Unavailable, reading.Quality);
         Assert.Equal(ProviderHealth.Unavailable, Assert.Single(snapshot.Providers).Health);
