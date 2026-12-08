@@ -82,8 +82,12 @@ public sealed class RuntimeLibreHardwareMonitorProvider : IHardwareProvider, IDi
     {
         IsCpuEnabled = true,
         IsGpuEnabled = true,
+        IsMemoryEnabled = true,
         IsMotherboardEnabled = true,
+        IsControllerEnabled = true,
         IsStorageEnabled = true,
+        IsBatteryEnabled = true,
+        IsPsuEnabled = true,
     };
     private readonly TimeProvider _timeProvider;
     private bool _opened;
@@ -563,26 +567,49 @@ internal sealed record RuntimeLhmCatalog(
             return null;
         }
 
+        var scaledValue = source.SensorType switch
+        {
+            "Data" => source.Value * 1_000_000_000d,
+            "SmallData" => source.Value * 1_000_000d,
+            _ => source.Value,
+        };
+        if (!double.IsFinite(scaledValue))
+        {
+            return null;
+        }
+
         var mapping = source.SensorType switch
         {
             "Temperature" => new CatalogMapping(SensorKind.Temperature, SensorUnit.Celsius, -50, 200, HardwareCapability.Temperature),
             "Load" => new CatalogMapping(SensorKind.Utilization, SensorUnit.Percent, 0, 100, HardwareCapability.Utilization),
+            "Level" => new CatalogMapping(SensorKind.Utilization, SensorUnit.Percent, 0, 100, HardwareCapability.Telemetry),
             "Clock" => new CatalogMapping(SensorKind.Clock, SensorUnit.Megahertz, 0, 1_000_000, HardwareCapability.Clock),
+            "Frequency" => new CatalogMapping(SensorKind.Frequency, SensorUnit.Hertz, 0, 1_000_000_000_000d, HardwareCapability.Clock),
             "Power" => new CatalogMapping(SensorKind.Power, SensorUnit.Watt, 0, 5_000, HardwareCapability.Power),
             "Voltage" => new CatalogMapping(SensorKind.Voltage, SensorUnit.Volt, -1_000, 1_000, HardwareCapability.Voltage),
             "Current" => new CatalogMapping(SensorKind.Current, SensorUnit.Ampere, -10_000, 10_000, HardwareCapability.None),
             "Fan" => new CatalogMapping(SensorKind.FanSpeed, SensorUnit.RevolutionsPerMinute, 0, 100_000, HardwareCapability.FanSpeed),
+            "Data" => new CatalogMapping(SensorKind.DataSize, SensorUnit.Byte, 0, 1e16, HardwareCapability.Telemetry),
+            "SmallData" => new CatalogMapping(SensorKind.DataSize, SensorUnit.Byte, 0, 1e14, HardwareCapability.Telemetry),
+            "Throughput" => new CatalogMapping(SensorKind.DataRate, SensorUnit.BytePerSecond, 0, 1e13, HardwareCapability.Telemetry),
+            "Factor" => new CatalogMapping(SensorKind.Unknown, SensorUnit.None, 0, 100_000_000, HardwareCapability.Telemetry),
             _ => null,
         };
-        return mapping is null || source.Value < mapping.Minimum || source.Value > mapping.Maximum
-            ? null
-            : new RuntimeLhmCatalogSensor(
-                source,
-                mapping.Kind,
-                mapping.Unit,
-                mapping.Minimum,
-                mapping.Maximum,
-                mapping.Capability);
+        if (mapping is null || scaledValue < mapping.Minimum || scaledValue > mapping.Maximum)
+        {
+            return null;
+        }
+
+        var normalizedSource = scaledValue.Equals(source.Value)
+            ? source
+            : source with { Value = scaledValue };
+        return new RuntimeLhmCatalogSensor(
+            normalizedSource,
+            mapping.Kind,
+            mapping.Unit,
+            mapping.Minimum,
+            mapping.Maximum,
+            mapping.Capability);
     }
 
     private static string StableId(string category, string source) =>
@@ -596,6 +623,8 @@ internal sealed record RuntimeLhmCatalog(
         "Memory" => HardwareDeviceKind.Memory,
         "Network" => HardwareDeviceKind.Network,
         "Battery" => HardwareDeviceKind.Battery,
+        "Controller" => HardwareDeviceKind.FanController,
+        "Psu" => HardwareDeviceKind.PowerSupply,
         "Motherboard" or "SuperIO" => HardwareDeviceKind.Motherboard,
         "GpuNvidia" or "GpuAmd" or "GpuIntel" => HardwareDeviceKind.Gpu,
         _ => HardwareDeviceKind.Unknown,

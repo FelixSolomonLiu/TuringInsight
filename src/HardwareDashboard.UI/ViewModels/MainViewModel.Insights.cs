@@ -49,7 +49,11 @@ public sealed record CpuThreadLoadItemViewModel(
     string FullName,
     double UtilizationPercent,
     string ValueText,
-    bool IsBusy);
+    bool IsBusy,
+    string ClockText = "")
+{
+    public bool HasClock => !string.IsNullOrWhiteSpace(ClockText);
+}
 
 public sealed record DriveTelemetryItemViewModel(
     string DeviceName,
@@ -57,7 +61,19 @@ public sealed record DriveTelemetryItemViewModel(
     double TotalActivityPercent,
     string ReadWriteActivityText,
     string TemperatureText,
-    string HeadroomText);
+    string HeadroomText,
+    string ThroughputText = "",
+    string SmartSummaryText = "")
+{
+    public bool HasThroughput => !string.IsNullOrWhiteSpace(ThroughputText);
+    public bool HasSmartSummary => !string.IsNullOrWhiteSpace(SmartSummaryText);
+}
+
+public sealed record SavedAlertRuleItemViewModel(
+    string SensorId,
+    string SensorName,
+    string ThresholdSummary,
+    string StatusText);
 
 public sealed record ThermalZoneItemViewModel(
     string SensorId,
@@ -92,6 +108,11 @@ public partial class MainViewModel
     private const string GpuEngineVideoEncodeSensorId = RuntimeGpuTelemetryProvider.GpuEngineVideoEncodeSensorId;
     private const string GpuMemoryClockSensorId = RuntimeGpuTelemetryProvider.GpuMemoryClockSensorId;
     private const string GpuPowerLimitSensorId = RuntimeGpuTelemetryProvider.GpuPowerLimitSensorId;
+    private const string GpuHotSpotSensorId = RuntimeGpuTelemetryProvider.GpuHotSpotTemperatureSensorId;
+    private const string GpuCoreVoltageSensorId = RuntimeGpuTelemetryProvider.GpuCoreVoltageSensorId;
+    private const string GpuMemCtrlLoadSensorId = RuntimeGpuTelemetryProvider.GpuMemoryControllerLoadSensorId;
+    private const string GpuBusLoadSensorId = RuntimeGpuTelemetryProvider.GpuBusLoadSensorId;
+    private const string CpuCoresPowerSensorId = RuntimeProcessorClockTelemetryProvider.CpuCoresPowerSensorId;
     private const string StorageWearSensorId = RuntimeStorageHealthTelemetryProvider.WearPercentSensorId;
     private const string StoragePowerOnHoursSensorId = RuntimeStorageHealthTelemetryProvider.PowerOnHoursSensorId;
 
@@ -182,6 +203,15 @@ public partial class MainViewModel
     [ObservableProperty] private double _osHandleCount;
     [ObservableProperty] private double _storageWearPercent;
     [ObservableProperty] private double _storagePowerOnHours;
+    [ObservableProperty] private double _gpuHotSpotTemperature;
+    [ObservableProperty] private double _gpuCoreVoltageVolts;
+    [ObservableProperty] private double _gpuMemCtrlLoadPercent;
+    [ObservableProperty] private double _gpuBusLoadPercent;
+    [ObservableProperty] private double _cpuCoresPowerWatts;
+    private double? _lhmStorageMaxWearPercent;
+    private double? _lhmStorageMinLifePercent;
+    private double? _lhmStorageMaxPowerOnHours;
+    private double? _lhmStorageTotalWrittenBytes;
 
     // Performance tab selection
     public bool IsPerformanceTabCpu => SelectedPerformanceTab == "Cpu";
@@ -207,10 +237,12 @@ public partial class MainViewModel
         _ => RecentAlertEventsView,
     };
 
-    // Additional sensor type filters (Clock / Voltage / Current)
+    // Additional sensor type filters (Clock / Voltage / Current / DataSize / DataRate)
     public bool IsSensorTypeClock => SelectedSensorTypeFilter == "Clock";
     public bool IsSensorTypeVoltage => SelectedSensorTypeFilter == "Voltage";
     public bool IsSensorTypeCurrent => SelectedSensorTypeFilter == "Current";
+    public bool IsSensorTypeDataSize => SelectedSensorTypeFilter == "DataSize";
+    public bool IsSensorTypeDataRate => SelectedSensorTypeFilter == "DataRate";
 
     // MainWindow slim status pills (no duplicate Machine/OS already shown on HardwarePage)
     public bool HasActiveAlertBadge => CurrentAlertState is "WARNING" or "CRITICAL" or "ERROR";
@@ -245,9 +277,13 @@ public partial class MainViewModel
         get
         {
             var parts = new List<string>(3);
+            if (IsStorageReadMeterAvailable || IsStorageWriteMeterAvailable)
+            {
+                parts.Add($"↓ {StorageReadText} · ↑ {StorageWriteText}");
+            }
+
             if (IsStorageResponseTimeAvailable) parts.Add(StorageResponseTimeText);
             if (IsStorageQueueLengthAvailable) parts.Add($"Q {StorageQueueLengthText}");
-            if (IsStorageTemperatureAvailable) parts.Add(StorageTemperatureText);
             return parts.Count == 0 ? "--" : string.Join(" · ", parts);
         }
     }
@@ -312,7 +348,11 @@ public partial class MainViewModel
         get
         {
             var active = LocalNetworkAdapters.FirstOrDefault();
-            return active is null ? "--" : active.SpeedText;
+            return active is null
+                ? "--"
+                : string.IsNullOrWhiteSpace(active.SpeedText) || active.SpeedText == "--"
+                    ? active.Name
+                    : $"{active.Name} · {active.SpeedText}";
         }
     }
 
@@ -411,6 +451,32 @@ public partial class MainViewModel
     public double GpuPowerHeadroomPercent => IsGpuPowerAvailable && IsCurrentReading(GpuPowerLimitSensorId) && GpuPowerLimitWatts > 0
         ? Math.Clamp(ReadoutGpuPower * 100d / GpuPowerLimitWatts, 0d, 100d)
         : 0d;
+    public double GpuDedicatedMemoryPercent => IsGpuMemoryMeterAvailable && GpuDedicatedMemoryCapacityBytes > 0
+        ? Math.Clamp(ReadoutGpuDedicatedMemoryUsageBytes * 100d / GpuDedicatedMemoryCapacityBytes, 0d, 100d)
+        : 0d;
+    public string GpuHotSpotTemperatureText => IsCurrentReading(GpuHotSpotSensorId)
+        ? $"{GpuHotSpotTemperature:0.0}°C"
+        : "--";
+    public string GpuCoreVoltageText => IsCurrentReading(GpuCoreVoltageSensorId)
+        ? $"{GpuCoreVoltageVolts:0.000} V"
+        : "--";
+    public string GpuMemCtrlLoadText => FormatOptionalPercent(GpuMemCtrlLoadSensorId, GpuMemCtrlLoadPercent);
+    public string GpuBusLoadText => FormatOptionalPercent(GpuBusLoadSensorId, GpuBusLoadPercent);
+    public string CpuCoresPowerText => IsCurrentReading(CpuCoresPowerSensorId)
+        ? $"{CpuCoresPowerWatts:0.0} W"
+        : "--";
+    public string MemoryCommitLimitText => IsCurrentReading(MemoryCommitLimitBytesSensorId) && MemoryCommitLimitBytes > 0
+        ? FormatBytes(ToByteCount(MemoryCommitLimitBytes))
+        : "--";
+    public string MemoryModuleSummaryText
+    {
+        get
+        {
+            var memGroup = LocalHardwareGroups.FirstOrDefault(static g => g.Category == HardwareInventoryCategory.Memory);
+            var item = memGroup?.Items.FirstOrDefault(static i => !i.IsUnavailable);
+            return item?.Name ?? LocalMemoryText;
+        }
+    }
     public string MemoryKernelPagedText => IsCurrentReading(MemoryKernelPagedSensorId)
         ? FormatBytes(ToByteCount(MemoryKernelPagedBytes))
         : "--";
@@ -420,10 +486,61 @@ public partial class MainViewModel
     public string OsProcessCountText => IsCurrentReading(ProcessCountSensorId) ? $"{OsProcessCount:N0}" : "--";
     public string OsThreadCountText => IsCurrentReading(ThreadCountSensorId) ? $"{OsThreadCount:N0}" : "--";
     public string OsHandleCountText => IsCurrentReading(HandleCountSensorId) ? $"{OsHandleCount:N0}" : "--";
-    public string StorageWearText => IsCurrentReading(StorageWearSensorId) ? $"{StorageWearPercent:0}%" : "--";
-    public string StoragePowerOnHoursText => IsCurrentReading(StoragePowerOnHoursSensorId)
-        ? (IsEnglishLanguage ? $"{StoragePowerOnHours:N0} h" : $"{StoragePowerOnHours:N0} 小时")
+    public string StorageWearText => _lhmStorageMaxWearPercent is { } lhmWear && lhmWear > 0
+        ? $"{lhmWear:0}%"
+        : IsCurrentReading(StorageWearSensorId)
+            ? $"{StorageWearPercent:0}%"
+            : _lhmStorageMaxWearPercent is { } zeroWear
+                ? $"{zeroWear:0}%"
+                : "--";
+    public string StorageLifeText => _lhmStorageMinLifePercent is { } life
+        ? $"{life:0}%"
+        : IsCurrentReading(StorageWearSensorId)
+            ? $"{Math.Clamp(100d - StorageWearPercent, 0d, 100d):0}%"
+            : "--";
+    public string StorageTbwText => _lhmStorageTotalWrittenBytes is { } tbw && tbw > 0
+        ? FormatBytes(ToByteCount(tbw))
         : "--";
+    public string StoragePowerOnHoursText
+    {
+        get
+        {
+            var hours = _lhmStorageMaxPowerOnHours is > 0
+                ? Math.Max(_lhmStorageMaxPowerOnHours.Value, IsCurrentReading(StoragePowerOnHoursSensorId) ? StoragePowerOnHours : 0d)
+                : (IsCurrentReading(StoragePowerOnHoursSensorId) ? StoragePowerOnHours : (double?)null);
+            return hours.HasValue
+                ? (IsEnglishLanguage ? $"{hours.Value:N0} h" : $"{hours.Value:N0} 小时")
+                : "--";
+        }
+    }
+
+    public IReadOnlyList<SavedAlertRuleItemViewModel> SavedAlertRuleItems => _alertRules.Values
+        .OrderBy(static r => r.DisplayName, StringComparer.OrdinalIgnoreCase)
+        .Select(rule =>
+        {
+            var dir = rule.Direction == SensorAlertDirection.Below
+                ? (IsEnglishLanguage ? "<" : "低于")
+                : (IsEnglishLanguage ? ">" : "高于");
+            var unit = PersistentHistorySensorItemViewModel.From(
+                new TelemetryHistorySensorInfo(rule.SensorId, rule.DisplayName, string.Empty, rule.Unit, DateTimeOffset.UtcNow)).UnitText;
+            var unitSuffix = unit == "VALUE" ? string.Empty : $" {unit}";
+            var thresh = IsEnglishLanguage
+                ? $"{dir} Warn {rule.WarningThreshold:0.##}{unitSuffix} / Crit {rule.CriticalThreshold:0.##}{unitSuffix}"
+                : $"{dir} 警告 {rule.WarningThreshold:0.##}{unitSuffix} · 严重 {rule.CriticalThreshold:0.##}{unitSuffix}";
+            var state = !rule.Enabled
+                ? (IsEnglishLanguage ? "DISABLED" : "已停用")
+                : rule.MutedUntil is { } until && until > DateTimeOffset.UtcNow
+                    ? (IsEnglishLanguage ? $"MUTED {until.ToLocalTime():HH:mm}" : $"静音至 {until.ToLocalTime():HH:mm}")
+                    : (IsEnglishLanguage ? "ACTIVE" : "监控中");
+            return new SavedAlertRuleItemViewModel(rule.SensorId, rule.DisplayName, thresh, state);
+        })
+        .ToArray();
+
+    public bool HasSavedAlertRules => _alertRules.Count > 0;
+    public bool HasNoSavedAlertRules => _alertRules.Count == 0;
+
+    public string AlertRuleStatusSummaryText =>
+        $"{AlertRuleEditorStatusText}  ·  {AlertRuleMuteText}  ·  {AlertRuleCountText}";
 
     public string PerformanceMemoryDetailText => MemoryCapacityUsageText;
     public string PerformanceStorageDetailText =>
@@ -669,10 +786,67 @@ public partial class MainViewModel
         HardwareSpecCopyStatusText = Text.Get("HardwareCopySpecCopied");
     }
 
+    [RelayCommand]
+    private void SelectSavedAlertRule(SavedAlertRuleItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        JumpToPersistentSensor(item.SensorId);
+    }
+
+    private void NotifySavedAlertRulesChanged()
+    {
+        OnPropertyChanged(nameof(SavedAlertRuleItems));
+        OnPropertyChanged(nameof(HasSavedAlertRules));
+        OnPropertyChanged(nameof(HasNoSavedAlertRules));
+        OnPropertyChanged(nameof(AlertRuleStatusSummaryText));
+    }
+
     private void JumpToPersistentSensor(string sensorId)
     {
         var match = PersistentHistorySensors.FirstOrDefault(s =>
             string.Equals(s.Id, sensorId, StringComparison.Ordinal));
+        if (match is null)
+        {
+            var latestSnap = _snapshotHistory.LastOrDefault();
+            var descriptor = latestSnap?.Sensors.FirstOrDefault(s => string.Equals(s.Id, sensorId, StringComparison.Ordinal));
+            var device = descriptor is null
+                ? null
+                : latestSnap?.Devices.FirstOrDefault(d => string.Equals(d.Id, descriptor.DeviceId, StringComparison.Ordinal));
+            var liveItem = AllSensorReadings.FirstOrDefault(s => string.Equals(s.Id, sensorId, StringComparison.Ordinal));
+
+            if (descriptor is not null)
+            {
+                match = PersistentHistorySensorItemViewModel.From(
+                    new TelemetryHistorySensorInfo(
+                        descriptor.Id,
+                        descriptor.Name,
+                        device?.Name ?? liveItem?.DeviceName ?? "Local Device",
+                        descriptor.Unit,
+                        DateTimeOffset.UtcNow),
+                    _sensorAliases);
+            }
+            else if (liveItem is not null)
+            {
+                match = new PersistentHistorySensorItemViewModel(
+                    liveItem.Id,
+                    liveItem.DisplayName,
+                    liveItem.SensorName,
+                    liveItem.DeviceName,
+                    SensorUnit.None,
+                    string.IsNullOrWhiteSpace(liveItem.UnitText) ? "VALUE" : liveItem.UnitText,
+                    DateTimeOffset.UtcNow);
+            }
+
+            if (match is not null)
+            {
+                PersistentHistorySensors = new[] { match }.Concat(PersistentHistorySensors).ToArray();
+            }
+        }
+
         if (match is not null)
         {
             SelectedPersistentHistorySensor = match;
@@ -758,6 +932,11 @@ public partial class MainViewModel
         GpuSharedMemoryUsageBytes = ReadingValue(snapshot, GpuSharedMemorySensorId);
         GpuMemoryClockMegahertz = ReadingValue(snapshot, GpuMemoryClockSensorId);
         GpuPowerLimitWatts = ReadingValue(snapshot, GpuPowerLimitSensorId);
+        GpuHotSpotTemperature = ReadingValue(snapshot, GpuHotSpotSensorId);
+        GpuCoreVoltageVolts = ReadingValue(snapshot, GpuCoreVoltageSensorId);
+        GpuMemCtrlLoadPercent = ReadingValue(snapshot, GpuMemCtrlLoadSensorId);
+        GpuBusLoadPercent = ReadingValue(snapshot, GpuBusLoadSensorId);
+        CpuCoresPowerWatts = ReadingValue(snapshot, CpuCoresPowerSensorId);
         MemoryKernelPagedBytes = ReadingValue(snapshot, MemoryKernelPagedSensorId);
         MemoryKernelNonpagedBytes = ReadingValue(snapshot, MemoryKernelNonpagedSensorId);
         OsProcessCount = ReadingValue(snapshot, ProcessCountSensorId);
@@ -959,12 +1138,26 @@ public partial class MainViewModel
                 clamped >= 70d)));
         }
 
-        CpuCoreLoads = items
+        var sorted = items
             .OrderBy(static x => x.Core)
             .ThenBy(static x => x.Thread)
-            .Select(static x => x.Item)
             .Take(32)
             .ToArray();
+
+        var withClocks = new CpuThreadLoadItemViewModel[sorted.Length];
+        for (var i = 0; i < sorted.Length; i++)
+        {
+            var baseItem = sorted[i].Item;
+            var clockSensorId = RuntimeProcessorClockTelemetryProvider.ThreadClockSensorId(i);
+            var clockText = readingsById.TryGetValue(clockSensorId, out var clockReading) &&
+                            clockReading.Quality is SensorQuality.Good or SensorQuality.Estimated &&
+                            clockReading.Value is double mhz && mhz > 0
+                ? $"{mhz / 1000d:0.00} GHz"
+                : string.Empty;
+            withClocks[i] = baseItem with { ClockText = clockText };
+        }
+
+        CpuCoreLoads = withClocks;
     }
 
     private void UpdateStorageDriveTelemetry(HardwareSnapshot snapshot)
@@ -975,6 +1168,12 @@ public partial class MainViewModel
             .Where(d => IsSimulationFallbackEnabled || !d.Id.StartsWith("simulated/", StringComparison.Ordinal))
             .ToArray();
 
+        double? maxWear = null;
+        double? minLife = null;
+        double? maxHours = null;
+        double totalWrittenBytes = 0d;
+        var hasWritten = false;
+
         var items = new List<DriveTelemetryItemViewModel>();
         foreach (var device in storageDevices)
         {
@@ -982,8 +1181,15 @@ public partial class MainViewModel
             double? totalAct = null;
             double? readAct = null;
             double? writeAct = null;
+            double? readRateBps = null;
+            double? writeRateBps = null;
             double? temp = null;
             double? warnTemp = null;
+            double? lifePct = null;
+            double? usedPct = null;
+            double? writtenBytes = null;
+            double? hours = null;
+            double? powerCycles = null;
 
             foreach (var s in sensors)
             {
@@ -997,16 +1203,50 @@ public partial class MainViewModel
                 if (s.Name.Contains("Total Activity", StringComparison.OrdinalIgnoreCase)) totalAct = val;
                 else if (s.Name.Contains("Read Activity", StringComparison.OrdinalIgnoreCase)) readAct = val;
                 else if (s.Name.Contains("Write Activity", StringComparison.OrdinalIgnoreCase)) writeAct = val;
+                else if (s.Name.Equals("Read Rate", StringComparison.OrdinalIgnoreCase)) readRateBps = val;
+                else if (s.Name.Equals("Write Rate", StringComparison.OrdinalIgnoreCase)) writeRateBps = val;
+                else if (s.Name.Equals("Life", StringComparison.OrdinalIgnoreCase)) lifePct = val;
+                else if (s.Name.Equals("Percentage Used", StringComparison.OrdinalIgnoreCase)) usedPct = val;
+                else if (s.Name.Equals("Data Written", StringComparison.OrdinalIgnoreCase)) writtenBytes = val;
+                else if (s.Name.Equals("Power On Hours", StringComparison.OrdinalIgnoreCase)) hours = val;
+                else if (s.Name.Equals("Power On Count", StringComparison.OrdinalIgnoreCase)) powerCycles = val;
                 else if (s.Name.Contains("Warning Temperature", StringComparison.OrdinalIgnoreCase)) warnTemp = val;
                 else if (s.Kind == SensorKind.Temperature &&
                          !s.Name.Contains("Critical", StringComparison.OrdinalIgnoreCase) &&
-                         !s.Name.Contains("Warning", StringComparison.OrdinalIgnoreCase))
+                         !s.Name.Contains("Warning", StringComparison.OrdinalIgnoreCase) &&
+                         !s.Id.Equals(RuntimeLibreHardwareMonitorProvider.StorageTemperatureSensorId, StringComparison.Ordinal) &&
+                         !s.Id.Equals(RuntimeStorageHealthTelemetryProvider.TemperatureSensorId, StringComparison.Ordinal))
                 {
                     temp ??= val;
                 }
             }
 
-            if (totalAct is null && readAct is null && writeAct is null && temp is null)
+            if (lifePct.HasValue)
+            {
+                minLife = minLife.HasValue ? Math.Min(minLife.Value, lifePct.Value) : lifePct.Value;
+                var derivedWear = Math.Clamp(100d - lifePct.Value, 0d, 100d);
+                maxWear = maxWear.HasValue ? Math.Max(maxWear.Value, derivedWear) : derivedWear;
+            }
+
+            if (usedPct.HasValue)
+            {
+                maxWear = maxWear.HasValue ? Math.Max(maxWear.Value, usedPct.Value) : usedPct.Value;
+                var derivedLife = Math.Clamp(100d - usedPct.Value, 0d, 100d);
+                minLife = minLife.HasValue ? Math.Min(minLife.Value, derivedLife) : derivedLife;
+            }
+
+            if (hours.HasValue)
+            {
+                maxHours = maxHours.HasValue ? Math.Max(maxHours.Value, hours.Value) : hours.Value;
+            }
+
+            if (writtenBytes is > 0)
+            {
+                totalWrittenBytes += writtenBytes.Value;
+                hasWritten = true;
+            }
+
+            if (totalAct is null && readAct is null && writeAct is null && temp is null && readRateBps is null)
             {
                 continue;
             }
@@ -1017,6 +1257,9 @@ public partial class MainViewModel
                     ? $"R {readAct ?? 0:0.0}% · W {writeAct ?? 0:0.0}%"
                     : $"读 {readAct ?? 0:0.0}% · 写 {writeAct ?? 0:0.0}%")
                 : "--";
+            var throughputText = (readRateBps.HasValue || writeRateBps.HasValue)
+                ? $"↓ {FormatDataRate(readRateBps ?? 0d)} · ↑ {FormatDataRate(writeRateBps ?? 0d)}"
+                : string.Empty;
             var tempText = temp.HasValue ? $"{temp.Value:0}°C" : "--";
             var headroom = temp.HasValue && warnTemp.HasValue
                 ? (IsEnglishLanguage
@@ -1026,15 +1269,40 @@ public partial class MainViewModel
                     ? (IsEnglishLanguage ? "S.M.A.R.T. live" : "实时温度")
                     : string.Empty);
 
+            var smartParts = new List<string>(3);
+            if (lifePct.HasValue || usedPct.HasValue)
+            {
+                var l = lifePct ?? Math.Clamp(100d - (usedPct ?? 0d), 0d, 100d);
+                smartParts.Add(IsEnglishLanguage ? $"Life {l:0}%" : $"寿命 {l:0}%");
+            }
+
+            if (writtenBytes is > 0)
+            {
+                smartParts.Add($"TBW {FormatBytes(ToByteCount(writtenBytes.Value))}");
+            }
+
+            if (hours is > 0)
+            {
+                smartParts.Add(IsEnglishLanguage
+                    ? (powerCycles is > 0 ? $"{hours.Value:N0} h ({powerCycles.Value:N0}x)" : $"{hours.Value:N0} h")
+                    : (powerCycles is > 0 ? $"通电 {hours.Value:N0} 小时 ({powerCycles.Value:N0} 次)" : $"通电 {hours.Value:N0} 小时"));
+            }
+
             items.Add(new DriveTelemetryItemViewModel(
                 device.Name,
                 $"{actPct:0.0}%",
                 actPct,
                 rwText,
                 tempText,
-                headroom));
+                headroom,
+                throughputText,
+                string.Join(" · ", smartParts)));
         }
 
+        _lhmStorageMaxWearPercent = maxWear;
+        _lhmStorageMinLifePercent = minLife;
+        _lhmStorageMaxPowerOnHours = maxHours;
+        _lhmStorageTotalWrittenBytes = hasWritten ? totalWrittenBytes : null;
         StorageDriveTelemetryItems = items;
     }
 
@@ -1090,6 +1358,19 @@ public partial class MainViewModel
                 ReadoutGpuTemperature,
                 83d,
                 93d,
+                isHardwareLimit: false,
+                accentKey: "gpu"));
+        }
+
+        if (IsCurrentReading(GpuHotSpotSensorId) && GpuHotSpotTemperature > 0)
+        {
+            zones.Add(BuildThermalZone(
+                GpuHotSpotSensorId,
+                Text.Get("PerformanceGpuHotSpot"),
+                GpuCoreVoltageText != "--" ? $"NvAPI · {GpuCoreVoltageText}" : "NVIDIA NvAPI",
+                GpuHotSpotTemperature,
+                95d,
+                105d,
                 isHardwareLimit: false,
                 accentKey: "gpu"));
         }
@@ -1367,11 +1648,39 @@ public partial class MainViewModel
         var rows = new List<WindowStatItemViewModel>
         {
             BuildWindowStat("CPU", CpuUsageText, samples.Select(static s => s.CpuUtilization), "%", "cpu"),
+            BuildSessionStat(Text.Get("MetricFrequency"), CpuClockText, _activeCpuClockSensorId, " MHz", 1d, "cpu"),
             BuildWindowStat("GPU", GpuUsageText, samples.Select(static s => s.GpuUtilization), "%", "gpu"),
+            BuildSessionStat(Text.Get("GpuCore"), GpuTemperatureText, _activeGpuTemperatureSensorId, "°C", 1d, "gpu"),
             BuildWindowStat(Text.Get("Memory"), MemoryUsageText, samples.Select(static s => s.MemoryUtilization), "%", "memory"),
             BuildWindowStat(Text.Get("OverviewDiskActivity"), StorageActiveText, samples.Select(static s => s.StorageActivity), "%", "storage"),
         };
         PerformanceWindowStats = rows;
+    }
+
+    private WindowStatItemViewModel BuildSessionStat(
+        string label,
+        string current,
+        string sensorId,
+        string unit,
+        double scale,
+        string accentKey)
+    {
+        if (!_sensorSessionStats.TryGetValue(sensorId, out var stat) || stat.Recent.Count == 0)
+        {
+            return new WindowStatItemViewModel(label, current, "--", "--", "--", "--", accentKey);
+        }
+
+        var valid = stat.Recent.Select(v => v * scale).OrderBy(static v => v).ToArray();
+        var p95Index = Math.Clamp((int)Math.Ceiling(valid.Length * 0.95d) - 1, 0, valid.Length - 1);
+        var fmt = unit == "°C" ? "0" : "0.0";
+        return new WindowStatItemViewModel(
+            label,
+            current,
+            $"{valid[0].ToString(fmt, CultureInfo.InvariantCulture)}{unit}",
+            $"{valid.Average().ToString(fmt, CultureInfo.InvariantCulture)}{unit}",
+            $"{valid[^1].ToString(fmt, CultureInfo.InvariantCulture)}{unit}",
+            $"{valid[p95Index].ToString(fmt, CultureInfo.InvariantCulture)}{unit}",
+            accentKey);
     }
 
     private static WindowStatItemViewModel BuildWindowStat(
@@ -1409,13 +1718,15 @@ public partial class MainViewModel
         {
             case HardwareInventoryCategory.Processor:
                 items.Add(new(Text.Get("MetricFrequency"), CpuClockText, CpuBoostRatioText));
+                items.Add(new(Text.Get("MetricPower"), CpuPowerText, $"{Text.Get("PerformanceCpuCorePower")}: {CpuCoresPowerText}"));
                 items.Add(new(Text.Get("PerformanceCpuCoreMatrix"), CpuCoreLoadSummaryText, OverviewOsScaleText));
                 items.Add(new(Text.Get("HardwareAccessDriver"), CpuTemperatureAvailabilityText, CpuCoolingFanRpmText));
                 break;
             case HardwareInventoryCategory.Graphics:
-                items.Add(new(Text.Get("PerformanceGpuMemClock"), GpuMemoryClockText, GpuClockText));
+                items.Add(new(Text.Get("PerformanceGpuDedicatedVram"), GpuMemoryCompactText, $"{Text.Get("PerformanceGpuSharedVram")}: {GpuSharedMemoryText}"));
+                items.Add(new(Text.Get("PerformanceGpuMemClock"), GpuMemoryClockText, $"{Text.Get("PerformanceGpuCoreClock")}: {GpuClockText}"));
+                items.Add(new(Text.Get("PerformanceGpuHotSpot"), GpuHotSpotTemperatureText, $"{Text.Get("PerformanceGpuCoreVoltage")}: {GpuCoreVoltageText}"));
                 items.Add(new(Text.Get("PerformanceGpuPowerLimit"), GpuPowerLimitText, GpuFanText));
-                items.Add(new(Text.Get("PerformanceGpuSharedVram"), GpuSharedMemoryText, GpuMemoryCompactText));
                 break;
             case HardwareInventoryCategory.Memory:
                 items.Add(new(Text.Get("MetricMemoryRate"), MemoryConfiguredDataRateText, LocalMemoryText));
@@ -1424,7 +1735,8 @@ public partial class MainViewModel
                 break;
             case HardwareInventoryCategory.Storage:
                 items.Add(new(Text.Get("OverviewSystemDrive"), OverviewSystemDriveSummaryText, $"{LocalFixedDrives.Count} {(IsEnglishLanguage ? "volumes" : "个分区")}"));
-                items.Add(new(Text.Get("MetricTemperature"), StorageTemperatureText, $"{Text.Get("HardwareSsdWear")}: {StorageWearText}"));
+                items.Add(new(Text.Get("HardwareSsdLife"), StorageLifeText, $"{Text.Get("HardwareSsdWear")}: {StorageWearText}"));
+                items.Add(new(Text.Get("HardwareSsdTbw"), StorageTbwText, $"{Text.Get("MetricTemperature")}: {StorageTemperatureText}"));
                 items.Add(new(Text.Get("HardwareSsdPowerOnHours"), StoragePowerOnHoursText, StorageResponseTimeText));
                 break;
             case HardwareInventoryCategory.Network:
@@ -1479,12 +1791,22 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(GpuMemoryClockText));
         OnPropertyChanged(nameof(GpuPowerLimitText));
         OnPropertyChanged(nameof(GpuPowerHeadroomPercent));
+        OnPropertyChanged(nameof(GpuDedicatedMemoryPercent));
+        OnPropertyChanged(nameof(GpuHotSpotTemperatureText));
+        OnPropertyChanged(nameof(GpuCoreVoltageText));
+        OnPropertyChanged(nameof(GpuMemCtrlLoadText));
+        OnPropertyChanged(nameof(GpuBusLoadText));
+        OnPropertyChanged(nameof(CpuCoresPowerText));
+        OnPropertyChanged(nameof(MemoryCommitLimitText));
+        OnPropertyChanged(nameof(MemoryModuleSummaryText));
         OnPropertyChanged(nameof(MemoryKernelPagedText));
         OnPropertyChanged(nameof(MemoryKernelNonpagedText));
         OnPropertyChanged(nameof(OsProcessCountText));
         OnPropertyChanged(nameof(OsThreadCountText));
         OnPropertyChanged(nameof(OsHandleCountText));
         OnPropertyChanged(nameof(StorageWearText));
+        OnPropertyChanged(nameof(StorageLifeText));
+        OnPropertyChanged(nameof(StorageTbwText));
         OnPropertyChanged(nameof(StoragePowerOnHoursText));
         OnPropertyChanged(nameof(PerformanceMemoryDetailText));
         OnPropertyChanged(nameof(PerformanceStorageDetailText));
@@ -1521,6 +1843,8 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(IsSensorTypeClock));
         OnPropertyChanged(nameof(IsSensorTypeVoltage));
         OnPropertyChanged(nameof(IsSensorTypeCurrent));
+        OnPropertyChanged(nameof(IsSensorTypeDataSize));
+        OnPropertyChanged(nameof(IsSensorTypeDataRate));
     }
 
     private static void EnqueueOptionalSeries(Queue<double?> series, double? value)

@@ -30,7 +30,14 @@ internal sealed record GpuSupplementalTelemetry(
     double? MemoryClockMegahertz = null,
     double? PowerLimitWatts = null,
     string? MemoryClockDiagnostic = null,
-    string? PowerLimitDiagnostic = null);
+    string? PowerLimitDiagnostic = null,
+    double? HotSpotTemperatureCelsius = null,
+    double? CoreVoltageVolts = null,
+    double? MemoryControllerLoadPercent = null,
+    double? BusInterfaceLoadPercent = null,
+    ulong? NvmlTotalMemoryBytes = null,
+    ulong? NvmlUsedMemoryBytes = null,
+    bool IsPowerEstimated = false);
 
 internal sealed record GpuEngineBreakdown(
     double? Engine3DPercent = null,
@@ -155,7 +162,7 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
                 }
             }
 
-            var adapters = inventory.Adapters
+            var rawAdapters = inventory.Adapters
                 .Select(adapter =>
                 {
                     var hasUtilization = utilizationByAdapter.TryGetValue(
@@ -181,6 +188,7 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
                         breakdown);
                 })
                 .ToArray();
+            var adapters = DeduplicateVirtualCloneAdapters(rawAdapters);
 
             GpuSupplementalTelemetry? supplemental = null;
             if (inventory.Adapters.Any(static adapter => adapter.VendorId == 0x10DE))
@@ -415,6 +423,32 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
         var vtable = Marshal.ReadIntPtr(instance);
         var function = Marshal.ReadIntPtr(vtable, checked(slot * nint.Size));
         return Marshal.GetDelegateForFunctionPointer<T>(function);
+    }
+
+    internal static GpuAdapterTelemetry[] DeduplicateVirtualCloneAdapters(
+        IReadOnlyList<GpuAdapterTelemetry> adapters)
+    {
+        if (adapters.Count <= 1)
+        {
+            return adapters is GpuAdapterTelemetry[] arr ? arr : [.. adapters];
+        }
+
+        // Indirect Display Drivers (e.g. OrayIddDriver / virtual monitor drivers)
+        // register a secondary DXGI LUID carrying the render GPU's exact name and
+        // dedicated memory descriptor, while exposing zero WDDM counter instances.
+        // Removing only counterless exact-match clones avoids doubling VRAM capacity
+        // and prevents false DEGRADED/Estimated quality on single-GPU desktops.
+        return adapters
+            .Where(candidate =>
+                candidate.UtilizationPercent.HasValue ||
+                candidate.DedicatedMemoryUsageBytes.HasValue ||
+                !adapters.Any(other =>
+                    !ReferenceEquals(other, candidate) &&
+                    string.Equals(other.Name, candidate.Name, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(other.Manufacturer, candidate.Manufacturer, StringComparison.OrdinalIgnoreCase) &&
+                    other.DedicatedMemoryCapacityBytes == candidate.DedicatedMemoryCapacityBytes &&
+                    (other.UtilizationPercent.HasValue || other.DedicatedMemoryUsageBytes.HasValue)))
+            .ToArray();
     }
 
     private static string? VendorName(uint vendorId) => vendorId switch

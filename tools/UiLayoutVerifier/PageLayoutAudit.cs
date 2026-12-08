@@ -324,6 +324,17 @@ internal static class PageLayoutAudit
             ["InspectedSensorAvgText"] = "61.5 °C",
             ["InspectedSensorMaxText"] = "84.0 °C",
             ["InspectedSensorDiagnosticText"] = "LOCAL LHM / READ ONLY",
+            ["CpuCoresPowerText"] = "38.4 W",
+            ["GpuHotSpotTemperatureText"] = "63°C",
+            ["GpuCoreVoltageText"] = "0.769 V",
+            ["GpuMemCtrlLoadText"] = "8.0%",
+            ["GpuBusLoadText"] = "2.0%",
+            ["MemoryCommitLimitText"] = "22.5 GiB",
+            ["MemoryModuleSummaryText"] = "Jiahe Jinwei · 2 × 8 GiB DDR4-2666 (1.20 V)",
+            ["FanControlDeviceText"] = "H470M K / BIOS F3",
+            ["FanControlReadinessText"] = english ? "No verified fan-control provider for this model" : "此机型暂无已验证的风扇控制后端",
+            ["FanControlDriverText"] = english ? "PawnIO not detected · firmware remains in control" : "未检测到 PawnIO · 风扇仍由固件控制",
+            ["AlertRuleStatusSummaryText"] = english ? "EXISTING RULE  ·  NOT MUTED  ·  1 RULES" : "已加载现有规则  ·  未静音  ·  1 RULES",
         };
         string Resolve(string? binding)
         {
@@ -383,6 +394,7 @@ internal static class PageLayoutAudit
                 sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasNoCpuCoreLoads}" ||
                 sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasNoStorageDriveTelemetry}" ||
                 sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasNoLiveThermalZones}" ||
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasNoSavedAlertRules}" ||
                 sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasHistoryRangeError}")
             {
                 texts[index].IsVisible = false;
@@ -512,10 +524,10 @@ internal static class PageLayoutAudit
                     new WindowStatItemViewModel(english ? "Disk activity" : "磁盘活动", "14%", "0%", "9%", "88%", "61%", "storage"),
                 },
                 "{Binding CpuCoreLoads}" => Enumerable.Range(1, 12).Select(i =>
-                    new CpuThreadLoadItemViewModel($"C{(i + 1) / 2}·T{(i % 2 == 1 ? 1 : 2)}", $"CPU Core #{(i + 1) / 2} Thread #{(i % 2 == 1 ? 1 : 2)}", i * 7.0, $"{i * 7.0:0.0}%", i >= 10)).ToArray(),
+                    new CpuThreadLoadItemViewModel($"C{(i + 1) / 2}·T{(i % 2 == 1 ? 1 : 2)}", $"CPU Core #{(i + 1) / 2} Thread #{(i % 2 == 1 ? 1 : 2)}", i * 7.0, $"{i * 7.0:0.0}%", i >= 10, "3.98 GHz")).ToArray(),
                 "{Binding StorageDriveTelemetryItems}" => new[]
                 {
-                    new DriveTelemetryItemViewModel("Samsung SSD 990 PRO", "14.2%", 14.2, english ? "R 4.2% · W 10.0%" : "读 4.2% · 写 10.0%", "41°C", english ? "Limit 82°C (41°C left)" : "告警 82°C · 余量 41°C"),
+                    new DriveTelemetryItemViewModel("Samsung SSD 990 PRO", "14.2%", 14.2, english ? "R 4.2% · W 10.0%" : "读 4.2% · 写 10.0%", "41°C", english ? "Limit 82°C (41°C left)" : "告警 82°C · 余量 41°C", "↓ 12.4 MiB/s · ↑ 48.0 MiB/s", english ? "Life 98% · TBW 85.8 TB · 18,940 h" : "寿命 98% · TBW 85.8 TB · 通电 18,940 小时"),
                 },
                 "{Binding LiveThermalZones}" => new[]
                 {
@@ -540,7 +552,7 @@ internal static class PageLayoutAudit
                     new ProviderHealthItemViewModel("runtime-gpu", "Runtime GPU telemetry", english ? "HEALTHY" : "正常", true, false, false, "14 / 15", english ? "WDDM PDH + NVML read-only." : "WDDM PDH + NVML 只读。"),
                     new ProviderHealthItemViewModel("runtime-lhm", "Built-in LHM read-only", english ? "DEGRADED" : "降级", false, true, false, "32 / 48", english ? "Partial hardware sensor exposure." : "部分硬件传感器可见。"),
                 },
-                "{Binding SensorDeviceOptions}" => new[] { "All", "CPU", "GPU", "Storage", "Cooling" },
+                "{Binding SensorDeviceOptions}" => new[] { "All", "CPU", "GPU", "Memory", "Storage", "Network", "Motherboard", "Cooling" },
                 "{Binding SensorQualityOptions}" => new[] { "All", "Good", "Estimated", "Stale", "Unavailable", "Error" },
                 "{Binding SensorProviderOptions}" => new[] { "LHM-RUNTIME", "RUNTIME-SYSTEM" },
                 "{Binding VisibleSensorReadings}" => fixtures,
@@ -555,6 +567,7 @@ internal static class PageLayoutAudit
                 "{Binding RecentAlertEventsView}" or "{Binding FilteredRecentAlertEvents}" => new[] { new AlertEventItemViewModel("12:34:56", "CRITICAL", "Layout fixture: temperature is above the critical threshold; missing fan telemetry must not be represented as zero RPM."), new AlertEventItemViewModel("12:34:57", "WARNING", "Layout fixture: stale provider reading; recovery requires fresh samples.") },
                 "{Binding GameHudProfileNames}" => new[] { "ExampleGame-Win64-Shipping", "AnotherGame" },
                 "{Binding PersistentHistorySensors}" => new[] { new PersistentHistorySensorItemViewModel("fixture/temp", "CPU Package Temperature", "CPU Package Temperature", "CPU", SensorUnit.Celsius, "°C", DateTimeOffset.UtcNow) },
+                "{Binding SavedAlertRuleItems}" => new[] { new SavedAlertRuleItemViewModel("fixture/temp", "CPU Package Temperature", english ? "> Warn 80 °C / Crit 90 °C" : "高于 警告 80 °C · 严重 90 °C", english ? "ACTIVE" : "监控中") },
                 "{Binding FanCurvePreview.Points}" => new FanCurvePreviewModel().Points,
                 _ => throw new InvalidOperationException("Unknown fixture collection: " + elements[index].Attribute("ItemsSource")!.Value),
             };

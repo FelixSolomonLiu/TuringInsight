@@ -173,6 +173,11 @@ public sealed partial class SensorReadingItemViewModel : ObservableObject
     private static string FormatBytes(double bytes)
     {
         var magnitude = Math.Abs(bytes);
+        if (magnitude >= 1_000_000_000_000d)
+        {
+            return $"{bytes / 1_000_000_000_000d:0.##} TB";
+        }
+
         if (magnitude >= 1_000_000_000d)
         {
             return $"{bytes / 1_000_000_000d:0.##} GB";

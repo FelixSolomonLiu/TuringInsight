@@ -185,6 +185,12 @@ internal sealed class WindowsStorageHealthTelemetryProbe : IStorageHealthTelemet
 
         try
         {
+            var associated = QueryReliabilityViaPhysicalDisks();
+            if (associated.DriveCount > 0)
+            {
+                return associated;
+            }
+
             return QueryReliabilityCounters("SELECT Temperature, Wear, PowerOnHours FROM MSFT_StorageReliabilityCounter");
         }
         catch (ManagementException exception) when (exception.ErrorCode != ManagementStatus.AccessDenied)
@@ -215,6 +221,81 @@ internal sealed class WindowsStorageHealthTelemetryProbe : IStorageHealthTelemet
                 : $"Windows storage reliability query failed ({exception.ErrorCode}).";
             return new StorageHealthProbeResult(null, 0, detail);
         }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static StorageHealthProbeResult QueryReliabilityViaPhysicalDisks()
+    {
+        using var searcher = new ManagementObjectSearcher(
+            @"root\Microsoft\Windows\Storage",
+            "SELECT * FROM MSFT_PhysicalDisk");
+        using var disks = searcher.Get();
+        var temperatures = new List<double>();
+        var wears = new List<double>();
+        var hoursList = new List<double>();
+        var driveCount = 0;
+
+        foreach (ManagementObject disk in disks)
+        {
+            using (disk)
+            {
+                driveCount++;
+                try
+                {
+                    using var related = disk.GetRelated("MSFT_StorageReliabilityCounter");
+                    if (related is null)
+                    {
+                        continue;
+                    }
+
+                    foreach (ManagementBaseObject counterObj in related)
+                    {
+                        using (counterObj)
+                        {
+                            if (counterObj is not ManagementObject item)
+                            {
+                                continue;
+                            }
+
+                            if (TryReadDouble(item, "Temperature", out var temperature) &&
+                                temperature is > 0 and <= 100)
+                            {
+                                temperatures.Add(temperature);
+                            }
+
+                            if (TryReadDouble(item, "Wear", out var wear) &&
+                                wear is >= 0 and <= 100)
+                            {
+                                wears.Add(wear);
+                            }
+
+                            if (TryReadDouble(item, "PowerOnHours", out var hours) &&
+                                hours is >= 0 and <= 1_000_000)
+                            {
+                                hoursList.Add(hours);
+                            }
+                        }
+                    }
+                }
+                catch (ManagementException)
+                {
+                    // Individual disk without reliability association must not abort remaining disks.
+                }
+            }
+        }
+
+        var diagnostic = temperatures.Count > 0
+            ? $"{temperatures.Count.ToString(CultureInfo.InvariantCulture)} of {driveCount.ToString(CultureInfo.InvariantCulture)} drive(s) exposed current temperature; highest shown."
+            : driveCount == 0
+                ? "Windows returned no storage reliability counters."
+                : "The physical drives did not expose a valid current temperature.";
+
+        return new StorageHealthProbeResult(
+            temperatures.Count > 0 ? temperatures.Max() : null,
+            driveCount,
+            diagnostic,
+            wears.Count > 0 ? wears.Max() : null,
+            hoursList.Count > 0 ? hoursList.Max() : null);
     }
 
     [SupportedOSPlatform("windows")]

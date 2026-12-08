@@ -28,6 +28,10 @@ public sealed class RuntimeGpuTelemetryProvider : IHardwareProvider, IDisposable
     public const string GpuEngineVideoEncodeSensorId = "runtime-gpu/aggregate/utilization/engine-video-encode";
     public const string GpuMemoryClockSensorId = "runtime-gpu/aggregate/clock/memory";
     public const string GpuPowerLimitSensorId = "runtime-gpu/aggregate/power/limit";
+    public const string GpuHotSpotTemperatureSensorId = "runtime-gpu/aggregate/temperature/hotspot";
+    public const string GpuCoreVoltageSensorId = "runtime-gpu/aggregate/voltage/core";
+    public const string GpuMemoryControllerLoadSensorId = "runtime-gpu/aggregate/utilization/memory-controller";
+    public const string GpuBusLoadSensorId = "runtime-gpu/aggregate/utilization/bus-interface";
 
     private static readonly SensorDescriptor[] Sensors =
     [
@@ -65,6 +69,10 @@ public sealed class RuntimeGpuTelemetryProvider : IHardwareProvider, IDisposable
         new(GpuEngineVideoEncodeSensorId, GpuDeviceId, "GPU Video Encode Engine", SensorKind.Utilization, SensorUnit.Percent, 0, 100),
         new(GpuMemoryClockSensorId, GpuDeviceId, "GPU Memory Clock", SensorKind.Clock, SensorUnit.Megahertz, 0, 40_000),
         new(GpuPowerLimitSensorId, GpuDeviceId, "GPU Power Limit", SensorKind.Power, SensorUnit.Watt, 0, 2_000),
+        new(GpuHotSpotTemperatureSensorId, GpuDeviceId, "GPU Hot Spot Temperature", SensorKind.Temperature, SensorUnit.Celsius, -20, 130),
+        new(GpuCoreVoltageSensorId, GpuDeviceId, "GPU Core Voltage", SensorKind.Voltage, SensorUnit.Volt, 0, 5),
+        new(GpuMemoryControllerLoadSensorId, GpuDeviceId, "GPU Memory Controller", SensorKind.Utilization, SensorUnit.Percent, 0, 100),
+        new(GpuBusLoadSensorId, GpuDeviceId, "GPU Bus Interface", SensorKind.Utilization, SensorUnit.Percent, 0, 100),
     ];
 
     private readonly object _captureLock = new();
@@ -157,7 +165,7 @@ public sealed class RuntimeGpuTelemetryProvider : IHardwareProvider, IDisposable
             .Where(static manufacturer => !string.IsNullOrWhiteSpace(manufacturer))
             .Distinct(StringComparer.Ordinal)
             .ToArray();
-        var capacity = SumCapacity(adapters);
+        var capacity = ResolveTotalCapacity(result);
 
         var properties = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -182,6 +190,11 @@ public sealed class RuntimeGpuTelemetryProvider : IHardwareProvider, IDisposable
         if (result.Supplemental?.PowerWatts is > 0)
         {
             capabilities |= HardwareCapability.Power;
+        }
+
+        if (result.Supplemental?.CoreVoltageVolts is > 0)
+        {
+            capabilities |= HardwareCapability.Voltage;
         }
 
         if (result.Supplemental?.GraphicsClockMegahertz.HasValue == true)
@@ -229,6 +242,10 @@ public sealed class RuntimeGpuTelemetryProvider : IHardwareProvider, IDisposable
                     Unavailable(GpuEngineVideoEncodeSensorId, capturedAt, diagnostic),
                     Unavailable(GpuMemoryClockSensorId, capturedAt, diagnostic),
                     Unavailable(GpuPowerLimitSensorId, capturedAt, diagnostic),
+                    Unavailable(GpuHotSpotTemperatureSensorId, capturedAt, diagnostic),
+                    Unavailable(GpuCoreVoltageSensorId, capturedAt, diagnostic),
+                    Unavailable(GpuMemoryControllerLoadSensorId, capturedAt, diagnostic),
+                    Unavailable(GpuBusLoadSensorId, capturedAt, diagnostic),
                 ],
                 ProviderHealth.Unavailable,
                 diagnostic);
@@ -280,7 +297,7 @@ public sealed class RuntimeGpuTelemetryProvider : IHardwareProvider, IDisposable
 
         var capacity = new SensorReading(
             DedicatedMemoryCapacitySensorId,
-            SumCapacity(result.Adapters),
+            ResolveTotalCapacity(result),
             SensorQuality.Good,
             capturedAt);
         var supplemental = result.Supplemental;
@@ -291,15 +308,19 @@ public sealed class RuntimeGpuTelemetryProvider : IHardwareProvider, IDisposable
             125,
             capturedAt,
             supplemental?.TemperatureDiagnostic ?? "No supported GPU temperature query is available.");
-        var power = OptionalReading(
-            GpuPowerSensorId,
-            supplemental?.PowerWatts,
-            0.01,
-            2_000,
-            capturedAt,
-            supplemental?.PowerDiagnostic ?? (supplemental?.PowerWatts == 0
-                ? "GPU driver returned 0 W; this is not a usable board-power reading."
-                : "No supported GPU power query is available."));
+        var power = supplemental?.PowerWatts is { } pw && double.IsFinite(pw) && pw is >= 0.5 and <= 2_000
+            ? new SensorReading(
+                GpuPowerSensorId,
+                pw,
+                supplemental.IsPowerEstimated ? SensorQuality.Estimated : SensorQuality.Good,
+                capturedAt,
+                supplemental.PowerDiagnostic)
+            : Unavailable(
+                GpuPowerSensorId,
+                capturedAt,
+                supplemental?.PowerDiagnostic ?? (supplemental?.PowerWatts is >= 0 and < 0.5
+                    ? "GPU driver returned 0 W; this is not a usable board-power reading."
+                    : "No supported GPU power query is available."));
         var graphicsClock = OptionalReading(
             GpuClockSensorId,
             supplemental?.GraphicsClockMegahertz,
@@ -364,6 +385,34 @@ public sealed class RuntimeGpuTelemetryProvider : IHardwareProvider, IDisposable
             2_000,
             capturedAt,
             supplemental?.PowerLimitDiagnostic ?? "No supported GPU power-limit query is available.");
+        var hotSpot = OptionalReading(
+            GpuHotSpotTemperatureSensorId,
+            supplemental?.HotSpotTemperatureCelsius,
+            -20,
+            130,
+            capturedAt,
+            "GPU Hot Spot temperature is not exposed by the installed display driver.");
+        var coreVoltage = OptionalReading(
+            GpuCoreVoltageSensorId,
+            supplemental?.CoreVoltageVolts,
+            0.1,
+            5.0,
+            capturedAt,
+            "GPU core voltage is not exposed by the installed display driver.");
+        var memoryControllerLoad = OptionalReading(
+            GpuMemoryControllerLoadSensorId,
+            supplemental?.MemoryControllerLoadPercent,
+            0,
+            100,
+            capturedAt,
+            "GPU memory-controller load is not exposed by the installed display driver.");
+        var busLoad = OptionalReading(
+            GpuBusLoadSensorId,
+            supplemental?.BusInterfaceLoadPercent,
+            0,
+            100,
+            capturedAt,
+            "GPU bus-interface load is not exposed by the installed display driver.");
 
         if (utilization.Quality is SensorQuality.Unavailable or SensorQuality.Error)
         {
@@ -386,9 +435,22 @@ public sealed class RuntimeGpuTelemetryProvider : IHardwareProvider, IDisposable
             [
                 utilization, memoryUsage, capacity, temperature, power, graphicsClock, fanPercent, fanRpm,
                 sharedMemory, engine3D, engineCopy, engineDecode, engineEncode, memoryClock, powerLimit,
+                hotSpot, coreVoltage, memoryControllerLoad, busLoad,
             ],
             health,
             providerDiagnostic);
+    }
+
+    private static ulong ResolveTotalCapacity(GpuTelemetryProbeResult result)
+    {
+        if (result.Supplemental?.NvmlTotalMemoryBytes is > 0 &&
+            result.Adapters.Count == 1 &&
+            string.Equals(result.Adapters[0].Manufacturer, "NVIDIA", StringComparison.OrdinalIgnoreCase))
+        {
+            return result.Supplemental.NvmlTotalMemoryBytes.Value;
+        }
+
+        return SumCapacity(result.Adapters);
     }
 
     private static SensorReading AggregateEngineReading(

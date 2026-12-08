@@ -958,6 +958,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         : AdvancedCpuSensorUnavailableHint;
 
     public string CpuPowerTooltipText => IsCurrentReading(RuntimeLibreHardwareMonitorProvider.CpuPowerSensorId)
+        || IsCurrentReading(RuntimeProcessorClockTelemetryProvider.CpuPackagePowerSensorId)
         || IsCurrentReading(LibreHardwareMonitorLoopbackProvider.CpuPowerSensorId)
             ? CpuPowerSourceValueText
             : AdvancedCpuSensorUnavailableHint;
@@ -1018,6 +1019,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public string CpuPowerSourceValueText =>
         IsCurrentReading(RuntimeLibreHardwareMonitorProvider.CpuPowerSensorId)
             ? $"LHM / {CpuPowerText}"
+            : IsCurrentReading(RuntimeProcessorClockTelemetryProvider.CpuPackagePowerSensorId)
+            ? $"RAPL / {CpuPowerText}"
             : IsCurrentReading(LibreHardwareMonitorLoopbackProvider.CpuPowerSensorId)
             ? $"LHM / {CpuPowerText}"
             : IsCurrentReading(CpuPowerSensorId)
@@ -1065,7 +1068,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public string GpuFanRpmOnlyText => IsCurrentReading(_activeGpuFanRpmSensorId)
         ? $"{RoundedDisplay(ReadoutGpuFanRpm)} RPM"
-        : "-- RPM";
+        : IsCurrentReading(GpuFanPercentSensorId)
+            ? $"{GpuFanPercent}%"
+            : "-- RPM";
 
     public bool IsGpuFanRpmAvailable => IsCurrentReading(_activeGpuFanRpmSensorId);
 
@@ -1360,7 +1365,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public string CombinedPowerText => IsCurrentReading(_activeCpuPowerSensorId) && IsCurrentReading(_activeGpuPowerSensorId)
         ? FormatMeasuredPower(ReadoutCpuPower + ReadoutGpuPower, " W")
-        : "--";
+        : IsCurrentReading(_activeCpuPowerSensorId)
+            ? $"CPU {FormatMeasuredPower(ReadoutCpuPower, " W")}"
+            : IsCurrentReading(_activeGpuPowerSensorId)
+                ? $"GPU {FormatMeasuredPower(ReadoutGpuPower, " W")}"
+                : "--";
 
     public string CombinedPowerSourceText => IsCurrentReading(_activeCpuPowerSensorId) && IsCurrentReading(_activeGpuPowerSensorId)
         ? $"CPU {CpuPowerSourceValueText} · GPU {(IsCurrentReading(GpuPowerSensorId) ? "NVML" : "LHM")}"
@@ -1378,18 +1387,43 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             : $"可视刻度 · 最高 {TelemetryVisualScales.TemperatureCelsiusMaximum:0}°C"
         : "-- / DATA NOT CURRENT";
 
-    public string ThermalStateText =>
-        !IsCurrentReading(_activeCpuTemperatureSensorId) || !IsCurrentReading(_activeGpuTemperatureSensorId)
-            ? "DATA --"
-            : CpuTemperature >= 85 || GpuTemperature >= 85
-                ? "ELEVATED"
-                : "NORMAL";
+    private string ThermalStateCode
+    {
+        get
+        {
+            var hasCpu = IsCurrentReading(_activeCpuTemperatureSensorId);
+            var hasGpu = IsCurrentReading(_activeGpuTemperatureSensorId);
+            var hasStorage = IsCurrentReading(_activeStorageTemperatureSensorId);
+            var hasMem = IsMemoryTemperatureAvailable;
+            if (!hasCpu && !hasGpu && !hasStorage && !hasMem && LiveThermalZones.Count == 0)
+            {
+                return "MISSING";
+            }
+
+            if ((hasCpu && CpuTemperature >= 85) ||
+                (hasGpu && GpuTemperature >= 85) ||
+                (hasStorage && StorageTemperature >= 75) ||
+                LiveThermalZones.Any(static z => z.IsElevated || z.IsCritical))
+            {
+                return "ELEVATED";
+            }
+
+            return "NORMAL";
+        }
+    }
+
+    public string ThermalStateText => ThermalStateCode switch
+    {
+        "NORMAL" => IsEnglishLanguage ? "NORMAL" : "散热正常",
+        "ELEVATED" => IsEnglishLanguage ? "ELEVATED" : "温度偏高",
+        _ => IsEnglishLanguage ? "DATA --" : "暂无温区",
+    };
 
     public string OperatingSystemText => RuntimeInformation.OSDescription;
 
-    public bool IsThermalNormal => ThermalStateText == "NORMAL";
-    public bool IsThermalElevated => ThermalStateText == "ELEVATED";
-    public bool IsThermalDataMissing => ThermalStateText == "DATA --";
+    public bool IsThermalNormal => ThermalStateCode == "NORMAL";
+    public bool IsThermalElevated => ThermalStateCode == "ELEVATED";
+    public bool IsThermalDataMissing => ThermalStateCode == "MISSING";
 
     public string ArchitectureText => RuntimeInformation.OSArchitecture.ToString().ToUpperInvariant();
 
@@ -1449,7 +1483,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public bool IsOverviewPage => SelectedPage == "Overview";
 
-    public bool HasPageHeaderMetadata => !IsOverviewPage;
+    public bool HasPageHeaderMetadata => true;
 
     public bool IsPerformancePage => SelectedPage == "Performance";
 
@@ -1486,10 +1520,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             }
             existing.DisplayName = group.Key switch
             {
-                "COOLINGDEVICE" => Text.Get("SensorCooling"),
+                "COOLINGDEVICE" or "FANCONTROLLER" => Text.Get("SensorCooling"),
                 "CPU" => "CPU",
                 "GPU" => "GPU",
+                "MEMORY" => Text.Get("SensorMemory"),
                 "STORAGE" => Text.Get("SensorStorage"),
+                "NETWORK" => Text.Get("SensorNetwork"),
+                "MOTHERBOARD" => Text.Get("SensorMotherboard"),
+                "BATTERY" or "POWERSUPPLY" => Text.Get("SensorBattery"),
                 _ => group.Key,
             };
             return existing;
@@ -1603,11 +1641,41 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public bool IsSensorTypeFan => SelectedSensorTypeFilter == "FanSpeed";
     public bool IsSensorTypePower => SelectedSensorTypeFilter == "Power";
 
-    public IReadOnlyList<string> SensorDeviceOptions => new[] { Text.Get("SensorAll"), Text.Get("SensorCpu"), Text.Get("SensorGpu"), Text.Get("SensorStorage"), Text.Get("SensorCooling") };
+    public IReadOnlyList<string> SensorDeviceOptions => new[]
+    {
+        Text.Get("SensorAll"),
+        Text.Get("SensorCpu"),
+        Text.Get("SensorGpu"),
+        Text.Get("SensorMemory"),
+        Text.Get("SensorStorage"),
+        Text.Get("SensorNetwork"),
+        Text.Get("SensorMotherboard"),
+        Text.Get("SensorCooling"),
+    };
     public int SensorDeviceFilterIndex
     {
-        get => SelectedSensorDeviceFilter switch { "CPU" => 1, "GPU" => 2, "STORAGE" => 3, "COOLINGDEVICE" => 4, _ => 0 };
-        set => SelectedSensorDeviceFilter = value switch { 1 => "CPU", 2 => "GPU", 3 => "STORAGE", 4 => "COOLINGDEVICE", _ => "All" };
+        get => SelectedSensorDeviceFilter switch
+        {
+            "CPU" => 1,
+            "GPU" => 2,
+            "MEMORY" => 3,
+            "STORAGE" => 4,
+            "NETWORK" => 5,
+            "MOTHERBOARD" => 6,
+            "COOLINGDEVICE" => 7,
+            _ => 0,
+        };
+        set => SelectedSensorDeviceFilter = value switch
+        {
+            1 => "CPU",
+            2 => "GPU",
+            3 => "MEMORY",
+            4 => "STORAGE",
+            5 => "NETWORK",
+            6 => "MOTHERBOARD",
+            7 => "COOLINGDEVICE",
+            _ => "All",
+        };
     }
 
     public bool IsSensorDeviceAll => SelectedSensorDeviceFilter == "All";
@@ -2788,7 +2856,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void SelectSensorTypeFilter(string? type)
     {
-        SelectedSensorTypeFilter = type is "Temperature" or "Utilization" or "FanSpeed" or "Power" or "Clock" or "Voltage" or "Current"
+        SelectedSensorTypeFilter = type is "Temperature" or "Utilization" or "FanSpeed" or "Power" or "Clock" or "Voltage" or "Current" or "DataSize" or "DataRate"
             ? type
             : "All";
     }
@@ -2796,7 +2864,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void SelectSensorDeviceFilter(string? device)
     {
-        SelectedSensorDeviceFilter = device is "CPU" or "GPU" or "STORAGE" or "COOLINGDEVICE"
+        SelectedSensorDeviceFilter = device is "CPU" or "GPU" or "MEMORY" or "STORAGE" or "NETWORK" or "MOTHERBOARD" or "COOLINGDEVICE"
             ? device
             : "All";
     }
@@ -3879,6 +3947,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             CpuTemperatureSensorId);
         _activeCpuPowerSensorId = PreferredSensorId(
             RuntimeLibreHardwareMonitorProvider.CpuPowerSensorId,
+            RuntimeProcessorClockTelemetryProvider.CpuPackagePowerSensorId,
             LibreHardwareMonitorLoopbackProvider.CpuPowerSensorId,
             CpuPowerSensorId);
         _activeCpuClockSensorId = PreferredSensorId(
@@ -4471,6 +4540,33 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         if (IsEnglishLanguage || string.IsNullOrWhiteSpace(detail)) return detail;
         return detail
             .Replace("Vendor: ", "厂商：", StringComparison.Ordinal)
+            .Replace("VRAM: ", "显存容量：", StringComparison.Ordinal)
+            .Replace("Driver date: ", "驱动日期：", StringComparison.Ordinal)
+            .Replace("Role: Virtual display", "角色：虚拟显示驱动", StringComparison.Ordinal)
+            .Replace("Output: Standby", "输出：待机", StringComparison.Ordinal)
+            .Replace("Screen size: ", "屏幕尺寸：", StringComparison.Ordinal)
+            .Replace("Manufactured: ", "生产周期：", StringComparison.Ordinal)
+            .Replace("Bus: ", "总线协议：", StringComparison.Ordinal)
+            .Replace("Volumes: ", "挂载分区：", StringComparison.Ordinal)
+            .Replace("Health: Healthy", "健康状态：良好", StringComparison.Ordinal)
+            .Replace("Health: Warning", "健康状态：警告", StringComparison.Ordinal)
+            .Replace("Health: Unhealthy", "健康状态：异常", StringComparison.Ordinal)
+            .Replace("Power-on hours: ", "通电时长：", StringComparison.Ordinal)
+            .Replace("BIOS date: ", "BIOS 日期：", StringComparison.Ordinal)
+            .Replace("SMBIOS: ", "SMBIOS 版本：", StringComparison.Ordinal)
+            .Replace("Slots: ", "插槽占用：", StringComparison.Ordinal)
+            .Replace("Form factor: ", "封装规格：", StringComparison.Ordinal)
+            .Replace("Rated speed: ", "标称速率：", StringComparison.Ordinal)
+            .Replace("Voltage: ", "工作电压：", StringComparison.Ordinal)
+            .Replace("Board max: ", "主板最大支持：", StringComparison.Ordinal)
+            .Replace("Virtualization: Enabled", "虚拟化：已开启", StringComparison.Ordinal)
+            .Replace("Virtualization: Disabled", "虚拟化：未开启", StringComparison.Ordinal)
+            .Replace("Connection: ", "连接名称：", StringComparison.Ordinal)
+            .Replace("Adapter type: ", "适配器类型：", StringComparison.Ordinal)
+            .Replace("Link speed: ", "链路速率：", StringComparison.Ordinal)
+            .Replace("Status: Enabled", "状态：已启用", StringComparison.Ordinal)
+            .Replace("Status: Disabled", "状态：已禁用", StringComparison.Ordinal)
+            .Replace("Status: Unknown", "状态：未知", StringComparison.Ordinal)
             .Replace("Cores: ", "核心数：", StringComparison.Ordinal)
             .Replace("Threads: ", "线程数：", StringComparison.Ordinal)
             .Replace("Status: ", "状态：", StringComparison.Ordinal)
@@ -4481,22 +4577,23 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             .Replace("Output: ", "输出：", StringComparison.Ordinal)
             .Replace("Socket: ", "插槽：", StringComparison.Ordinal)
             .Replace("Board version: ", "主板版本：", StringComparison.Ordinal)
-            .Replace("Slot: ", "插槽：", StringComparison.Ordinal)
-            .Replace("Bank: ", "存储体：", StringComparison.Ordinal)
-            .Replace("Driver: ", "驱动：", StringComparison.Ordinal)
+            .Replace("Slot: ", "槽位：", StringComparison.Ordinal)
+            .Replace("Bank: ", "通道：", StringComparison.Ordinal)
+            .Replace("Driver: ", "驱动版本：", StringComparison.Ordinal)
             .Replace("Output ", "输出 ", StringComparison.Ordinal)
-            .Replace("Firmware: ", "固件：", StringComparison.Ordinal)
+            .Replace("Firmware: ", "固件版本：", StringComparison.Ordinal)
             .Replace("Manufactured ", "生产于 ", StringComparison.Ordinal)
-            .Replace(", week ", " / 周 ", StringComparison.Ordinal)
+            .Replace(", week ", " 年第 ", StringComparison.Ordinal)
             .Replace(" partitions", " 个分区", StringComparison.Ordinal)
             .Replace(" cores", " 核心", StringComparison.Ordinal)
             .Replace(" threads", " 线程", StringComparison.Ordinal)
             .Replace(" MHz max", " MHz 最大频率", StringComparison.Ordinal)
-            .Replace("Max frequency: ", "最大频率：", StringComparison.Ordinal)
+            .Replace("Max frequency: ", "基准频率：", StringComparison.Ordinal)
             .Replace("Capacity: ", "容量：", StringComparison.Ordinal)
             .Replace("Memory type: ", "内存类型：", StringComparison.Ordinal)
-            .Replace("Configured speed: ", "当前速率：", StringComparison.Ordinal)
+            .Replace("Configured speed: ", "运行频率：", StringComparison.Ordinal)
             .Replace("Rated ", "标称 ", StringComparison.Ordinal)
+            .Replace("Fixed drive", "固定磁盘", StringComparison.Ordinal)
             .Replace("state unavailable", "状态不可用", StringComparison.Ordinal)
             .Replace("disabled", "已禁用", StringComparison.Ordinal)
             .Replace("enabled", "已启用", StringComparison.Ordinal);
@@ -4530,7 +4627,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             .Where(sensor => SelectedSensorTypeFilter == "All" ||
                 string.Equals(sensor.SensorKind, SelectedSensorTypeFilter, StringComparison.Ordinal))
             .Where(sensor => SelectedSensorDeviceFilter == "All" ||
-                string.Equals(sensor.DeviceKind, SelectedSensorDeviceFilter, StringComparison.Ordinal))
+                string.Equals(sensor.DeviceKind, SelectedSensorDeviceFilter, StringComparison.Ordinal) ||
+                (SelectedSensorDeviceFilter == "COOLINGDEVICE" && sensor.DeviceKind == "FANCONTROLLER"))
             .Where(sensor => string.IsNullOrEmpty(SensorProviderFilter) || string.Equals(sensor.Provider, SensorProviderFilter, StringComparison.OrdinalIgnoreCase))
             .Where(sensor => SensorQualityFilterIndex switch
             {
@@ -6023,6 +6121,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(AlertRuleMuteText));
         OnPropertyChanged(nameof(AlertRuleTargetText));
         OnPropertyChanged(nameof(AlertRuleUnitText));
+        OnPropertyChanged(nameof(AlertRuleEditorStatusText));
+        OnPropertyChanged(nameof(AlertRulesPersistenceText));
+        NotifySavedAlertRulesChanged();
     }
 
     private static bool TryParseFinite(string value, out double parsed) =>

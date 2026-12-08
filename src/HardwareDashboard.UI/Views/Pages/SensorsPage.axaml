@@ -19,8 +19,10 @@
                     <Button Content="{Binding Text[SensorClock]}" Classes="profile" Margin="0,2,4,2" Classes.active="{Binding IsSensorTypeClock}" Command="{Binding SelectSensorTypeFilterCommand}" CommandParameter="Clock" />
                     <Button Content="{Binding Text[SensorVoltage]}" Classes="profile" Margin="0,2,4,2" Classes.active="{Binding IsSensorTypeVoltage}" Command="{Binding SelectSensorTypeFilterCommand}" CommandParameter="Voltage" />
                     <Button Content="{Binding Text[SensorCurrent]}" Classes="profile" Margin="0,2,4,2" Classes.active="{Binding IsSensorTypeCurrent}" Command="{Binding SelectSensorTypeFilterCommand}" CommandParameter="Current" />
+                    <Button Content="{Binding Text[SensorDataSize]}" Classes="profile" Margin="0,2,4,2" Classes.active="{Binding IsSensorTypeDataSize}" Command="{Binding SelectSensorTypeFilterCommand}" CommandParameter="DataSize" />
+                    <Button Content="{Binding Text[SensorDataRate]}" Classes="profile" Margin="0,2,4,2" Classes.active="{Binding IsSensorTypeDataRate}" Command="{Binding SelectSensorTypeFilterCommand}" CommandParameter="DataRate" />
                     <TextBlock Text="{Binding Text[SensorDeviceFilter]}" Classes="mono muted" FontSize="12" Margin="13,7,9,7" />
-                    <ComboBox ItemsSource="{Binding SensorDeviceOptions}" SelectedIndex="{Binding SensorDeviceFilterIndex, Mode=TwoWay}" Width="110" Margin="0,2,4,2" />
+                    <ComboBox ItemsSource="{Binding SensorDeviceOptions}" SelectedIndex="{Binding SensorDeviceFilterIndex, Mode=TwoWay}" Width="118" Margin="0,2,4,2" />
                     <TextBlock Text="{Binding Text[SensorSourceFilter]}" Classes="mono muted" FontSize="12" Margin="13,7,7,7" />
                     <ComboBox ItemsSource="{Binding SensorProviderOptions}" SelectedItem="{Binding SensorProviderFilter, Mode=TwoWay}" PlaceholderText="{Binding Text[SensorAll]}" Width="155" Margin="0,2,4,2" />
                     <Button Content="{Binding Text[SensorClearSource]}" Classes="profile" Click="OnClearSensorProviderClick" Margin="0,2,4,2" />

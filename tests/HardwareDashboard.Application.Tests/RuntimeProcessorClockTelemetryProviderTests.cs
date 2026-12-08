@@ -41,6 +41,31 @@ public sealed class RuntimeProcessorClockTelemetryProviderTests
         Assert.Equal(ProviderHealth.Unavailable, Assert.Single(snapshot.Providers).Health);
     }
 
+    [Fact]
+    public async Task Capture_ExposesRaplPackageAndCorePowerAndPerThreadClocks()
+    {
+        using var provider = new RuntimeProcessorClockTelemetryProvider(
+            new FixedProbe(new ProcessorClockProbeResult(
+                3_980.5,
+                "PDH + Energy Meter test sample.",
+                PackagePowerWatts: 44.6,
+                CorePowerWatts: 38.2,
+                PerLogicalClocks:
+                [
+                    new LogicalProcessorClockSample("0,0", 0, 3_990.0, 137.4),
+                    new LogicalProcessorClockSample("0,1", 1, 3_971.0, 136.7),
+                ])),
+            new FixedTimeProvider(FixedNow));
+
+        var snapshot = await provider.CaptureAsync();
+
+        Assert.Equal(5, snapshot.Sensors.Count);
+        Assert.Equal(44.6, snapshot.Readings.Single(r => r.SensorId == RuntimeProcessorClockTelemetryProvider.CpuPackagePowerSensorId).Value);
+        Assert.Equal(38.2, snapshot.Readings.Single(r => r.SensorId == RuntimeProcessorClockTelemetryProvider.CpuCoresPowerSensorId).Value);
+        Assert.Equal(3_990.0, snapshot.Readings.Single(r => r.SensorId == RuntimeProcessorClockTelemetryProvider.ThreadClockSensorId(0)).Value);
+        Assert.Equal(3_971.0, snapshot.Readings.Single(r => r.SensorId == RuntimeProcessorClockTelemetryProvider.ThreadClockSensorId(1)).Value);
+    }
+
     private sealed class FixedProbe(ProcessorClockProbeResult result) : IProcessorClockTelemetryProbe
     {
         public ProcessorClockProbeResult Capture() => result;

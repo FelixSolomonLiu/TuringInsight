@@ -47,6 +47,18 @@
       <Setter Property="Foreground" Value="#061014" />
       <Setter Property="BorderBrush" Value="#50DDF8" />
     </Style>
+    <Style Selector="TextBlock.flyoutAlert">
+      <Setter Property="Foreground" Value="{StaticResource SharedHealthyBrush}" />
+    </Style>
+    <Style Selector="TextBlock.flyoutAlert.normal">
+      <Setter Property="Foreground" Value="{StaticResource SharedHealthyBrush}" />
+    </Style>
+    <Style Selector="TextBlock.flyoutAlert.warning">
+      <Setter Property="Foreground" Value="{StaticResource SharedWarningBrush}" />
+    </Style>
+    <Style Selector="TextBlock.flyoutAlert.critical">
+      <Setter Property="Foreground" Value="{StaticResource SharedCriticalBrush}" />
+    </Style>
   </Window.Styles>
 
   <!-- Tray Quick Control Center: lean 4-line glance + high-frequency quick toggles (distinct from edge QuickOverviewWindow). -->
@@ -88,7 +100,8 @@
           <Border Height="1" Background="#20323F" />
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="{Binding OverviewThermalHotspotText}" Classes="label" />
-            <TextBlock Grid.Column="1" Text="{Binding QuickOverviewAlertStateText}" Classes="mono" Foreground="{StaticResource SharedHealthyBrush}" />
+            <TextBlock Grid.Column="1" Text="{Binding QuickOverviewAlertStateText}" Classes="mono flyoutAlert"
+                       Classes.normal="{Binding IsAlertNormal}" Classes.warning="{Binding IsAlertWarning}" Classes.critical="{Binding IsAlertCritical}" />
           </Grid>
           <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsSystemDriveLowSpace}">
             <TextBlock Text="{Binding Text[QuickOverviewLowDisk]}" Classes="label" Foreground="#FFB020" />

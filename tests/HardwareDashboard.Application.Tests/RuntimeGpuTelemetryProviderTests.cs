@@ -224,6 +224,80 @@ public sealed class RuntimeGpuTelemetryProviderTests
         Assert.Equal(8.5, entry.EngineVideoEncodePercent);
     }
 
+    [Fact]
+    public void DeduplicateVirtualCloneAdapters_RemovesCounterlessIddCloneAndPreservesRealMultiGpu()
+    {
+        const ulong sixGib = 6UL * 1024 * 1024 * 1024;
+        var physical = new GpuAdapterTelemetry(
+            "luid-00000000-0000fb22",
+            "NVIDIA GeForce GTX 1660 SUPER",
+            "NVIDIA",
+            sixGib,
+            18.5,
+            1_200_000_000UL);
+        var iddClone = new GpuAdapterTelemetry(
+            "luid-00000000-00010533",
+            "NVIDIA GeForce GTX 1660 SUPER",
+            "NVIDIA",
+            sixGib,
+            null,
+            null,
+            "No counter.",
+            "No counter.");
+        var distinctSecondGpu = new GpuAdapterTelemetry(
+            "luid-00000000-00020001",
+            "Intel UHD Graphics 630",
+            "Intel",
+            0,
+            null,
+            null,
+            "No counter.",
+            "No counter.");
+
+        var deduped = WindowsGpuTelemetryProbe.DeduplicateVirtualCloneAdapters([physical, iddClone]);
+        Assert.Single(deduped);
+        Assert.Equal(physical.StableId, deduped[0].StableId);
+
+        var multiGpu = WindowsGpuTelemetryProbe.DeduplicateVirtualCloneAdapters([physical, iddClone, distinctSecondGpu]);
+        Assert.Equal(2, multiGpu.Count());
+    }
+
+    [Fact]
+    public async Task Capture_UsesExactNvmlVramExposesExtendedSensorsAndMarksEstimatedPower()
+    {
+        const ulong dxgiTruncated = 6_291_456_000UL;
+        const ulong exactSixGib = 6UL * 1024 * 1024 * 1024;
+        using var provider = new RuntimeGpuTelemetryProvider(
+            new FixedGpuProbe(new GpuTelemetryProbeResult(
+                [new GpuAdapterTelemetry("luid-1", "NVIDIA GeForce GTX 1660 SUPER", "NVIDIA", dxgiTruncated, 12.0, 900_000_000UL)],
+                Supplemental: new GpuSupplementalTelemetry(
+                    TemperatureCelsius: 51,
+                    PowerWatts: 7.3,
+                    GraphicsClockMegahertz: 300,
+                    FanPercent: 41,
+                    FanRpm: 1_291,
+                    MemoryClockMegahertz: 405,
+                    PowerLimitWatts: 125,
+                    Source: "NVIDIA NVML + NvAPI read-only",
+                    HotSpotTemperatureCelsius: 63.2,
+                    CoreVoltageVolts: 0.769,
+                    MemoryControllerLoadPercent: 4,
+                    BusInterfaceLoadPercent: 1,
+                    NvmlTotalMemoryBytes: exactSixGib,
+                    IsPowerEstimated: true))),
+            new FixedTimeProvider(FixedNow));
+
+        var snapshot = await provider.CaptureAsync();
+
+        AssertReading(snapshot, RuntimeGpuTelemetryProvider.DedicatedMemoryCapacitySensorId, exactSixGib, SensorQuality.Good);
+        AssertReading(snapshot, RuntimeGpuTelemetryProvider.GpuFanRpmSensorId, 1_291, SensorQuality.Good);
+        AssertReading(snapshot, RuntimeGpuTelemetryProvider.GpuHotSpotTemperatureSensorId, 63.2, SensorQuality.Good);
+        AssertReading(snapshot, RuntimeGpuTelemetryProvider.GpuCoreVoltageSensorId, 0.769, SensorQuality.Good);
+        AssertReading(snapshot, RuntimeGpuTelemetryProvider.GpuMemoryControllerLoadSensorId, 4, SensorQuality.Good);
+        AssertReading(snapshot, RuntimeGpuTelemetryProvider.GpuBusLoadSensorId, 1, SensorQuality.Good);
+        AssertReading(snapshot, RuntimeGpuTelemetryProvider.GpuPowerSensorId, 7.3, SensorQuality.Estimated);
+    }
+
     private static void AssertReading(
         HardwareSnapshot snapshot,
         string sensorId,

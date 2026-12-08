@@ -113,7 +113,7 @@
             </Border>
 
             <Border Grid.Column="1" Classes="panel" Padding="16">
-                <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="12">
+                <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10">
                     <StackPanel Spacing="4">
                         <TextBlock Text="{Binding Text[CustomAlertRules]}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding AlertRuleTargetText}" Classes="mono muted" FontSize="12" TextWrapping="Wrap" />
@@ -140,11 +140,35 @@
                         </Grid>
                         <CheckBox Content="{Binding Text[AlertEnabled]}" IsChecked="{Binding AlertRuleEnabled, Mode=TwoWay}" IsEnabled="{Binding HasAlertRuleTarget}" FontSize="12" />
                     </StackPanel>
-                    <WrapPanel Grid.Row="2">
-                        <Button Content="{Binding Text[AlertSave]}" Classes="profile" IsEnabled="{Binding HasAlertRuleTarget}" Command="{Binding SaveAlertRuleCommand}" Margin="0,0,7,4" />
-                        <Button Content="{Binding Text[AlertDelete]}" Classes="profile" IsEnabled="{Binding HasAlertRuleTarget}" Command="{Binding DeleteAlertRuleCommand}" Margin="0,0,7,4" />
-                        <Button Content="{Binding Text[AlertMuteHour]}" Classes="profile" IsEnabled="{Binding HasAlertRuleTarget}" Command="{Binding MuteAlertRuleOneHourCommand}" Margin="0,0,7,4" />
-                    </WrapPanel>
+                    <StackPanel Grid.Row="2" Spacing="6">
+                        <WrapPanel>
+                            <Button Content="{Binding Text[AlertSave]}" Classes="profile" IsEnabled="{Binding HasAlertRuleTarget}" Command="{Binding SaveAlertRuleCommand}" Margin="0,0,7,4" />
+                            <Button Content="{Binding Text[AlertDelete]}" Classes="profile" IsEnabled="{Binding HasAlertRuleTarget}" Command="{Binding DeleteAlertRuleCommand}" Margin="0,0,7,4" />
+                            <Button Content="{Binding Text[AlertMuteHour]}" Classes="profile" IsEnabled="{Binding HasAlertRuleTarget}" Command="{Binding MuteAlertRuleOneHourCommand}" Margin="0,0,7,4" />
+                        </WrapPanel>
+                        <TextBlock Text="{Binding AlertRuleStatusSummaryText}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="11" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Row="3" Spacing="6">
+                        <Border Height="1" Background="{StaticResource HairlineBrush}" />
+                        <TextBlock Text="{Binding Text[HistorySavedRulesTitle]}" Classes="kicker" FontSize="11" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding SavedAlertRuleItems}" IsVisible="{Binding HasSavedAlertRules}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SavedAlertRuleItemViewModel">
+                                    <Button Classes="profile" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,5" Padding="10,6"
+                                            Command="{Binding #HistoryPageRoot.DataContext.SelectSavedAlertRuleCommand}" CommandParameter="{Binding}">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="{Binding SensorName}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding ThresholdSummary}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{Binding StatusText}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="11" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding Text[HistoryNoSavedRules]}" IsVisible="{Binding HasNoSavedAlertRules}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                    </StackPanel>
                 </Grid>
             </Border>
         </controls:ResponsiveOverviewPanel>

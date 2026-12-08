@@ -168,6 +168,36 @@ public sealed class RuntimeLhmSensorSelectorTests
         Assert.DoesNotContain(catalog.Sensors, static sensor => sensor.Name == "Fan Control");
     }
 
+    [Fact]
+    public void Catalog_MapsStorageSmartLifeDataThroughputAndRejectsOverflowedData()
+    {
+        var capturedAt = new DateTimeOffset(2026, 9, 5, 13, 0, 0, TimeSpan.Zero);
+        var catalog = RuntimeLhmCatalog.Create(
+        [
+            Sensor("/nvme/0/level/0", "Available Spare", "Level", "Storage", 79),
+            Sensor("/nvme/0/data/1", "Data Written", "Data", "Storage", 85_827),
+            Sensor("/hdd/0/data/0", "Free Space", "Data", "Storage", 1.8446744E+10),
+            Sensor("/nvme/0/throughput/0", "Read Rate", "Throughput", "Storage", 12_500_000),
+            Sensor("/nvme/0/factor/0", "Power On Hours", "Factor", "Storage", 18_940),
+            Sensor("/ram/0/smalldata/0", "Memory Used", "SmallData", "Memory", 8_192),
+        ],
+        capturedAt);
+
+        Assert.Equal(5, catalog.Sensors.Count);
+        double? ReadingFor(string name)
+        {
+            var id = catalog.Sensors.Single(s => s.Name == name).Id;
+            return catalog.Readings.Single(r => r.SensorId == id).Value;
+        }
+
+        Assert.Equal(79d, ReadingFor("Available Spare"));
+        Assert.Equal(85_827_000_000_000d, ReadingFor("Data Written"));
+        Assert.Equal(12_500_000d, ReadingFor("Read Rate"));
+        Assert.Equal(18_940d, ReadingFor("Power On Hours"));
+        Assert.Equal(8_192_000_000d, ReadingFor("Memory Used"));
+        Assert.DoesNotContain(catalog.Sensors, static s => s.Name == "Free Space");
+    }
+
     private static RuntimeLhmSensor Sensor(
         string id,
         string name,

@@ -5,7 +5,7 @@
              xmlns:vm="using:HardwareDashboard.UI.ViewModels"
              x:Class="HardwareDashboard.UI.Views.Pages.ThermalPage"
              x:DataType="vm:MainViewModel">
-    <Grid RowDefinitions="Auto,*" RowSpacing="14" MinHeight="600">
+    <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14" MinHeight="600">
         <!-- Top: Dynamic All-Live Thermal Zones with REAL hardware limits (e.g. NVMe Warning 82°C / Critical 84°C) + Read-Only badge. -->
         <Border Classes="panel" Padding="16">
             <StackPanel Spacing="12">
@@ -144,5 +144,22 @@
                 </Grid>
             </Border>
         </controls:ResponsiveOverviewPanel>
+
+        <!-- Read-only motherboard / BIOS fan-control readiness diagnostic strip (no write sliders or fake curves). -->
+        <Border Grid.Row="2" Classes="panel" Padding="14,11" Background="{StaticResource PageAltBrush}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                <StackPanel Spacing="4">
+                    <WrapPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Text[FanControlReadinessTitle]}" Classes="kicker" Margin="0,0,12,0" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding FanControlDeviceText}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="11" Margin="0,0,12,0" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding FanControlReadinessText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
+                    </WrapPanel>
+                    <TextBlock Text="{Binding FanControlDriverText}" Classes="mono dim" FontSize="11" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Grid.Column="1" Background="{StaticResource PanelDeepBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="5" Padding="10,4" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Text[Locked]}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="11" />
+                </Border>
+            </Grid>
+        </Border>
     </Grid>
 </UserControl>

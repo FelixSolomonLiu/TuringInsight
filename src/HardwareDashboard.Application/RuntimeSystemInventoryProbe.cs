@@ -152,7 +152,7 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var adapters = new List<NetworkAdapterInventory>();
+        var adapters = new List<(NetworkAdapterInventory Item, bool IsVirtual)>();
         foreach (var networkInterface in NetworkInterface.GetAllNetworkInterfaces())
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -166,9 +166,14 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                     continue;
                 }
 
-                var name = string.IsNullOrWhiteSpace(networkInterface.Name)
-                    ? networkInterface.Description
-                    : networkInterface.Name;
+                var rawName = networkInterface.Name ?? string.Empty;
+                var rawDesc = networkInterface.Description ?? string.Empty;
+                if (IsNdisFilterPseudoInterface(rawName) || IsNdisFilterPseudoInterface(rawDesc))
+                {
+                    continue;
+                }
+
+                var name = string.IsNullOrWhiteSpace(rawName) ? rawDesc : rawName;
                 if (string.IsNullOrWhiteSpace(name))
                 {
                     continue;
@@ -178,7 +183,7 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                 try
                 {
                     var reportedSpeed = networkInterface.Speed;
-                    if (reportedSpeed > 0)
+                    if (reportedSpeed > 0 && reportedSpeed < 1_000_000_000_000L)
                     {
                         speed = reportedSpeed;
                     }
@@ -189,7 +194,8 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                     // Link speed is optional; the active adapter itself is still useful.
                 }
 
-                adapters.Add(new NetworkAdapterInventory(name, NetworkAdapterState.Up, speed));
+                var isVirtual = IsVirtualNetworkAdapter(rawName, rawDesc);
+                adapters.Add((new NetworkAdapterInventory(name, NetworkAdapterState.Up, speed), isVirtual));
             }
             catch (Exception exception) when (
                 exception is NetworkInformationException or InvalidOperationException)
@@ -199,8 +205,39 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
         }
 
         return adapters
-            .OrderBy(static adapter => adapter.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static entry => entry.IsVirtual ? 1 : 0)
+            .ThenByDescending(static entry => entry.Item.SpeedBitsPerSecond ?? 0)
+            .ThenBy(static entry => entry.Item.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(static entry => entry.Item)
             .ToArray();
+    }
+
+    private static bool IsNdisFilterPseudoInterface(string text) =>
+        !string.IsNullOrWhiteSpace(text) &&
+        (text.Contains("Filter Driver", StringComparison.OrdinalIgnoreCase) ||
+         text.Contains("Npcap Packet Driver", StringComparison.OrdinalIgnoreCase) ||
+         text.Contains("QoS Packet Scheduler", StringComparison.OrdinalIgnoreCase) ||
+         text.Contains("LightWeight Filter", StringComparison.OrdinalIgnoreCase) ||
+         text.Contains("Virtual Switch Extension", StringComparison.OrdinalIgnoreCase) ||
+         text.Contains("-WFP ", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsVirtualNetworkAdapter(string name, string description)
+    {
+        var combined = $"{name} {description}";
+        return combined.Contains("Mihomo", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("singbox", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("WireGuard", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("Meta Tunnel", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("Clash", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("vEthernet", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("vSwitch", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("VMware", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("VirtualBox", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("TAP-", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("TUN", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("本地连接*", StringComparison.OrdinalIgnoreCase) ||
+               combined.Contains("Local Area Connection*", StringComparison.OrdinalIgnoreCase);
     }
 
     // Every System.Management call below is protected by the explicit Windows guard.
@@ -215,11 +252,11 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
             return [];
         }
 
-        var entries = new List<HardwareInventoryEntry>();
+        var entries = new List<(HardwareInventoryEntry Entry, int SortPriority)>();
 
         AddWindowsManagementRows(
             @"root\cimv2",
-            "SELECT Name, Manufacturer, SocketDesignation, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed, L2CacheSize, L3CacheSize FROM Win32_Processor",
+            "SELECT Name, Manufacturer, SocketDesignation, NumberOfCores, NumberOfLogicalProcessors, MaxClockSpeed, L2CacheSize, L3CacheSize, VirtualizationFirmwareEnabled FROM Win32_Processor",
             cancellationToken,
             row =>
             {
@@ -235,21 +272,21 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                 AddNamedDetail(details, "Cores", ManagementUInt64(row, "NumberOfCores")?.ToString(CultureInfo.InvariantCulture));
                 AddNamedDetail(details, "Threads", ManagementUInt64(row, "NumberOfLogicalProcessors")?.ToString(CultureInfo.InvariantCulture));
                 var maxClock = ManagementUInt64(row, "MaxClockSpeed");
-                if (maxClock is > 0)
+                details.Add(maxClock is > 0
+                    ? $"Max frequency: {maxClock.Value.ToString(CultureInfo.InvariantCulture)} MHz"
+                    : "Max frequency: --");
+                AddCacheDetail(details, "L2", ManagementUInt64(row, "L2CacheSize"));
+                AddCacheDetail(details, "L3", ManagementUInt64(row, "L3CacheSize"));
+                var virt = ManagementBoolean(row, "VirtualizationFirmwareEnabled");
+                if (virt.HasValue)
                 {
-                    details.Add($"Max frequency: {maxClock.Value.ToString(CultureInfo.InvariantCulture)} MHz");
+                    details.Add($"Virtualization: {(virt.Value ? "Enabled" : "Disabled")}");
                 }
-                else
-                {
-                    details.Add("Max frequency: --");
-                }
-                AddKilobyteDetail(details, "L2", ManagementUInt64(row, "L2CacheSize"));
-                AddKilobyteDetail(details, "L3", ManagementUInt64(row, "L3CacheSize"));
 
-                return new HardwareInventoryEntry(
+                return (new HardwareInventoryEntry(
                     HardwareInventoryCategory.Processor,
                     name,
-                    JoinDetails(details));
+                    JoinDetails(details)), 0);
             },
             entries);
 
@@ -260,83 +297,114 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
             row =>
             {
                 var name = JoinNonEmpty(ManagementText(row, "Manufacturer"), ManagementText(row, "Product"));
-                return name is null ? null : new HardwareInventoryEntry(
-                    HardwareInventoryCategory.Motherboard, name,
-                    $"Board version: {ManagementText(row, "Version") ?? "--"}");
+                return name is null ? null : (new HardwareInventoryEntry(
+                    HardwareInventoryCategory.Motherboard,
+                    name,
+                    $"Board version: {ManagementText(row, "Version") ?? "--"}"), 0);
             },
             entries);
 
         AddWindowsManagementRows(
             @"root\cimv2",
-            "SELECT Manufacturer, SMBIOSBIOSVersion FROM Win32_BIOS",
+            "SELECT Manufacturer, SMBIOSBIOSVersion, ReleaseDate, SMBIOSMajorVersion, SMBIOSMinorVersion FROM Win32_BIOS",
             cancellationToken,
             row =>
             {
                 var version = ManagementText(row, "SMBIOSBIOSVersion");
-                return version is null
-                    ? null
-                    : new HardwareInventoryEntry(
-                        HardwareInventoryCategory.Motherboard,
-                        $"BIOS {version}",
-                        ManagementText(row, "Manufacturer"));
+                if (version is null)
+                {
+                    return null;
+                }
+
+                var biosDetails = new List<string>();
+                var vendor = ManagementText(row, "Manufacturer");
+                if (vendor is not null)
+                {
+                    biosDetails.Add($"Vendor: {vendor}");
+                }
+
+                var releaseDate = ParseWmiDate(ManagementText(row, "ReleaseDate"));
+                if (releaseDate is not null)
+                {
+                    biosDetails.Add($"BIOS date: {releaseDate}");
+                }
+
+                var smMajor = ManagementUInt64(row, "SMBIOSMajorVersion");
+                var smMinor = ManagementUInt64(row, "SMBIOSMinorVersion");
+                if (smMajor is > 0)
+                {
+                    biosDetails.Add($"SMBIOS: {smMajor}.{smMinor ?? 0}");
+                }
+
+                return (new HardwareInventoryEntry(
+                    HardwareInventoryCategory.Motherboard,
+                    $"BIOS {version}",
+                    JoinDetails(biosDetails)), 1);
             },
             entries);
 
+        var (totalMemorySlots, maxSupportedMemoryBytes) = ReadMemoryArraySummary(cancellationToken);
+        var populatedMemoryModules = CountWmiRows(@"root\cimv2", "SELECT Capacity FROM Win32_PhysicalMemory", cancellationToken);
+
         AddWindowsManagementRows(
             @"root\cimv2",
-            "SELECT Manufacturer, PartNumber, Capacity, ConfiguredClockSpeed, Speed, SMBIOSMemoryType, DeviceLocator, BankLabel FROM Win32_PhysicalMemory",
+            "SELECT Manufacturer, PartNumber, Capacity, ConfiguredClockSpeed, Speed, SMBIOSMemoryType, FormFactor, ConfiguredVoltage, DeviceLocator, BankLabel FROM Win32_PhysicalMemory",
             cancellationToken,
             row =>
             {
-                var manufacturer = ManagementText(row, "Manufacturer");
+                var manufacturer = NormalizeMemoryManufacturer(ManagementText(row, "Manufacturer"));
                 var partNumber = ManagementText(row, "PartNumber");
                 var capacity = ManagementUInt64(row, "Capacity");
                 var configuredSpeed = ManagementUInt64(row, "ConfiguredClockSpeed") ?? ManagementUInt64(row, "Speed");
                 var memoryType = MemoryTypeText(ManagementUInt64(row, "SMBIOSMemoryType"));
+                var formFactor = MemoryFormFactorText(ManagementUInt64(row, "FormFactor"));
+                var voltageMv = ManagementUInt64(row, "ConfiguredVoltage");
                 var name = JoinNonEmpty(manufacturer, partNumber) ?? "Memory module";
                 var details = new List<string>();
                 AddNamedDetail(details, "Slot", ManagementText(row, "DeviceLocator"));
                 AddNamedDetail(details, "Bank", ManagementText(row, "BankLabel"));
-                if (capacity is > 0)
+                if (totalMemorySlots > 0 && populatedMemoryModules > 0)
                 {
-                    details.Add($"Capacity: {FormatCapacity(capacity.Value)}");
+                    details.Add($"Slots: {populatedMemoryModules} / {totalMemorySlots}");
                 }
-                else
+
+                details.Add(capacity is > 0 ? $"Capacity: {FormatCapacity(capacity.Value)}" : "Capacity: --");
+                details.Add(memoryType is not null ? $"Memory type: {memoryType}" : "Memory type: --");
+                if (formFactor is not null)
                 {
-                    details.Add("Capacity: --");
+                    details.Add($"Form factor: {formFactor}");
                 }
-                if (memoryType is not null)
-                {
-                    details.Add($"Memory type: {memoryType}");
-                }
-                else
-                {
-                    details.Add("Memory type: --");
-                }
-                if (configuredSpeed is > 0)
-                {
-                    details.Add($"Configured speed: {configuredSpeed.Value.ToString(CultureInfo.InvariantCulture)} MT/s");
-                }
-                else
-                {
-                    details.Add("Configured speed: --");
-                }
+
+                details.Add(configuredSpeed is > 0
+                    ? $"Configured speed: {configuredSpeed.Value.ToString(CultureInfo.InvariantCulture)} MT/s"
+                    : "Configured speed: --");
                 var ratedSpeed = ManagementUInt64(row, "Speed");
                 if (ratedSpeed is > 0 && ratedSpeed != configuredSpeed)
                 {
-                    details.Add($"Rated {ratedSpeed.Value.ToString(CultureInfo.InvariantCulture)} MT/s");
+                    details.Add($"Rated speed: {ratedSpeed.Value.ToString(CultureInfo.InvariantCulture)} MT/s");
                 }
 
-                return new HardwareInventoryEntry(
+                if (voltageMv is >= 500 and <= 5_000)
+                {
+                    details.Add($"Voltage: {(voltageMv.Value / 1000d).ToString("0.00", CultureInfo.InvariantCulture)} V");
+                }
+
+                if (maxSupportedMemoryBytes > 0)
+                {
+                    details.Add($"Board max: {FormatCapacity(maxSupportedMemoryBytes)}");
+                }
+
+                return (new HardwareInventoryEntry(
                     HardwareInventoryCategory.Memory,
                     name,
-                    JoinDetails(details));
+                    JoinDetails(details)), 0);
             },
             entries);
 
+        var registryVramByAdapter = ReadRegistryGpuMemorySizes();
         AddWindowsManagementRows(
             @"root\cimv2",
-            "SELECT Name, VideoProcessor, AdapterCompatibility, DriverVersion, CurrentHorizontalResolution, CurrentVerticalResolution, CurrentRefreshRate FROM Win32_VideoController",
+            "SELECT Name, VideoProcessor, AdapterCompatibility, AdapterRAM, DriverVersion, DriverDate, CurrentHorizontalResolution, CurrentVerticalResolution, CurrentRefreshRate FROM Win32_VideoController",
             cancellationToken,
             row =>
             {
@@ -346,31 +414,52 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                     return null;
                 }
 
+                var vendor = ManagementText(row, "AdapterCompatibility");
+                var isVirtualDisplay = IsVirtualDisplayAdapter(name, vendor);
                 var details = new List<string>();
-                AddNamedDetail(details, "Vendor", ManagementText(row, "AdapterCompatibility"));
+                AddNamedDetail(details, "Vendor", vendor);
+                var vramBytes = ResolveAdapterVramBytes(name, ManagementUInt64(row, "AdapterRAM"), registryVramByAdapter);
+                if (vramBytes is > 0)
+                {
+                    details.Add($"VRAM: {FormatCapacity(vramBytes.Value)}");
+                }
+
                 AddNamedDetail(details, "Driver", ManagementText(row, "DriverVersion"));
+                var driverDate = ParseWmiDate(ManagementText(row, "DriverDate"));
+                if (driverDate is not null)
+                {
+                    details.Add($"Driver date: {driverDate}");
+                }
+
                 var width = ManagementUInt64(row, "CurrentHorizontalResolution");
                 var height = ManagementUInt64(row, "CurrentVerticalResolution");
                 if (width is > 0 && height is > 0)
                 {
                     details.Add($"Output: {width} × {height}");
                 }
+                else if (isVirtualDisplay)
+                {
+                    details.Add("Role: Virtual display");
+                }
                 else
                 {
-                    details.Add("Output --");
+                    details.Add("Output: Standby");
                 }
+
                 var refresh = ManagementUInt64(row, "CurrentRefreshRate");
                 if (refresh is > 1 && refresh != uint.MaxValue)
                 {
                     details.Add($"Refresh rate: {refresh} Hz");
                 }
-                return new HardwareInventoryEntry(HardwareInventoryCategory.Graphics, name, JoinDetails(details));
+
+                return (new HardwareInventoryEntry(HardwareInventoryCategory.Graphics, name, JoinDetails(details)), isVirtualDisplay ? 1 : 0);
             },
             entries);
 
+        var monitorSizesByInstance = ReadMonitorPhysicalSizes(cancellationToken);
         AddWindowsManagementRows(
             @"root\wmi",
-            "SELECT UserFriendlyName, ManufacturerName, YearOfManufacture, WeekOfManufacture FROM WmiMonitorID WHERE Active = True",
+            "SELECT InstanceName, UserFriendlyName, ManufacturerName, YearOfManufacture, WeekOfManufacture FROM WmiMonitorID WHERE Active = True",
             cancellationToken,
             row =>
             {
@@ -379,19 +468,30 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                 if (name is null) return null;
                 var details = new List<string>();
                 AddNamedDetail(details, "Vendor", manufacturer);
+                var instanceName = ManagementText(row, "InstanceName");
+                if (instanceName is not null && monitorSizesByInstance.TryGetValue(instanceName, out var sizeText))
+                {
+                    details.Add($"Screen size: {sizeText}");
+                }
+
                 var year = ManagementUInt64(row, "YearOfManufacture");
                 var week = ManagementUInt64(row, "WeekOfManufacture");
                 if (year is >= 1990 and <= 2100)
                 {
-                    details.Add(week is >= 1 and <= 53 ? $"Manufactured {year}, week {week}" : $"Manufactured {year}");
+                    details.Add(week is >= 1 and <= 53
+                        ? $"Manufactured: {year}, week {week}"
+                        : $"Manufactured: {year}");
                 }
-                return new HardwareInventoryEntry(HardwareInventoryCategory.Display, name, JoinDetails(details));
+                return (new HardwareInventoryEntry(HardwareInventoryCategory.Display, name, JoinDetails(details)), 0);
             },
             entries);
 
+        var storageMetaByIndex = ReadPhysicalDiskMetadata(cancellationToken);
+        var driveLettersByIndex = ReadDiskDriveLetters(cancellationToken);
+
         AddWindowsManagementRows(
             @"root\cimv2",
-            "SELECT Model, Size, InterfaceType, MediaType, FirmwareRevision, Partitions FROM Win32_DiskDrive",
+            "SELECT Index, Model, Size, InterfaceType, MediaType, FirmwareRevision, Partitions FROM Win32_DiskDrive",
             cancellationToken,
             row =>
             {
@@ -401,30 +501,58 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                     return null;
                 }
 
+                var index = ManagementUInt64(row, "Index");
                 var details = new List<string>();
                 var size = ManagementUInt64(row, "Size");
                 if (size is > 0)
                 {
                     details.Add($"Capacity: {FormatCapacity(size.Value)}");
                 }
-                var interfaceType = ManagementText(row, "InterfaceType");
-                if (interfaceType is not null)
+
+                StorageDiskMeta? meta = null;
+                if (index.HasValue && storageMetaByIndex.TryGetValue((int)index.Value, out var foundMeta))
                 {
-                    details.Add($"Interface: {interfaceType}");
+                    meta = foundMeta;
                 }
-                var mediaType = ManagementText(row, "MediaType");
-                if (mediaType is not null)
+
+                var bus = meta?.BusType ?? NormalizeLegacyDiskInterface(ManagementText(row, "InterfaceType"), model);
+                if (bus is not null)
                 {
-                    details.Add($"Media type: {mediaType}");
+                    details.Add($"Bus: {bus}");
                 }
+
+                var media = meta?.MediaType ?? NormalizeLegacyMediaType(ManagementText(row, "MediaType"), bus);
+                if (media is not null)
+                {
+                    details.Add($"Media type: {media}");
+                }
+
+                if (index.HasValue && driveLettersByIndex.TryGetValue((int)index.Value, out var letters) && letters.Length > 0)
+                {
+                    details.Add($"Volumes: {letters}");
+                }
+
+                if (meta?.HealthStatus is not null)
+                {
+                    details.Add($"Health: {meta.HealthStatus}");
+                }
+
+                if (meta?.PowerOnHours is > 0)
+                {
+                    details.Add($"Power-on hours: {meta.PowerOnHours.Value.ToString(CultureInfo.InvariantCulture)} h");
+                }
+
                 AddNamedDetail(details, "Firmware", ManagementText(row, "FirmwareRevision"));
                 var partitions = ManagementUInt64(row, "Partitions");
                 if (partitions is > 0) details.Add($"Partitions: {partitions}");
 
-                return new HardwareInventoryEntry(
+                var isSystemDisk = index.HasValue &&
+                                   driveLettersByIndex.TryGetValue((int)index.Value, out var vol) &&
+                                   vol.Contains("C:", StringComparison.OrdinalIgnoreCase);
+                return (new HardwareInventoryEntry(
                     HardwareInventoryCategory.Storage,
                     model,
-                    JoinDetails(details));
+                    JoinDetails(details)), isSystemDisk ? 0 : 1);
             },
             entries);
 
@@ -435,18 +563,22 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
             row =>
             {
                 var name = ManagementText(row, "Name");
-                return name is null
-                    ? null
-                    : new HardwareInventoryEntry(
-                        HardwareInventoryCategory.Audio,
-                        name,
-                        JoinNonEmpty(ManagementText(row, "Manufacturer"), ManagementText(row, "ProductName"), ManagementText(row, "Status")));
+                if (name is null) return null;
+                var audioDetails = new List<string>();
+                var vendor = ManagementText(row, "Manufacturer");
+                if (vendor is not null) audioDetails.Add($"Vendor: {vendor}");
+                var status = ManagementText(row, "Status");
+                if (status is not null) audioDetails.Add($"Status: {status}");
+                return (new HardwareInventoryEntry(
+                    HardwareInventoryCategory.Audio,
+                    name,
+                    JoinDetails(audioDetails)), 0);
             },
             entries);
 
         AddWindowsManagementRows(
             @"root\cimv2",
-            "SELECT Name, Manufacturer, AdapterType, Speed, NetEnabled FROM Win32_NetworkAdapter WHERE PhysicalAdapter = True",
+            "SELECT Name, NetConnectionID, Manufacturer, AdapterType, Speed, NetEnabled FROM Win32_NetworkAdapter WHERE PhysicalAdapter = True",
             cancellationToken,
             row =>
             {
@@ -456,26 +588,38 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                     return null;
                 }
 
+                var connId = ManagementText(row, "NetConnectionID");
+                var vendor = ManagementText(row, "Manufacturer");
+                var isVirtual = IsVirtualNetworkAdapter(connId ?? string.Empty, $"{name} {vendor}");
                 var details = new List<string>();
-                AddNamedDetail(details, "Vendor", ManagementText(row, "Manufacturer"));
+                if (connId is not null)
+                {
+                    details.Add($"Connection: {connId}");
+                }
+
+                AddNamedDetail(details, "Vendor", vendor);
                 var adapterType = ManagementText(row, "AdapterType");
                 if (adapterType is not null)
                 {
-                    details.Add(adapterType);
+                    details.Add($"Adapter type: {adapterType}");
                 }
+
                 var speed = ManagementUInt64(row, "Speed");
-                if (speed is > 0)
+                if (speed is > 0 and < 1_000_000_000_000UL)
                 {
-                    details.Add(FormatLinkSpeed((long)Math.Min(speed.Value, (ulong)long.MaxValue)));
+                    details.Add($"Link speed: {FormatLinkSpeed((long)Math.Min(speed.Value, (ulong)long.MaxValue))}");
                 }
+
                 details.Add(ManagementBoolean(row, "NetEnabled") switch
                 {
-                    true => "enabled", false => "disabled", null => "state unavailable",
+                    true => "Status: Enabled",
+                    false => "Status: Disabled",
+                    null => "Status: Unknown",
                 });
-                return new HardwareInventoryEntry(
+                return (new HardwareInventoryEntry(
                     HardwareInventoryCategory.Network,
                     name,
-                    JoinDetails(details));
+                    JoinDetails(details)), isVirtual ? 1 : 0);
             },
             entries);
 
@@ -497,13 +641,15 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                 var status = ManagementText(row, "Status");
                 if (manufacturer is not null) AddNamedDetail(details, "Vendor", manufacturer);
                 if (status is not null) AddNamedDetail(details, "Status", status);
-                return new HardwareInventoryEntry(category, name, JoinDetails(details));
+                return (new HardwareInventoryEntry(category, name, JoinDetails(details)), 0);
             }, entries);
         }
 
         return entries
-            .OrderBy(static entry => entry.Category)
-            .ThenBy(static entry => entry.Name, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static item => item.Entry.Category)
+            .ThenBy(static item => item.SortPriority)
+            .ThenBy(static item => item.Entry.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(static item => item.Entry)
             .ToArray();
     }
 
@@ -526,8 +672,8 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
         string namespacePath,
         string query,
         CancellationToken cancellationToken,
-        Func<ManagementBaseObject, HardwareInventoryEntry?> projector,
-        ICollection<HardwareInventoryEntry> destination)
+        Func<ManagementBaseObject, (HardwareInventoryEntry Entry, int SortPriority)?> projector,
+        ICollection<(HardwareInventoryEntry Entry, int SortPriority)> destination)
     {
         try
         {
@@ -541,7 +687,7 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                     var entry = projector(row);
                     if (entry is not null)
                     {
-                        destination.Add(entry);
+                        destination.Add(entry.Value);
                     }
                 }
             }
@@ -559,14 +705,419 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
         }
     }
 
+    private sealed record StorageDiskMeta(
+        string? BusType,
+        string? MediaType,
+        string? HealthStatus,
+        ulong? PowerOnHours);
+
+    private static (int TotalSlots, ulong MaxCapacityBytes) ReadMemoryArraySummary(CancellationToken cancellationToken)
+    {
+        var slots = 0;
+        ulong maxBytes = 0;
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(
+                @"root\cimv2",
+                "SELECT MemoryDevices, MaxCapacity, MaxCapacityEx FROM Win32_PhysicalMemoryArray WHERE Use = 3");
+            using var results = searcher.Get();
+            foreach (ManagementBaseObject row in results)
+            {
+                using (row)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var dev = ManagementUInt64(row, "MemoryDevices");
+                    if (dev is > 0 and <= 128)
+                    {
+                        slots += (int)dev.Value;
+                    }
+
+                    var capExKb = ManagementUInt64(row, "MaxCapacityEx") ?? ManagementUInt64(row, "MaxCapacity");
+                    if (capExKb is > 0 and < 1_000_000_000UL)
+                    {
+                        maxBytes += capExKb.Value * 1024UL;
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Optional SMBIOS memory array metadata.
+        }
+
+        return (slots, maxBytes);
+    }
+
+    private static int CountWmiRows(string namespacePath, string query, CancellationToken cancellationToken)
+    {
+        var count = 0;
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(namespacePath, query);
+            using var results = searcher.Get();
+            foreach (ManagementBaseObject row in results)
+            {
+                using (row)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    count++;
+                }
+            }
+        }
+        catch
+        {
+            return 0;
+        }
+
+        return count;
+    }
+
+    private static Dictionary<string, ulong> ReadRegistryGpuMemorySizes()
+    {
+        var map = new Dictionary<string, ulong>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using var displayClass = Registry.LocalMachine.OpenSubKey(
+                @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
+            if (displayClass is null)
+            {
+                return map;
+            }
+
+            foreach (var subName in displayClass.GetSubKeyNames())
+            {
+                if (subName.Length != 4 || !char.IsDigit(subName[0]))
+                {
+                    continue;
+                }
+
+                using var sub = displayClass.OpenSubKey(subName);
+                var desc = sub?.GetValue("DriverDesc") as string;
+                if (string.IsNullOrWhiteSpace(desc))
+                {
+                    continue;
+                }
+
+                ulong bytes = 0;
+                var qw = sub?.GetValue("HardwareInformation.qwMemorySize");
+                if (qw is long l && l > 0)
+                {
+                    bytes = (ulong)l;
+                }
+                else if (qw is byte[] arr && arr.Length >= 8)
+                {
+                    bytes = BitConverter.ToUInt64(arr, 0);
+                }
+
+                if (bytes > 0)
+                {
+                    map[desc.Trim()] = Math.Max(map.GetValueOrDefault(desc.Trim()), bytes);
+                }
+            }
+        }
+        catch
+        {
+            // Optional 64-bit VRAM size lookup.
+        }
+
+        return map;
+    }
+
+    private static ulong? ResolveAdapterVramBytes(
+        string adapterName,
+        ulong? wmiAdapterRam,
+        IReadOnlyDictionary<string, ulong> registryVram)
+    {
+        if (registryVram.TryGetValue(adapterName, out var exactBytes) && exactBytes > 0)
+        {
+            return exactBytes;
+        }
+
+        // Win32_VideoController.AdapterRAM is uint32 and saturates at ~4 GiB (4293918720).
+        return wmiAdapterRam is > 0 and < 4_290_000_000UL ? wmiAdapterRam : null;
+    }
+
+    private static bool IsVirtualDisplayAdapter(string name, string? vendor)
+    {
+        var text = $"{name} {vendor}";
+        return text.Contains("OrayIdd", StringComparison.OrdinalIgnoreCase) ||
+               text.Contains("Parsec", StringComparison.OrdinalIgnoreCase) ||
+               text.Contains("Virtual Display", StringComparison.OrdinalIgnoreCase) ||
+               text.Contains("Indirect Display", StringComparison.OrdinalIgnoreCase) ||
+               text.Contains("Basic Display", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static Dictionary<string, string> ReadMonitorPhysicalSizes(CancellationToken cancellationToken)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(
+                @"root\wmi",
+                "SELECT InstanceName, MaxHorizontalImageSize, MaxVerticalImageSize FROM WmiMonitorBasicDisplayParams WHERE Active = True");
+            using var results = searcher.Get();
+            foreach (ManagementBaseObject row in results)
+            {
+                using (row)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var instance = ManagementText(row, "InstanceName");
+                    var widthCm = ManagementUInt64(row, "MaxHorizontalImageSize");
+                    var heightCm = ManagementUInt64(row, "MaxVerticalImageSize");
+                    if (instance is not null && widthCm is >= 15 and <= 250 && heightCm is >= 10 and <= 160)
+                    {
+                        var diagInches = Math.Sqrt(widthCm.Value * widthCm.Value + heightCm.Value * heightCm.Value) / 2.54d;
+                        map[instance] = $"{diagInches:0.0}\" ({widthCm} × {heightCm} cm)";
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Optional EDID physical display dimensions.
+        }
+
+        return map;
+    }
+
+    private static Dictionary<int, StorageDiskMeta> ReadPhysicalDiskMetadata(CancellationToken cancellationToken)
+    {
+        var map = new Dictionary<int, StorageDiskMeta>();
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(
+                @"root\Microsoft\Windows\Storage",
+                "SELECT * FROM MSFT_PhysicalDisk");
+            using var results = searcher.Get();
+            foreach (ManagementObject disk in results)
+            {
+                using (disk)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var idText = ManagementText(disk, "DeviceId");
+                    if (!int.TryParse(idText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var diskIndex))
+                    {
+                        continue;
+                    }
+
+                    var bus = ManagementUInt64(disk, "BusType") switch
+                    {
+                        17 => "NVMe",
+                        11 => "SATA",
+                        10 => "SAS",
+                        8 => "RAID",
+                        7 => "USB",
+                        3 => "ATA",
+                        1 => "SCSI",
+                        _ => null,
+                    };
+                    var media = ManagementUInt64(disk, "MediaType") switch
+                    {
+                        4 => "SSD",
+                        3 => "HDD",
+                        5 => "SCM",
+                        _ => null,
+                    };
+                    var health = ManagementUInt64(disk, "HealthStatus") switch
+                    {
+                        0 => "Healthy",
+                        1 => "Warning",
+                        2 => "Unhealthy",
+                        _ => null,
+                    };
+
+                    ulong? hours = null;
+                    try
+                    {
+                        using var related = disk.GetRelated("MSFT_StorageReliabilityCounter");
+                        if (related is not null)
+                        {
+                            foreach (ManagementBaseObject rel in related)
+                            {
+                                using (rel)
+                                {
+                                    hours ??= ManagementUInt64(rel, "PowerOnHours");
+                                }
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        // Optional reliability association.
+                    }
+
+                    map[diskIndex] = new StorageDiskMeta(bus, media, health, hours);
+                }
+            }
+        }
+        catch
+        {
+            // Optional Windows Storage WMI enrichment.
+        }
+
+        return map;
+    }
+
+    private static Dictionary<int, string> ReadDiskDriveLetters(CancellationToken cancellationToken)
+    {
+        var map = new Dictionary<int, string>();
+        try
+        {
+            using var searcher = new ManagementObjectSearcher(
+                @"root\cimv2",
+                "SELECT * FROM Win32_DiskDrive");
+            using var drives = searcher.Get();
+            foreach (ManagementObject drive in drives)
+            {
+                using (drive)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var idx = ManagementUInt64(drive, "Index");
+                    if (!idx.HasValue)
+                    {
+                        continue;
+                    }
+
+                    var letters = new List<string>();
+                    using var partitions = drive.GetRelated("Win32_DiskPartition");
+                    if (partitions is not null)
+                    {
+                        foreach (ManagementObject part in partitions)
+                        {
+                            using (part)
+                            {
+                                using var logicals = part.GetRelated("Win32_LogicalDisk");
+                                if (logicals is null)
+                                {
+                                    continue;
+                                }
+
+                                foreach (ManagementBaseObject logical in logicals)
+                                {
+                                    using (logical)
+                                    {
+                                        var letter = ManagementText(logical, "DeviceID");
+                                        if (!string.IsNullOrWhiteSpace(letter))
+                                        {
+                                            letters.Add(letter);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (letters.Count > 0)
+                    {
+                        map[(int)idx.Value] = string.Join(", ", letters.OrderBy(static x => x, StringComparer.OrdinalIgnoreCase));
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Optional drive-to-volume association.
+        }
+
+        return map;
+    }
+
+    private static string? NormalizeLegacyDiskInterface(string? raw, string model)
+    {
+        if (model.Contains("NVMe", StringComparison.OrdinalIgnoreCase))
+        {
+            return "NVMe";
+        }
+
+        return raw switch
+        {
+            "IDE" => "SATA",
+            _ => raw,
+        };
+    }
+
+    private static string? NormalizeLegacyMediaType(string? raw, string? bus)
+    {
+        if (string.Equals(bus, "NVMe", StringComparison.OrdinalIgnoreCase))
+        {
+            return "SSD";
+        }
+
+        if (raw is not null && raw.Contains("Fixed hard disk", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Fixed drive";
+        }
+
+        return raw;
+    }
+
+    private static string? ParseWmiDate(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw) || raw.Length < 8)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < 8; i++)
+        {
+            if (!char.IsAsciiDigit(raw[i]))
+            {
+                return null;
+            }
+        }
+
+        return $"{raw[..4]}-{raw[4..6]}-{raw[6..8]}";
+    }
+
+    private static string? NormalizeMemoryManufacturer(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var trimmed = raw.Trim();
+        return trimmed.ToUpperInvariant() switch
+        {
+            "0875" => "Jiahe Jinwei (0875)",
+            "80AD" or "00AD" => "SK Hynix",
+            "80CE" or "00CE" => "Samsung",
+            "802C" or "002C" => "Micron",
+            "0198" or "7F98" => "Kingston",
+            "04CB" => "ADATA",
+            "029E" => "Corsair",
+            "04CD" => "G.Skill",
+            "859B" => "Crucial",
+            "0B03" => "CXMT",
+            "0710" => "KingBank",
+            _ => trimmed,
+        };
+    }
+
+    private static string? MemoryFormFactorText(ulong? value) => value switch
+    {
+        8 => "DIMM",
+        12 => "SODIMM",
+        13 => "SRIMM",
+        _ => null,
+    };
+
+    private static void AddCacheDetail(List<string> details, string label, ulong? kibibytes)
+    {
+        if (kibibytes is not > 0)
+        {
+            details.Add($"{label}: --");
+            return;
+        }
+
+        details.Add(kibibytes.Value >= 1024
+            ? $"{label}: {(kibibytes.Value / 1024d).ToString("0.#", CultureInfo.InvariantCulture)} MiB"
+            : $"{label}: {kibibytes.Value.ToString(CultureInfo.InvariantCulture)} KiB");
+    }
+
     private static void AddNamedDetail(List<string> details, string label, string? value)
     {
         details.Add($"{label}: {(string.IsNullOrWhiteSpace(value) ? "--" : value)}");
-    }
-
-    private static void AddKilobyteDetail(List<string> details, string label, ulong? value)
-    {
-        details.Add(value is > 0 ? $"{label}: {value.Value.ToString(CultureInfo.InvariantCulture)} KiB" : $"{label}: --");
     }
 
     private static string? ManagementText(ManagementBaseObject row, string propertyName)
