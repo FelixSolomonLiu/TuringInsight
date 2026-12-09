@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$ReleaseVersion,
     [string]$Revision,
@@ -88,7 +88,7 @@ $payloadDocuments = @(
     @{ Source = 'docs\librehardwaremonitor-integration.md'; Destination = 'librehardwaremonitor-integration.md' },
     @{ Source = 'docs\taskbar-overview-and-fan-control-r124.md'; Destination = 'TASKBAR_AND_FAN_STATUS.md' },
     @{ Source = "docs\release-notes-v$ReleaseVersion.md"; Destination = 'RELEASE_NOTES.md' },
-    @{ Source = 'docs\打开说明.txt'; Destination = '打开说明.txt' }
+    @{ Source = ('docs\' + ([string]::Concat([char]0x6253, [char]0x5F00, [char]0x8BF4, [char]0x660E, '.txt'))); Destination = ([string]::Concat([char]0x6253, [char]0x5F00, [char]0x8BF4, [char]0x660E, '.txt')) }
 )
 
 foreach ($document in $payloadDocuments) {
