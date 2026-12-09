@@ -1,196 +1,269 @@
+<div align="center">
+
+<img src="docs/images/logo.png" alt="TuringInsight Logo" width="96" height="96" />
+
 # 图灵洞见 · TuringInsight
 
-图灵洞见，是想把电脑的运行状态放在一个看得清、用得顺手的地方。打开系统总览，可以查看 CPU、GPU、内存、磁盘和网络的实时数据；打游戏时，可以用屏幕顶部的 HUD 关注帧率与硬件状态；需要快速看一眼时，还可以从屏幕边缘唤出快捷总览。
+**面向 Windows 10 / 11 x64 的现代、高精度、严格只读硬件遥测与性能洞察工作台**
 
-目前主要支持 Windows 10/11 x64。能读到哪些温度、功耗和风扇数据，取决于硬件及其驱动是否提供相应传感器；读不到的项目会显示为未读取，不会填入假数值。监控功能保持只读，风扇控制仍处于设备兼容性与安全验证阶段。
+[![GitHub Release](https://img.shields.io/github/v/release/FelixSolomonLiu/TuringInsight?style=for-the-badge&logo=github&color=00D9FF&labelColor=0A151B)](https://github.com/FelixSolomonLiu/TuringInsight/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4?style=for-the-badge&logo=windows&labelColor=0A151B)](https://github.com/FelixSolomonLiu/TuringInsight/releases/latest)
+[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&labelColor=0A151B)](https://dotnet.microsoft.com/)
+[![Avalonia](https://img.shields.io/badge/Avalonia-12.1.3-8B44AC?style=for-the-badge&labelColor=0A151B)](https://avaloniaui.net/)
+[![License](https://img.shields.io/badge/License-GPL--3.0--or--later-45E6A8?style=for-the-badge&labelColor=0A151B)](LICENSE)
 
-当前源码版本见 [Directory.Build.props](Directory.Build.props)，构建和验收记录见 [r153 执行记录](docs/r153-execution-status.md)。游戏 HUD 的实现与限制见 [技术方案](docs/gaming-overlay-plan-v0.1.md)。
+<p>
+  <a href="#-下载与快速上手">立即下载</a> •
+  <a href="#-实机演示与界面一览">实机演示</a> •
+  <a href="#-核心能力矩阵">核心能力</a> •
+  <a href="#-只读安全与诚实遥测">安全边界</a> •
+  <a href="#-分层架构与技术栈">架构设计</a> •
+  <a href="#-源码构建与调试">源码构建</a>
+</p>
 
-## 设计目标
+<br />
 
-- 在统一界面展示 CPU、GPU、内存、磁盘、网络、温度、功耗和风扇数据。
-- Windows 10 1809+ 与 Windows 11 x64 是当前受支持的发行目标。
-- 领域模型、应用逻辑和主要 UI 为未来平台适配保留抽象边界，但不承诺 Linux/macOS 当前可用。
-- 通过平台 provider 隔离 WMI、PDH、sysfs、libsensors、IOKit 等系统差异。
-- 监控和控制严格分级；未知硬件、权限不足或能力不确定时只读。
-- UI 永不直接访问内核驱动、EC、SMBus、USB/HID 或可写 sysfs 节点。
-- 一个物理设备同一时刻只能有一个写入 owner，并能恢复固件自动控制。
+<img src="docs/images/turinginsight-showcase.gif" alt="TuringInsight 多页面实时遥测演示" width="960" />
 
-## 非目标
+<sub>▲ 1440×900 实机界面演示：系统总览 → 性能深度剖析 → 散热与风扇 → 硬件清单 → 传感器目录 → SQLite 长期历史与告警</sub>
 
-- 不承诺所有主板、笔记本或厂商私有控制器均可调节。
-- 不绕过固件保护、驱动限制、操作系统安全模型或厂商签名要求。
-- 不在只读模拟里程碑中安装服务、加载驱动、请求管理员权限或写入设备。
-- 不把“显示了温度”视为系统散热安全的证明；BIOS/固件控制仍是安全基线。
+</div>
 
-## 项目结构
+---
+
+## ✨ 为什么选择图灵洞见？
+
+**图灵洞见（TuringInsight）** 致力于将零散、晦涩的系统硬件指标整合为一个**高对比、低噪声、看得清、用得顺手**的桌面监控中心：
+
+| 维度 | 核心体验 |
+| :--- | :--- |
+| 🎯 **全局系统总览** | 一屏掌握 CPU / GPU / 内存 / 物理磁盘 / 网络吞吐的实时环形仪表、60 FPS 平滑曲线与系统焦点健康评估 |
+| ⚡ **子系统性能深剖** | 12+ 线程独立负载与有效频率矩阵、RAPL 功耗、GPU 3D 引擎与显存、内核分页池、磁盘队列延迟及 `Min / Avg / P95 / Max` 会话统计 |
+| 🌡️ **真实热区与风扇通道** | 整合 NvAPI / WMI / LHM 实时热源温度与安全余量（Headroom），区分显卡风扇与主板风扇真实通道转速（RPM） |
+| 🧲 **边缘快捷总览浮窗** | 屏幕边缘极细光缝呼出 / 全局热键 `Ctrl+Shift+Space` 秒级查看核心指标与趋势曲线，支持固定与双布局切换 |
+| 🎮 **无侵入游戏性能 HUD** | 全局热键 `Ctrl+Shift+O` 开关游戏顶部横向电竞条，集成 PresentMon 帧率与硬件关键状态 |
+| 🗄️ **SQLite 长期历史与告警** | 支持 1 小时 / 24 小时 / 7 天 / 30 天跨会话历史回溯，自定义多级阈值、持续秒数与迟滞恢复告警规则 |
+| 🛡️ **严格只读 · 零风险** | **不安装内核驱动、不弹窗索要管理员权限、不写入 EC/风扇控制器、不采集任何个人/机器隐私标识** |
+
+---
+
+## 📸 实机演示与界面一览
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <strong>系统总览 · Overview</strong><br />
+      <sub>核心子系统仪表、实时负载曲线与健康焦点</sub><br /><br />
+      <img src="docs/images/overview.png" alt="系统总览" />
+    </td>
+    <td width="50%" align="center">
+      <strong>性能深剖 · Performance</strong><br />
+      <sub>全核心线程负载矩阵、Windows 调度统计与 P95 极值表</sub><br /><br />
+      <img src="docs/images/performance.png" alt="性能深剖" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <strong>散热监控 · Thermal</strong><br />
+      <sub>全机真实热区安全余量、温度趋势与风扇通道转速</sub><br /><br />
+      <img src="docs/images/thermal.png" alt="散热监控" />
+    </td>
+    <td width="50%" align="center">
+      <strong>边缘快捷总览 · Quick Overview</strong><br />
+      <sub>屏幕边缘光缝 / Ctrl+Shift+Space 呼出轻量化看板</sub><br /><br />
+      <img src="docs/images/quick-overview.png" alt="边缘快捷总览" width="420" />
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary>📂 <b>点击展开更多页面截图：硬件信息 / 全量传感器目录 / SQLite 历史与告警</b></summary>
+<br />
+<table>
+  <tr>
+    <td width="33%" align="center">
+      <strong>硬件信息清单</strong><br />
+      <img src="docs/images/hardware.png" alt="硬件信息" />
+    </td>
+    <td width="33%" align="center">
+      <strong>实时传感器目录与别名</strong><br />
+      <img src="docs/images/sensors.png" alt="传感器目录" />
+    </td>
+    <td width="33%" align="center">
+      <strong>长期历史曲线与告警规则</strong><br />
+      <img src="docs/images/history-alerts.png" alt="历史与告警" />
+    </td>
+  </tr>
+</table>
+</details>
+
+---
+
+## 🛡️ 只读安全与诚实遥测
+
+> [!IMPORTANT]
+> **监控归监控，控制归控制。** 未知硬件、权限不足或驱动未暴露时，图灵洞见严格保持只读，绝不为了“好看”而填入虚假 `0` 或猜测数值。
+
+- **零驱动 / 零 UAC / 零服务污染**：不静默安装任何内核驱动（如 WinRing0/PawnIO），不注册后台 Windows 系统服务或计划任务，不触发 UAC 提权弹窗。
+- **诚实显示未暴露项**：能够读取哪些温度、功耗、核心电压与风扇转速取决于硬件与驱动自身暴露的传感器；读取不到的项目统一标注为 `--`（未读取），不伪造 `0`。
+- **隐私安全边界**：零联网遥测请求；配置与硬件清单绝不采集、导出或上传用户名、主机名、硬件序列号、MAC 地址或 IP 地址。
+- **三色主题与双语热切换**：支持 **青色科技 / 午夜深蓝 / 石墨霓紫** 主题与 **简体中文 / English** 一键无损切换，同时支持设置备份快照导入/导出与安全回退。
+
+---
+
+## 🚀 下载与快速上手
+
+### 1. 选择发行包（Windows 10 1809+ / Windows 11 x64）
+
+前往 [**GitHub Releases 页面**](https://github.com/FelixSolomonLiu/TuringInsight/releases/latest) 下载最新版本（当前最新：`v1.3.3-r161`）：
+
+| 发行形式 | 文件名示例 | 适用场景 | 说明 |
+| :--- | :--- | :--- | :--- |
+| **Windows 安装向导** | `TuringInsight-1.3.3-win-x64-setup-r161.exe` | 推荐日常桌面使用 | 支持简体中文 / English、用户级目录安装、可选桌面快捷方式与干净卸载 |
+| **绿色便携压缩包** | `TuringInsight-1.3.3-win-x64-portable-r161.zip` | 免安装 / U 盘随身携带 | 解压后直接双击 `TuringInsight.exe` 即可运行，无注册表残留 |
+
+> [!TIP]
+> 每个发行包均附带对应的 `*-SHA256SUMS.txt` 校验文件，方便核验二进制完整性。
+
+### 2. 常用全局快捷键与桌面交互
+
+| 快捷键 / 操作 | 功能说明 |
+| :--- | :--- |
+| `Ctrl + Shift + Space` | 呼出 / 收起 **边缘快捷总览浮窗**（亦可在屏幕边缘光缝悬停唤醒） |
+| `Ctrl + Shift + O` | 切换 **游戏性能 HUD** 显隐 |
+| **最小化 / 关闭行为** | 首次最小化可选择驻留系统托盘保持后台曲线与告警监控（可在设置页随时更改） |
+
+---
+
+## 🧩 核心能力矩阵
+
+| 子系统 | 采集源（Windows 只读路径） | 呈现指标 |
+| :--- | :--- | :--- |
+| **CPU** | `GetSystemTimes` / PDH / 原生 RAPL / LHM | 总利用率、全核心线程负载、基准/睿频/有效频率、Package/PP0 功耗、核心温度 |
+| **GPU** | DXGI / WDDM PDH / NVIDIA NVML & NvAPI | 3D/Copy/Video 引擎负载、专用/共享显存、核心温度/热点温度、核心电压、功耗、风扇转速 |
+| **内存** | `GlobalMemoryStatusEx` / WMI / PDH | 物理占用率、已提交内存、内核分页/非分页池、缓存、内存规格与速率 |
+| **存储磁盘** | `PhysicalDisk` PDH / `MSFT_PhysicalDisk` / SMART | 各物理盘实时活动率、读写吞吐、响应延迟、队列深度、温度、健康度、TBW 写入量、通电时长 |
+| **网络** | 托管网卡性能计数器 | 活动链路带宽、实时下载/上传吞吐趋势 |
+| **游戏帧率** | PresentMon 2.6.0（只读附属工具） | 游戏进程帧率（FPS）、帧时间与硬件实时状态 |
+
+---
+
+## 🏗️ 分层架构与技术栈
+
+### 依赖边界与进程模型
+
+```mermaid
+flowchart LR
+    UI["HardwareDashboard.UI<br/>(Avalonia 12 桌面工作台)"] --> Contracts["HardwareDashboard.Contracts<br/>(版本化 DTO / 命令 / 审计契约)"]
+    Overlay["HardwareDashboard.Overlay<br/>(游戏 HUD / 边缘浮窗)"] --> Contracts
+    UI --> App["HardwareDashboard.Application<br/>(SamplingCoordinator / SQLite 历史 / 告警引擎)"]
+    App --> Domain["HardwareDashboard.Domain<br/>(纯领域模型 / 单位 / 只读安全不变量)"]
+    Agent["HardwareDashboard.Agent<br/>(独立采集宿主 / Named Pipe IPC)"] --> App
+    App --> Probes["本机只读 Provider<br/>(WMI / PDH / DXGI / NVML / NvAPI / RAPL / LHM)"]
+```
+
+- **UI 永不直接触碰底层驱动或硬件总线**；
+- 主界面内置 `SamplingCoordinator` 合并本机只读采样与独立 `TuringInsight.Agent` 命名管道数据，Agent 异常断开或系统休眠唤醒后自动限速重连并无缝降级保底。
+
+### 解决方案结构 & 技术栈
 
 ```text
 HardwareDashboard.sln
-src/
-  HardwareDashboard.Domain/       纯领域模型、单位、能力与安全不变量
-  HardwareDashboard.Contracts/    UI 与 Agent 间的版本化 DTO/命令/事件
-  HardwareDashboard.Application/  用例、采样编排、曲线验证和 provider 抽象
-  HardwareDashboard.Agent/        provider 宿主；未来可作为最小权限本地服务
-  HardwareDashboard.UI/           Avalonia 桌面 UI，不直接操作硬件
-tests/
-  HardwareDashboard.Domain.Tests/
-  HardwareDashboard.Application.Tests/
-docs/
-  development.md
-  adr/
+├── src/
+│   ├── HardwareDashboard.Domain/        # 纯领域模型、单位体系、能力模型与只读安全不变量
+│   ├── HardwareDashboard.Contracts/     # UI 与 Agent 间的版本化 DTO / 命令 / 生命周期事件
+│   ├── HardwareDashboard.Application/   # 采样编排、SQLite 历史库、告警引擎与 Provider 抽象
+│   ├── HardwareDashboard.Agent/         # 独立受保护本地采集宿主（支持 --once / --stream / --pipe）
+│   ├── HardwareDashboard.Overlay/       # 游戏性能 HUD（PresentMon 只读集成）
+│   └── HardwareDashboard.UI/            # Avalonia 12 桌面主界面与任务栏快览浮窗
+├── tests/
+│   ├── HardwareDashboard.Domain.Tests/       # 领域不变量与单位测试
+│   └── HardwareDashboard.Application.Tests/  # 采样质量、历史告警、配置迁移与 80+ UI 布局门禁测试
+├── installer/                           # Inno Setup 6 安装脚本与多语言词条
+└── scripts/                             # 一键校验、全量 UI 截图门禁、便携包与安装包构建脚本
 ```
 
-依赖方向和安全边界详见 [ADR-0001](docs/adr/0001-layered-agent-architecture.md)。
+| 组件 | 版本 / 选型 | 用途 |
+| :--- | :--- | :--- |
+| 运行时 | `.NET 10` (`net10.0` / `net10.0-windows10.0.17763.0`) | 高性能跨层核心与 Windows 桌面宿主 |
+| 桌面框架 | `Avalonia 12.1.3` + `Skia` | 60 FPS 矢量曲线、圆形仪表与自绘控件 |
+| MVVM | `CommunityToolkit.Mvvm 8.4.2` | 源生成绑定与命令调度 |
+| 历史存储 | `Microsoft.Data.Sqlite 10.0.11` | 本地有界长期传感器历史与告警事件持久化 |
+| 测试套件 | `xUnit 2.9.3`（399 项自动化测试 + 84 项实机 UI 布局门禁） | 核心逻辑与全分辨率/双语排版回归防护 |
 
-## 当前技术栈
+---
 
-- .NET 10
-- Avalonia 12.1.1
-- CommunityToolkit.Mvvm 8.4.2
-- Microsoft.Data.Sqlite 10.0.11
-- xUnit 2.9.3
-
-第三方组件的许可证和拟采用方式记录在 [THIRD_PARTY.md](THIRD_PARTY.md)。
-完整产品和跨平台技术决策见 [产品技术规格 v0.2](docs/product-specification-v0.2.md)，当前实现增量见 [1.3.3 技术说明](docs/product-specification-v1.3.3.md)。
-
-## 快速开始
-
-### Windows 安装向导与便携发行
-
-1.3.3 提供 Windows x64 EXE 安装向导与 ZIP 便携包，不使用 MSI。安装向导支持简体中文和 English、用户级安装以及可选桌面快捷方式；便携版解压后运行 `TuringInsight.exe` 即可。两者均不安装系统服务、驱动或计划任务。
-
-安装包由 `scripts/build-installer.ps1` 基于同修订号便携载荷生成；便携包由 `scripts/build-portable.ps1` 生成。当前发行说明与构建方式见 [Windows 发行文档](docs/installer.md)。窗口首次最小化时会询问是否放入托盘，可勾选“记住我的选择”，也可在设置中修改。开机启动默认关闭，只能由用户在设置中启用。
+## 🛠️ 源码构建与调试
 
 ### 前置条件
 
-- .NET 10 SDK
-- Windows 10 1809+ 或 Windows 11 x64 桌面环境
+- **.NET 10 SDK**（仓库 `global.json` 锁定版本，如使用仓库内置工具链可直接调用 `.tooling\dotnet\dotnet.exe`）
+- **Windows 10 1809+ 或 Windows 11 x64**
+- （可选）**Inno Setup 6**：仅在打包 `.exe` 安装向导时需要
 
-确认 SDK：
-
-```powershell
-dotnet --info
-```
-
-恢复、构建和测试：
+### 常用命令（PowerShell）
 
 ```powershell
+# 1. 恢复依赖、Release 构建并运行全量 399 项单元测试
 dotnet restore HardwareDashboard.sln --configfile NuGet.config
-dotnet build HardwareDashboard.sln -c Debug --no-restore
-dotnet test HardwareDashboard.sln -c Debug --no-build
-```
+dotnet build HardwareDashboard.sln -c Release --no-restore
+dotnet test HardwareDashboard.sln -c Release --no-build
 
-Windows 也可以运行完整校验脚本：
+# 2. 启动桌面主程序（含本机只读采集）
+dotnet run --project src/HardwareDashboard.UI/HardwareDashboard.UI.csproj -c Release
 
-```powershell
+# 3. 运行完整发布门禁（含格式化、测试与多分辨率 UI 截图回归检查）
 .\scripts\verify.ps1 -Configuration Release
+
+# 4. 打包便携版 ZIP 与 Windows 安装向导 EXE（输出至 outputs/）
+.\scripts\build-portable.ps1
+.\scripts\build-installer.ps1
 ```
 
-运行只读 UI（Windows 上含 WDDM/DXGI、PhysicalDisk 和可选 NVIDIA NVML 数据）：
+<details>
+<summary>⌨️ <b>Agent 独立 CLI 调试命令（JSON / NDJSON / 命名管道）</b></summary>
 
 ```powershell
-dotnet run --project src/HardwareDashboard.UI/HardwareDashboard.UI.csproj
-```
-
-输出一个 Agent JSON 快照：
-
-```powershell
-dotnet run --project src/HardwareDashboard.Agent/HardwareDashboard.Agent.csproj -- --once --seed 42
-```
-
-输出本机只读快照（Windows；首次差值计数器会自动预热）：
-
-```powershell
+# 输出单次本机只读 JSON 快照
 dotnet run --project src/HardwareDashboard.Agent/HardwareDashboard.Agent.csproj -- --local --once --interval-ms 1000
-```
 
-持续输出每秒一个 NDJSON 快照：
-
-```powershell
+# 持续输出每秒一条 NDJSON 流（确定性模拟模式）
 dotnet run --project src/HardwareDashboard.Agent/HardwareDashboard.Agent.csproj -- --stream --interval-ms 1000
-```
 
-启动当前用户可访问的 Windows 本地 Agent 命名管道：
-
-```powershell
+# 启动当前用户本地命名管道服务端
 dotnet run --project src/HardwareDashboard.Agent/HardwareDashboard.Agent.csproj -- --local --pipe TuringInsight.Agent.v1 --interval-ms 1000
 ```
 
-当前 UI 通过 `SamplingCoordinator` 合并本机系统、Windows GPU、Windows 物理磁盘和后备模拟 Provider。独立 Agent 默认保持确定性模拟模式，显式传入 `--local` 后使用相同的本机只读 Provider；UI 会自动启动随安装包部署的 Agent，记录启动/断线/权限降级/恢复审计，并在崩溃、管道断开和 Windows 唤醒后受限重连。恢复期间始终保留进程内只读采样，不会为了重试而反复弹出 UAC。详细规则见 [Windows Agent IPC](docs/windows-agent-ipc.md) 和 [r144 生命周期与稳定性说明](docs/r144-agent-lifecycle-and-stability.md)。
+</details>
 
-自动测试覆盖传感器质量与单位、源间对照、历史与告警、配置迁移、Agent 单例与停流恢复、窗口布局及控制权限。当前版本的执行结果见 [r153 执行记录](docs/r153-execution-status.md)。
+---
 
-更多平台命令、代码检查和调试说明见 [开发指南](docs/development.md)。
+## 🗺️ 里程碑与平台路线
 
-## 里程碑
+- [x] **M0**：分层架构契约、只读安全不变量与自动化门禁
+- [x] **M1**：确定性模拟器、八大功能页与故障/休眠唤醒恢复基线
+- [x] **M2**：Windows 无提权真实只读遥测（RAPL / PDH / DXGI / WMI / NVML / NvAPI / LHM / SMART）
+- [x] **M3**：本地命名管道受保护 Agent 宿主与故障无缝降级
+- [ ] **M4**：白名单设备只读验证与跨平台（Linux `hwmon/libsensors`、macOS `IOKit`）只读适配
 
-### M0：脚手架与安全契约
+> 完整产品规划与架构决策记录请查阅：[ADR-0001 分层架构](docs/adr/0001-layered-agent-architecture.md) · [产品技术规格 v1.3.3](docs/product-specification-v1.3.3.md) · [游戏 HUD 技术方案](docs/gaming-overlay-plan-v0.1.md) · [开发指南](docs/development.md)
 
-- 固化分层边界、能力模型、许可证策略和安全披露流程。
-- 本地验证脚本能恢复、构建、检查格式并运行测试；CI 工作流将在发布准备阶段补齐。
-- 不包含真实硬件 provider。
+---
 
-### M1：只读确定性模拟器
+## 🤝 参与贡献与安全披露
 
-- **已完成基线：**模拟 CPU、GPU、内存、磁盘、网络、温度和只读风扇遥测，共 6 个设备、13 个传感器。
-- **已完成基线：**固定 seed、可注入时钟、每秒采样、Provider 故障/ID 冲突隔离和协议 1.0 映射。
-- **已完成基线：**UI 动态数据、趋势图和只读能力提示；Agent 支持单次 JSON 与 NDJSON 流。
-- **已完成基线：**总览、性能、散热监控、硬件信息、传感器、平台能力、历史与告警、设置八页导航；缺失/过期传感器不再显示为虚假 0。
-- **已完成增量：**`SensorStale`、`FanDisconnected`、`InvalidReading`、`Hotplug` 故障场景；设置页可在内存中即时切换正常/过期/断连场景。
-- **已完成增量：**采样间隔可在 0.5/1/2 秒间即时切换；历史窗口可在 5/10/30 分钟间切换，容量、图表标签和缓冲裁剪同步更新。
-- **M1.1 已完成：**Windows 唤醒后清空采样连续性基线、恢复视觉刷新和 Agent 受限重连；CI 已构建、测试并运行布局回归门。
-- UI 与 Agent 使用和未来真实 provider 相同的 Contracts。
-- 无管理员提示、无网络请求、无系统服务、无驱动、无设备写入。
-- **已完成增量：**版本化语义控制请求/结果契约与只读策略，明确返回 `ReadOnly`/`Unsupported`，不能表达成功写入。
+- 提交 Pull Request 需遵循 DCO sign-off 规范，详见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+- 涉及硬件权限、驱动接口、EC/SMBus、风扇或功耗写入的任何提案必须先提交设计与安全评审。
+- 如发现安全漏洞，请勿公开利用细节，请按照 [SECURITY.md](SECURITY.md) 指引私密报告。
 
-前三项是已经落地的 M1.0 基础纵向切片；回放、故障 fixture、显式控制拒绝协议和 CI 是完整 M1 验收的剩余工作。
+---
 
-验收标准详见 [ADR-0002](docs/adr/0002-read-only-simulation-first.md)。
+## 📄 开源许可证
 
-### M2：真实只读遥测
+**图灵洞见（TuringInsight）** 基于 [**GNU General Public License v3.0 or later (GPL-3.0-or-later)**](LICENSE) 开源发布。  
+仓库内包含的第三方组件与字体保留各自兼容许可证及版权声明，详见 [NOTICE](NOTICE) 与 [THIRD_PARTY.md](THIRD_PARTY.md)。
 
-- **已完成第一步：**无提权本机系统清单，包括 OS、CPU、物理内存、固定磁盘和活动网卡；不采集用户名、主机名、序列号、MAC 或 IP。
-- **已完成第二步：**Windows 使用 `GetSystemTimes`、`GlobalMemoryStatusEx` 和托管网卡计数器读取 CPU、内存和聚合网络速率；Linux 使用只读 `/proc/stat`、`/proc/meminfo`、`/proc/net/dev`。首帧差值指标显示 `--`，不伪造 0。
-- **已完成第三步：**Windows 10/11 使用 PDH 读取 WDDM GPU Engine/Adapter Memory，并用 DXGI 枚举显卡型号与完整专用显存容量；不依赖 NVIDIA/AMD SDK 或外部命令。
-- **已完成第四步：**Windows 使用 PDH `PhysicalDisk(_Total)` 读取磁盘活动、读速率和写速率。
-- **已完成第五步：**NVIDIA 显卡可选调用已安装驱动提供的 NVML 查询 API，读取温度、功耗及驱动实际公开的风扇百分比/RPM；缺失或不支持时逐项显示 `--`。
-- **已完成第六步：**可选 LibreHardwareMonitor loopback Provider 建立完整只读设备/传感器目录，支持搜索温度、负载、频率、功耗、电压、电流和风扇 RPM；最多 1,024 个目录传感器，Control 节点不可进入模型。
-- 逐平台接入受支持的只读 provider。
-- 每个指标携带来源、时间戳、单位、质量和能力信息。
-- provider 崩溃、超时或权限不足不会拖垮 UI。
-- macOS 首版保持只读；Windows/Linux 的写入能力仍未启用。
-
-### M3：受保护的本地 Agent
-
-- **已完成第一步：**Windows 当前用户命名管道、版本握手、只读 welcome、长度受限快照帧和断开重连。
-- **已完成增量：**UI 自动接管随应用部署的 Agent；崩溃、断线与 Windows 唤醒统一进入限速恢复流程，失败时降级为进程内只读采样。
-- **已完成增量：**Agent 不作为 Windows 服务独立安装；它随主程序安装、升级与卸载，安装包会验证 `TuringInsight.Agent.exe` 和主程序同版本部署。生命周期审计写入用户本地日志，未记录遥测值。
-- 完成写入威胁模型，但仍不对普通用户开放控制。
-
-### M4：白名单控制试点
-
-- 仅针对明确白名单的设备/provider 开启实验性控制。
-- 必须具备曲线验证、最低占空比、迟滞、斜率限制、看门狗、单写入 owner 和固件恢复。
-- 笔记本 EC/ACPI 控制不随 M4 自动启用，须单独安全评审。
-
-## 平台策略
-
-| 平台 | 首个真实版本 | 控制策略 |
-|---|---|---|
-| Windows 11 x64 | 系统、WDDM/DXGI、磁盘及可选 NVIDIA NVML 只读遥测 | 后续按设备白名单逐项启用 |
-| Windows 10 x64 | 同上；GPU 需要 WDDM 2.0+ | 后续按设备白名单逐项启用 |
-| Linux x64 | hwmon/libsensors 等只读遥测 | 后续通过最小权限 Agent 与 provider 白名单启用 |
-| macOS Intel/Apple Silicon | 公共 API 只读遥测 | 首版不提供内置风扇写入 |
-
-所有功能都以运行时 capability 为准，不根据操作系统名称推断设备可写。
-
-## 贡献与安全
-
-- 贡献须使用 DCO sign-off，参见 [CONTRIBUTING.md](CONTRIBUTING.md)。
-- 涉及权限、驱动、EC/SMBus、风扇或功耗写入的改动必须先提交设计和安全评审。
-- 安全问题请不要直接公开利用细节，参见 [SECURITY.md](SECURITY.md)。
-
-## 许可证
-
-图灵洞见（TuringInsight）以 **GNU General Public License v3.0 or later（GPL-3.0-or-later）** 发布。仓库中的第三方文件可能保留各自兼容许可证及版权声明；详情以对应文件和 [THIRD_PARTY.md](THIRD_PARTY.md) 为准。
+<div align="center">
+  <br />
+  <sub>如果图灵洞见对你有帮助，欢迎点亮右上角 ⭐ <b>Star</b> 支持项目持续演进！</sub>
+</div>
