@@ -192,6 +192,8 @@ public partial class MainViewModel
     private void OnMetricReadoutsAdvanced(object? sender, EventArgs args)
     {
         NotifyReadingDisplayProperties();
+        UpdatePerformanceWindowStats();
+        NotifyInsightsProperties();
         NotifyGameHudHardwareValues();
     }
 
