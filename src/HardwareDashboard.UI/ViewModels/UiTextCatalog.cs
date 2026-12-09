@@ -731,6 +731,8 @@ public sealed class UiTextCatalog : INotifyPropertyChanged
             ["HistorySavedRulesTitle"] = ("已配置规则", "SAVED RULES"),
             ["HistoryNoSavedRules"] = ("暂无已保存规则；选择任意传感器设置阈值后点击保存即可生效。", "No custom rules saved yet; pick a sensor and save thresholds above."),
             ["ThermalPowerSummary"] = ("实测热功耗", "Measured Thermal Power"),
+            ["PerformanceDiskRwChartTitle"] = ("磁盘读写趋势 (实线读 / 虚线写)", "Disk Read / Write (Solid R / Dashed W)"),
+            ["PerformanceNetRwChartTitle"] = ("网络上下行趋势 (实线收 / 虚线发)", "Network Down / Up (Solid Rx / Dashed Tx)"),
         };
 
     public UiLanguage Language { get; private set; } = UiLanguage.Chinese;

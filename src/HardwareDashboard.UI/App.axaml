@@ -5,19 +5,24 @@
              RequestedThemeVariant="Dark">
 
     <Application.Resources>
-        <FontFamily x:Key="UiFontFamily">avares://TuringInsight/Assets/Fonts#IBM Plex Sans,avares://TuringInsight/Assets/Fonts#Noto Sans CJK SC,Microsoft YaHei UI,Segoe UI,sans-serif</FontFamily>
-        <FontFamily x:Key="MetricFontFamily">avares://TuringInsight/Assets/Fonts#IBM Plex Mono,avares://TuringInsight/Assets/Fonts#Noto Sans CJK SC,Microsoft YaHei UI,Consolas,monospace</FontFamily>
-        <!-- Shared hardware-identity palette (used across MainWindow, QuickOverviewWindow, TaskbarOverviewWindow) -->
-        <SolidColorBrush x:Key="SharedCpuBrush" Color="#00D9FF" />
-        <SolidColorBrush x:Key="SharedGpuBrush" Color="#B66CFF" />
-        <SolidColorBrush x:Key="SharedMemoryBrush" Color="#7CFF6B" />
-        <SolidColorBrush x:Key="SharedDiskBrush" Color="#FF8A34" />
-        <SolidColorBrush x:Key="SharedNetworkBrush" Color="#66A4FF" />
-        <SolidColorBrush x:Key="SharedFanBrush" Color="#FF4FA3" />
-        <SolidColorBrush x:Key="SharedPowerBrush" Color="#FFE066" />
-        <SolidColorBrush x:Key="SharedHealthyBrush" Color="#45E6A8" />
-        <SolidColorBrush x:Key="SharedWarningBrush" Color="#FFB020" />
-        <SolidColorBrush x:Key="SharedCriticalBrush" Color="#FF3B5C" />
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://TuringInsight/Styles/Icons.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <FontFamily x:Key="UiFontFamily">avares://TuringInsight/Assets/Fonts#IBM Plex Sans,avares://TuringInsight/Assets/Fonts#Noto Sans CJK SC,Microsoft YaHei UI,Segoe UI,sans-serif</FontFamily>
+            <FontFamily x:Key="MetricFontFamily">avares://TuringInsight/Assets/Fonts#IBM Plex Mono,avares://TuringInsight/Assets/Fonts#Noto Sans CJK SC,Microsoft YaHei UI,Consolas,monospace</FontFamily>
+            <!-- Shared hardware-identity palette (used across MainWindow, QuickOverviewWindow, TaskbarOverviewWindow) -->
+            <SolidColorBrush x:Key="SharedCpuBrush" Color="#00D9FF" />
+            <SolidColorBrush x:Key="SharedGpuBrush" Color="#B66CFF" />
+            <SolidColorBrush x:Key="SharedMemoryBrush" Color="#7CFF6B" />
+            <SolidColorBrush x:Key="SharedDiskBrush" Color="#FF8A34" />
+            <SolidColorBrush x:Key="SharedNetworkBrush" Color="#66A4FF" />
+            <SolidColorBrush x:Key="SharedFanBrush" Color="#FF4FA3" />
+            <SolidColorBrush x:Key="SharedPowerBrush" Color="#FFE066" />
+            <SolidColorBrush x:Key="SharedHealthyBrush" Color="#45E6A8" />
+            <SolidColorBrush x:Key="SharedWarningBrush" Color="#FFB020" />
+            <SolidColorBrush x:Key="SharedCriticalBrush" Color="#FF3B5C" />
+        </ResourceDictionary>
     </Application.Resources>
 
     <Application.DataTemplates>

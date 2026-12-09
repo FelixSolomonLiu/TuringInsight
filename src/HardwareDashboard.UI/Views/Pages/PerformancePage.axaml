@@ -4,52 +4,84 @@
              xmlns:vm="using:HardwareDashboard.UI.ViewModels"
              x:Class="HardwareDashboard.UI.Views.Pages.PerformancePage"
              x:DataType="vm:MainViewModel">
+    <UserControl.Styles>
+        <Style Selector="Button.perf-tab">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="16,12" />
+        </Style>
+        <Style Selector="Button.perf-tab:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#0E1D26" />
+        </Style>
+        <Style Selector="Button.perf-tab.active">
+            <Setter Property="Background" Value="#10232E" />
+        </Style>
+        <Style Selector="Button.perf-tab.active /template/ ContentPresenter">
+            <Setter Property="Background" Value="#10232E" />
+        </Style>
+    </UserControl.Styles>
     <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="12" MinHeight="600">
-        <!-- Top 4 interactive subsystem selector cards: unique deep KPIs (zero Overview card cloning). -->
-        <Border Classes="panel" Padding="0">
+        <!-- Top 4 interactive subsystem selector cards: full-width equal stretch (zero blank gaps). -->
+        <Border Classes="panel" Padding="0" ClipToBounds="True">
             <controls:AdaptiveMetricsPanel x:Name="PerformanceSummary" Grid.IsSharedSizeScope="True">
-                <Button Command="{Binding SelectPerformanceTabCommand}" CommandParameter="Cpu"
-                        Background="Transparent" BorderThickness="0,0,1,0" BorderBrush="{StaticResource HairlineBrush}"
-                        CornerRadius="0" Padding="14,12" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                <Button Classes="perf-tab" Command="{Binding SelectPerformanceTabCommand}" CommandParameter="Cpu"
+                        BorderThickness="0,0,1,0" BorderBrush="{StaticResource HairlineBrush}"
                         Classes.active="{Binding IsPerformanceTabCpu}">
-                    <Grid RowSpacing="6"><Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="PerformanceTitle"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceValue"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceDetail"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <TextBlock Text="{Binding Text[PerformanceTabCpu]}" Classes="kicker" TextWrapping="Wrap" />
+                    <Grid RowSpacing="6" HorizontalAlignment="Stretch"><Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="PerformanceTitle"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceValue"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceDetail"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                            <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource CpuBrush}" Data="{StaticResource IconCpu}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[PerformanceTabCpu]}" Classes="kicker" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="{Binding CpuUsageText}" Classes="mono muted" FontSize="11" VerticalAlignment="Center" />
+                        </Grid>
                         <TextBlock Grid.Row="1" Text="{Binding PerformanceTabCpuKpiText}" Classes="metric-value" Foreground="{StaticResource CpuBrush}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock Grid.Row="2" Text="{Binding PerformanceTabCpuSubText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
-                        <ProgressBar Grid.Row="3" Classes="metric" Value="{Binding CpuUsage}" Maximum="100" Foreground="{StaticResource CpuBrush}" />
+                        <ProgressBar Grid.Row="3" Classes="metric" HorizontalAlignment="Stretch" Value="{Binding CpuUsage}" Maximum="100" Foreground="{StaticResource CpuBrush}" />
                     </Grid>
                 </Button>
-                <Button Grid.Column="1" Command="{Binding SelectPerformanceTabCommand}" CommandParameter="Gpu"
-                        Background="Transparent" BorderThickness="0,0,1,0" BorderBrush="{StaticResource HairlineBrush}"
-                        CornerRadius="0" Padding="14,12" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                <Button Grid.Column="1" Classes="perf-tab" Command="{Binding SelectPerformanceTabCommand}" CommandParameter="Gpu"
+                        BorderThickness="0,0,1,0" BorderBrush="{StaticResource HairlineBrush}"
                         Classes.active="{Binding IsPerformanceTabGpu}">
-                    <Grid RowSpacing="6"><Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="PerformanceTitle"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceValue"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceDetail"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <TextBlock Text="{Binding Text[PerformanceTabGpu]}" Classes="kicker" TextWrapping="Wrap" />
+                    <Grid RowSpacing="6" HorizontalAlignment="Stretch"><Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="PerformanceTitle"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceValue"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceDetail"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                            <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource GpuBrush}" Data="{StaticResource IconGpu}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[PerformanceTabGpu]}" Classes="kicker" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="{Binding GpuTemperatureText}" Classes="mono muted" FontSize="11" VerticalAlignment="Center" />
+                        </Grid>
                         <TextBlock Grid.Row="1" Text="{Binding PerformanceTabGpuKpiText}" Classes="metric-value" Foreground="{StaticResource GpuBrush}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock Grid.Row="2" Text="{Binding PerformanceTabGpuSubText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
-                        <ProgressBar Grid.Row="3" Classes="metric" Value="{Binding GpuEngine3DUsage}" Maximum="100" Foreground="{StaticResource GpuBrush}" />
+                        <ProgressBar Grid.Row="3" Classes="metric" HorizontalAlignment="Stretch" Value="{Binding GpuEngine3DUsage}" Maximum="100" Foreground="{StaticResource GpuBrush}" />
                     </Grid>
                 </Button>
-                <Button Grid.Column="2" Command="{Binding SelectPerformanceTabCommand}" CommandParameter="Memory"
-                        Background="Transparent" BorderThickness="0,0,1,0" BorderBrush="{StaticResource HairlineBrush}"
-                        CornerRadius="0" Padding="14,12" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                <Button Grid.Column="2" Classes="perf-tab" Command="{Binding SelectPerformanceTabCommand}" CommandParameter="Memory"
+                        BorderThickness="0,0,1,0" BorderBrush="{StaticResource HairlineBrush}"
                         Classes.active="{Binding IsPerformanceTabMemory}">
-                    <Grid RowSpacing="6"><Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="PerformanceTitle"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceValue"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceDetail"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <TextBlock Text="{Binding Text[PerformanceTabMemory]}" Classes="kicker" TextWrapping="Wrap" />
+                    <Grid RowSpacing="6" HorizontalAlignment="Stretch"><Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="PerformanceTitle"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceValue"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceDetail"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                            <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource MemoryBrush}" Data="{StaticResource IconMemory}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[PerformanceTabMemory]}" Classes="kicker" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="{Binding MemoryCapacityUsageText}" Classes="mono muted" FontSize="11" VerticalAlignment="Center" />
+                        </Grid>
                         <TextBlock Grid.Row="1" Text="{Binding PerformanceTabMemoryKpiText}" Classes="metric-value" Foreground="{StaticResource MemoryBrush}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock Grid.Row="2" Text="{Binding PerformanceTabMemorySubText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
-                        <ProgressBar Grid.Row="3" Classes="metric" Value="{Binding MemoryCommitPercent}" Maximum="100" Foreground="{StaticResource MemoryBrush}" />
+                        <ProgressBar Grid.Row="3" Classes="metric" HorizontalAlignment="Stretch" Value="{Binding MemoryCommitPercent}" Maximum="100" Foreground="{StaticResource MemoryBrush}" />
                     </Grid>
                 </Button>
-                <Button Grid.Column="3" Command="{Binding SelectPerformanceTabCommand}" CommandParameter="Io"
-                        Background="Transparent" BorderThickness="0"
-                        CornerRadius="0" Padding="14,12" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                <Button Grid.Column="3" Classes="perf-tab" Command="{Binding SelectPerformanceTabCommand}" CommandParameter="Io"
+                        BorderThickness="0"
                         Classes.active="{Binding IsPerformanceTabIo}">
-                    <Grid RowSpacing="6"><Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="PerformanceTitle"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceValue"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceDetail"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                        <TextBlock Text="{Binding Text[PerformanceTabIo]}" Classes="kicker" TextWrapping="Wrap" />
+                    <Grid RowSpacing="6" HorizontalAlignment="Stretch"><Grid.RowDefinitions><RowDefinition Height="Auto" SharedSizeGroup="PerformanceTitle"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceValue"/><RowDefinition Height="Auto" SharedSizeGroup="PerformanceDetail"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                            <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource DiskActivityBrush}" Data="{StaticResource IconHardDrive}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[PerformanceTabIo]}" Classes="kicker" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="{Binding StorageActiveText}" Classes="mono muted" FontSize="11" VerticalAlignment="Center" />
+                        </Grid>
                         <TextBlock Grid.Row="1" Text="{Binding PerformanceTabIoKpiText}" Classes="metric-value" Foreground="{StaticResource DiskActivityBrush}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <TextBlock Grid.Row="2" Text="{Binding PerformanceTabIoSubText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
-                        <ProgressBar Grid.Row="3" Classes="metric" Value="{Binding StorageActive}" Maximum="100" Foreground="{StaticResource DiskActivityBrush}" />
+                        <ProgressBar Grid.Row="3" Classes="metric" HorizontalAlignment="Stretch" Value="{Binding StorageActive}" Maximum="100" Foreground="{StaticResource DiskActivityBrush}" />
                     </Grid>
                 </Button>
             </controls:AdaptiveMetricsPanel>
@@ -63,17 +95,20 @@
                     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
                         <Grid ColumnDefinitions="*,Auto">
                             <StackPanel Spacing="3">
-                                <TextBlock Text="{Binding Text[PerformanceCpuCoreMatrix]}" Classes="kicker" TextWrapping="Wrap" />
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                    <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource CpuBrush}" Data="{StaticResource IconCpu}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Text[PerformanceCpuCoreMatrix]}" Classes="kicker" TextWrapping="Wrap" />
+                                </Grid>
                                 <TextBlock Text="{Binding CpuCoreLoadSummaryText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
                             </StackPanel>
                             <TextBlock Grid.Column="1" Text="{Binding CpuClockText}" Classes="mono" Foreground="{StaticResource CpuBrush}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
                         </Grid>
                         <StackPanel Grid.Row="1" Spacing="10">
                             <ItemsControl ItemsSource="{Binding CpuCoreLoads}" IsVisible="{Binding HasCpuCoreLoads}">
-                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding CpuCoreMatrixColumns, FallbackValue=6}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:CpuThreadLoadItemViewModel">
-                                        <Border Width="122" Margin="0,0,8,8" Padding="9,7" CornerRadius="6" Background="{StaticResource PanelDeepBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" ToolTip.Tip="{Binding FullName}">
+                                        <Border HorizontalAlignment="Stretch" Margin="0,0,8,8" Padding="10,8" CornerRadius="6" Background="{StaticResource PanelDeepBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" ToolTip.Tip="{Binding FullName}">
                                             <StackPanel Spacing="4">
                                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
                                                     <TextBlock Text="{Binding Label}" Classes="mono muted" FontSize="11" />
@@ -99,7 +134,10 @@
                 </Border>
                 <Border Grid.Column="1" Classes="panel" Padding="16">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="{Binding Text[PerformanceCpuScheduler]}" Classes="kicker" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                            <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource CpuBrush}" Data="{StaticResource IconGauge}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[PerformanceCpuScheduler]}" Classes="kicker" TextWrapping="Wrap" />
+                        </Grid>
                         <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[MetricFrequency]}" Classes="muted" FontSize="12" /><TextBlock Grid.Column="1" Text="{Binding CpuClockText}" Classes="mono" Foreground="{StaticResource CpuBrush}" FontSize="12" /></Grid>
                         <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[MetricCoreLoad]}" Classes="muted" FontSize="12" /><TextBlock Grid.Column="1" Text="{Binding CpuBoostRatioText}" Classes="mono" FontSize="12" /></Grid>
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBlock Text="{Binding Text[MetricPower]}" Classes="muted" FontSize="12" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding CpuPowerSourceValueText}" Classes="mono" Foreground="{StaticResource PowerBrush}" FontSize="12" /></Grid>
@@ -117,7 +155,10 @@
                 <Border Classes="panel" Padding="16" MinHeight="320">
                     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
                         <StackPanel Spacing="3">
-                            <TextBlock Text="{Binding Text[PerformanceGpuEngineTrend]}" Classes="kicker" TextWrapping="Wrap" />
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource GpuBrush}" Data="{StaticResource IconGpu}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding Text[PerformanceGpuEngineTrend]}" Classes="kicker" TextWrapping="Wrap" />
+                            </Grid>
                             <TextBlock Text="{Binding Text[PerformanceGpuEngines]}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
                         </StackPanel>
                         <Grid Grid.Row="1" ColumnDefinitions="34,*">
@@ -153,7 +194,10 @@
                 </Border>
                 <Border Grid.Column="1" Classes="panel" Padding="16">
                     <StackPanel Spacing="9">
-                        <TextBlock Text="{Binding Text[PerformanceGpuVramPower]}" Classes="kicker" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                            <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource PowerBrush}" Data="{StaticResource IconBolt}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[PerformanceGpuVramPower]}" Classes="kicker" TextWrapping="Wrap" />
+                        </Grid>
                         <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[PerformanceGpuEngine3D]}" Classes="muted" FontSize="12" /><TextBlock Grid.Column="1" Text="{Binding GpuEngine3DText}" Classes="mono" Foreground="{StaticResource GpuBrush}" FontSize="12" /></Grid>
                         <ProgressBar Classes="metric" Value="{Binding GpuEngine3DUsage}" Maximum="100" Foreground="{StaticResource GpuBrush}" />
                         <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[PerformanceGpuEngineCopy]}" Classes="muted" FontSize="12" /><TextBlock Grid.Column="1" Text="{Binding GpuEngineCopyText}" Classes="mono" FontSize="12" /></Grid>
@@ -179,7 +223,10 @@
             <controls:ResponsiveOverviewPanel x:Name="PerformanceTabMemoryPanel" SideWidth="390" Threshold="1080" IsVisible="{Binding IsPerformanceTabMemory}">
                 <Border Classes="panel" Padding="16" MinHeight="320">
                     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
-                        <TextBlock Text="{Binding Text[PerformanceMemoryComposition]}" Classes="kicker" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                            <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource MemoryBrush}" Data="{StaticResource IconMemory}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[PerformanceMemoryComposition]}" Classes="kicker" TextWrapping="Wrap" />
+                        </Grid>
                         <StackPanel Grid.Row="1" Spacing="10">
                             <StackPanel Spacing="4">
                                 <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[MetricCapacity]}" Classes="muted" FontSize="12" /><TextBlock Grid.Column="1" Text="{Binding MemoryCapacityUsageText}" Classes="mono" Foreground="{StaticResource MemoryBrush}" FontSize="12" /></Grid>
@@ -209,7 +256,10 @@
                 </Border>
                 <Border Grid.Column="1" Classes="panel" Padding="16">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="{Binding Text[PerformanceMemoryBreakdown]}" Classes="kicker" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                            <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource MemoryBrush}" Data="{StaticResource IconLayers}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[PerformanceMemoryBreakdown]}" Classes="kicker" TextWrapping="Wrap" />
+                        </Grid>
                         <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[QuickOverviewAvailableRam]}" Classes="muted" FontSize="12" /><TextBlock Grid.Column="1" Text="{Binding MemoryAvailableCompactText}" Classes="mono" Foreground="{StaticResource SuccessBrush}" FontSize="12" /></Grid>
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBlock Text="{Binding Text[PerformanceMemoryCommitRatio]}" Classes="muted" FontSize="12" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding MemoryCommitPercentText}" Classes="mono" FontSize="12" /></Grid>
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8"><TextBlock Text="{Binding Text[PerformanceMemoryCommitLimit]}" Classes="muted" FontSize="12" TextWrapping="Wrap" /><TextBlock Grid.Column="1" Text="{Binding MemoryCommitLimitText}" Classes="mono" FontSize="12" /></Grid>
@@ -229,17 +279,24 @@
             <controls:ResponsiveOverviewPanel x:Name="PerformanceTabIoPanel" SideWidth="390" Threshold="1080" IsVisible="{Binding IsPerformanceTabIo}">
                 <Border Classes="panel" Padding="16" MinHeight="320">
                     <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
-                        <TextBlock Text="{Binding Text[PerformancePerDriveActivity]}" Classes="kicker" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                            <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource DiskActivityBrush}" Data="{StaticResource IconHardDrive}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[PerformancePerDriveActivity]}" Classes="kicker" TextWrapping="Wrap" />
+                        </Grid>
                         <StackPanel Grid.Row="1" Spacing="8">
                             <ItemsControl ItemsSource="{Binding StorageDriveTelemetryItems}" IsVisible="{Binding HasStorageDriveTelemetry}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:DriveTelemetryItemViewModel">
                                         <Border Classes="panel" Background="{StaticResource PanelDeepBrush}" Padding="11,9" Margin="0,0,0,8">
                                             <StackPanel Spacing="6">
-                                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                                                    <TextBlock Text="{Binding DeviceName}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                    <TextBlock Grid.Column="1" Text="{Binding TemperatureText}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="12" />
-                                                    <TextBlock Grid.Column="2" Text="{Binding TotalActivityText}" Classes="mono" Foreground="{StaticResource DiskActivityBrush}" FontSize="12" FontWeight="SemiBold" />
+                                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                                                    <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource DiskActivityBrush}" Data="{Binding DriveIconGeometry}" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding DeviceName}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                        <Path Width="11" Height="11" Stretch="Uniform" Fill="{StaticResource WarningBrush}" Data="{StaticResource IconThermometer}" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding TemperatureText}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="12" />
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="3" Text="{Binding TotalActivityText}" Classes="mono" Foreground="{StaticResource DiskActivityBrush}" FontSize="12" FontWeight="SemiBold" />
                                                 </Grid>
                                                 <ProgressBar Classes="metric" Value="{Binding TotalActivityPercent}" Maximum="100" Foreground="{StaticResource DiskActivityBrush}" />
                                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -256,29 +313,44 @@
                             <TextBlock Text="{Binding Text[PerformancePerDriveEmpty]}" IsVisible="{Binding HasNoStorageDriveTelemetry}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                         </StackPanel>
                         <Grid Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="10">
-                            <Border Background="{StaticResource InputBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="6" Height="78" Padding="8">
-                                <Viewbox Stretch="Fill">
-                                    <Canvas Width="1000" Height="220">
-                                        <controls:GapAwarePolyline Points="{Binding LiveStorageActivityTrendPoints}" Stroke="{StaticResource DiskActivityBrush}" StrokeThickness="2.2" />
-                                        <Polyline Points="{Binding StorageReadTrendPoints}" Stroke="{StaticResource DiskReadBrush}" StrokeThickness="2" />
-                                        <Polyline Points="{Binding StorageWriteTrendPoints}" Stroke="{StaticResource DiskWriteBrush}" StrokeThickness="2" StrokeDashArray="5,3" />
-                                    </Canvas>
-                                </Viewbox>
+                            <Border Background="{StaticResource InputBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,7">
+                                <StackPanel Spacing="5">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                        <Path Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource DiskActivityBrush}" Data="{StaticResource IconHardDrive}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Text[PerformanceDiskRwChartTitle]}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" />
+                                    </Grid>
+                                    <Viewbox Height="56" Stretch="Fill">
+                                        <Canvas Width="1000" Height="220">
+                                            <controls:GapAwarePolyline Points="{Binding LiveStorageActivityTrendPoints}" Stroke="{StaticResource DiskActivityBrush}" StrokeThickness="2.2" />
+                                            <Polyline Points="{Binding StorageReadTrendPoints}" Stroke="{StaticResource DiskReadBrush}" StrokeThickness="2" />
+                                            <Polyline Points="{Binding StorageWriteTrendPoints}" Stroke="{StaticResource DiskWriteBrush}" StrokeThickness="2" StrokeDashArray="5,3" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </StackPanel>
                             </Border>
-                            <Border Grid.Column="1" Background="{StaticResource InputBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="6" Height="78" Padding="8">
-                                <Viewbox Stretch="Fill">
-                                    <Canvas Width="1000" Height="220">
-                                        <Polyline Points="{Binding NetworkReceiveTrendPoints}" Stroke="{StaticResource NetworkReceiveBrush}" StrokeThickness="2.2" />
-                                        <Polyline Points="{Binding NetworkTransmitTrendPoints}" Stroke="{StaticResource NetworkTransmitBrush}" StrokeThickness="2" StrokeDashArray="2,3" />
-                                    </Canvas>
-                                </Viewbox>
+                            <Border Grid.Column="1" Background="{StaticResource InputBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,7">
+                                <StackPanel Spacing="5">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                        <Path Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource NetworkReceiveBrush}" Data="{StaticResource IconNetwork}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Text[PerformanceNetRwChartTitle]}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" />
+                                    </Grid>
+                                    <Viewbox Height="56" Stretch="Fill">
+                                        <Canvas Width="1000" Height="220">
+                                            <Polyline Points="{Binding NetworkReceiveTrendPoints}" Stroke="{StaticResource NetworkReceiveBrush}" StrokeThickness="2.2" />
+                                            <Polyline Points="{Binding NetworkTransmitTrendPoints}" Stroke="{StaticResource NetworkTransmitBrush}" StrokeThickness="2" StrokeDashArray="2,3" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </StackPanel>
                             </Border>
                         </Grid>
                     </Grid>
                 </Border>
                 <Border Grid.Column="1" Classes="panel" Padding="16">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="{Binding Text[PerformanceStorageLatency]}" Classes="kicker" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                            <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource DiskActivityBrush}" Data="{StaticResource IconGauge}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[PerformanceStorageLatency]}" Classes="kicker" TextWrapping="Wrap" />
+                        </Grid>
                         <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[MetricResponse]}" Classes="muted" FontSize="12" /><TextBlock Grid.Column="1" Text="{Binding StorageResponseTimeText}" Classes="mono" Foreground="{StaticResource DiskActivityBrush}" FontSize="12" /></Grid>
                         <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[MetricQueue]}" Classes="muted" FontSize="12" /><TextBlock Grid.Column="1" Text="{Binding StorageQueueLengthText}" Classes="mono" FontSize="12" /></Grid>
                         <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[DiskRead]}" Classes="muted" FontSize="12" /><TextBlock Grid.Column="1" Text="{Binding StorageReadText}" Classes="mono" FontSize="12" /></Grid>
@@ -295,9 +367,15 @@
         <!-- Bottom: Full-width Window Statistics (Min / Avg / P95 / Max) — zero duplicate Game Session or Power/Hotspot. -->
         <Border Grid.Row="2" Classes="panel" Padding="16">
             <StackPanel Spacing="10">
-                <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="{Binding Text[PerformanceWindowStats]}" Classes="kicker" TextWrapping="Wrap" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding Text[NoOverclockNoPowerLimitNoWrite]}" Classes="mono muted" FontSize="11" VerticalAlignment="Center" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                        <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconChartLine}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Text[PerformanceWindowStats]}" Classes="kicker" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </Grid>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Path Width="11" Height="11" Stretch="Uniform" Fill="{StaticResource MutedBrush}" Data="{StaticResource IconLock}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Text[NoOverclockNoPowerLimitNoWrite]}" Classes="mono muted" FontSize="11" VerticalAlignment="Center" />
+                    </StackPanel>
                 </Grid>
                 <Grid ColumnDefinitions="1.3*,*,*,*,*,*">
                     <TextBlock Text="{Binding Text[Type]}" Classes="mono muted" FontSize="11" />
@@ -312,7 +390,12 @@
                         <DataTemplate x:DataType="vm:WindowStatItemViewModel">
                             <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,7">
                                 <Grid ColumnDefinitions="1.3*,*,*,*,*,*">
-                                    <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                        <Path Width="13" Height="13" Stretch="Uniform" Classes="telemetry-kind"
+                                              Classes.cpu="{Binding IsCpu}" Classes.gpu="{Binding IsGpu}" Classes.memory="{Binding IsMemory}" Classes.storage="{Binding IsStorage}"
+                                              Data="{Binding IconGeometry}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    </Grid>
                                     <TextBlock Grid.Column="1" Text="{Binding CurrentText}" Classes="mono" FontSize="12" HorizontalAlignment="Right" />
                                     <TextBlock Grid.Column="2" Text="{Binding MinText}" Classes="mono muted" FontSize="12" HorizontalAlignment="Right" />
                                     <TextBlock Grid.Column="3" Text="{Binding AvgText}" Classes="mono" FontSize="12" HorizontalAlignment="Right" />

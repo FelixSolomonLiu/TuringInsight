@@ -9,10 +9,14 @@
         <Border Classes="panel" Padding="16,11" Background="{StaticResource PageAltBrush}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
                 <StackPanel Spacing="3">
-                    <TextBlock Text="{Binding Text[DiagnosticsSummaryTitle]}" Classes="kicker" />
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconWave}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Text[DiagnosticsSummaryTitle]}" Classes="kicker" />
+                    </StackPanel>
                     <TextBlock Text="{Binding DiagnosticsPipelineSummaryText}" Classes="mono" FontSize="12" TextWrapping="Wrap" />
                 </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Path Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconShield}" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding TelemetryModeShortText}" Classes="mono muted" FontSize="11" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding ProviderHealthText}" Classes="mono provider-status"
                                Classes.healthy="{Binding IsProviderHealthy}" Classes.warning="{Binding IsProviderWarning}" Classes.error="{Binding IsProviderError}"
@@ -27,10 +31,13 @@
                 <Border x:Name="CapabilityMatrixPanel" Classes="panel" Padding="16" VerticalAlignment="Top">
                     <Grid RowDefinitions="Auto,Auto,Auto">
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="{Binding Text[CapabilitiesProviderHealth]}" Classes="kicker" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconServer}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding Text[CapabilitiesProviderHealth]}" Classes="kicker" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            </Grid>
                             <TextBlock Grid.Column="1" Text="{Binding LocalInventoryStatusText}" Classes="mono muted" FontSize="11" VerticalAlignment="Center" />
                         </Grid>
-                        <Grid Grid.Row="1" ColumnDefinitions="1.1*,76,72,1.4*" Margin="0,10,0,6">
+                        <Grid Grid.Row="1" ColumnDefinitions="1.1*,88,68,1.35*" Margin="0,10,0,6">
                             <TextBlock Text="{Binding Text[CapabilitiesColProvider]}" Classes="mono muted" FontSize="11" />
                             <TextBlock Grid.Column="1" Text="{Binding Text[CapabilitiesColState]}" Classes="mono muted" FontSize="11" />
                             <TextBlock Grid.Column="2" Text="{Binding Text[CapabilitiesColSensors]}" Classes="mono muted" FontSize="11" HorizontalAlignment="Right" />
@@ -40,14 +47,19 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:ProviderHealthItemViewModel">
                                     <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,6">
-                                        <Grid ColumnDefinitions="1.1*,76,72,1.4*">
+                                        <Grid ColumnDefinitions="1.1*,88,68,1.35*">
                                             <StackPanel Spacing="1">
                                                 <TextBlock Text="{Binding DisplayName}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
                                                 <TextBlock Text="{Binding ProviderId}" Classes="mono dim" FontSize="10" TextWrapping="Wrap" />
                                             </StackPanel>
-                                            <TextBlock Grid.Column="1" Text="{Binding HealthText}" Classes="mono provider-status"
-                                                       Classes.healthy="{Binding IsHealthy}" Classes.warning="{Binding IsDegraded}" Classes.error="{Binding IsUnavailable}"
-                                                       FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                            <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="5" VerticalAlignment="Center">
+                                                <Path Width="11" Height="11" Stretch="Uniform" Classes="provider-status"
+                                                      Classes.healthy="{Binding IsHealthy}" Classes.warning="{Binding IsDegraded}" Classes.error="{Binding IsUnavailable}"
+                                                      Data="{Binding StatusIconGeometry}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding HealthText}" Classes="mono provider-status"
+                                                           Classes.healthy="{Binding IsHealthy}" Classes.warning="{Binding IsDegraded}" Classes.error="{Binding IsUnavailable}"
+                                                           FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                            </Grid>
                                             <TextBlock Grid.Column="2" Text="{Binding SensorCoverageText}" Classes="mono" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                             <TextBlock Grid.Column="3" Text="{Binding DiagnosticText}" Classes="muted" FontSize="11" Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" />
                                         </Grid>
@@ -61,7 +73,10 @@
                 <!-- Telemetry Mode & Sensor Access Controls (moved from Settings for single ownership). -->
                 <Border Classes="panel" Padding="16">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="{Binding Text[DiagnosticsModeTitle]}" Classes="kicker" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                            <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconShield}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[DiagnosticsModeTitle]}" Classes="kicker" TextWrapping="Wrap" />
+                        </Grid>
                         <controls:SettingsRowPanel>
                             <TextBlock Text="{Binding Text[TelemetryMode]}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
                             <TextBlock Grid.Column="1" Text="{Binding TelemetryModeStatusText}" Classes="mono muted" FontSize="12" TextWrapping="Wrap" />
@@ -97,21 +112,27 @@
             <!-- Right: Sanitized Diagnostic Export, Same-Window HWiNFO Comparison, SQLite Maintenance & Safety Boundary -->
             <Border Grid.Column="1" Classes="panel" Padding="16" Background="{StaticResource PageAltBrush}" VerticalAlignment="Top">
                 <StackPanel Spacing="12">
-                    <TextBlock Text="{Binding Text[DiagnosticsToolsTitle]}" Classes="kicker" TextWrapping="Wrap" />
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                        <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconWrench}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Text[DiagnosticsToolsTitle]}" Classes="kicker" TextWrapping="Wrap" />
+                    </Grid>
 
                     <StackPanel Spacing="6">
-                        <TextBlock Text="{Binding Text[DiagnosticReport]}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                            <Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconInfo}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[DiagnosticReport]}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        </Grid>
                         <TextBlock Text="{Binding DiagnosticReportStatusText}" Classes="mono muted" FontSize="12" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding DiagnosticReportDetailText}" Classes="mono dim" FontSize="11" TextWrapping="Wrap" />
                         <WrapPanel>
-                            <Button Content="{Binding Text[PreviewDiagnosticReport]}" Classes="profile" Command="{Binding PreviewDiagnosticReportCommand}" Margin="0,0,7,4" />
+                            <Button Classes="profile" Command="{Binding PreviewDiagnosticReportCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="btn-icon" Data="{StaticResource IconEye}" /><TextBlock Text="{Binding Text[PreviewDiagnosticReport]}" /></StackPanel></Button>
                         </WrapPanel>
                         <Border x:Name="DiagnosticReportPreviewPanel" IsVisible="{Binding IsDiagnosticReportPreviewOpen}" Padding="10" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="6">
                             <StackPanel Spacing="6">
                                 <TextBlock Text="{Binding DiagnosticReportPreviewText}" Classes="mono" FontSize="11" TextWrapping="Wrap" />
                                 <TextBlock Text="{Binding Text[DiagnosticReportPreviewScope]}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
                                 <WrapPanel>
-                                    <Button Content="{Binding Text[ExportDiagnosticReport]}" Classes="profile" Command="{Binding ExportDiagnosticReportCommand}" Margin="0,0,7,4" />
+                                    <Button Classes="profile" Command="{Binding ExportDiagnosticReportCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="btn-icon" Data="{StaticResource IconExport}" /><TextBlock Text="{Binding Text[ExportDiagnosticReport]}" /></StackPanel></Button>
                                     <Button Content="{Binding Text[MinimizePromptCancel]}" Classes="profile" Command="{Binding CancelDiagnosticReportPreviewCommand}" Margin="0,0,7,4" />
                                 </WrapPanel>
                             </StackPanel>
@@ -120,28 +141,37 @@
 
                     <Border Height="1" Background="{StaticResource HairlineBrush}" />
                     <StackPanel Spacing="6">
-                        <TextBlock Text="{Binding Text[ComparisonCapture]}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                            <Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconChartLine}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[ComparisonCapture]}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        </Grid>
                         <TextBlock Text="{Binding ComparisonCaptureStatusText}" Classes="mono muted" FontSize="12" TextWrapping="Wrap" ToolTip.Tip="{Binding ComparisonCaptureDetailText}" />
                         <WrapPanel>
-                            <Button Content="{Binding Text[ExportComparisonCapture]}" Classes="profile" Command="{Binding ExportComparisonCaptureCommand}" Margin="0,0,7,4" />
-                            <Button Content="{Binding Text[ImportComparisonReference]}" Classes="profile" Click="OnImportComparisonReferenceClick" Margin="0,0,7,4" />
+                            <Button Classes="profile" Command="{Binding ExportComparisonCaptureCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="btn-icon" Data="{StaticResource IconExport}" /><TextBlock Text="{Binding Text[ExportComparisonCapture]}" /></StackPanel></Button>
+                            <Button Classes="profile" Click="OnImportComparisonReferenceClick" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="btn-icon" Data="{StaticResource IconFolderOpen}" /><TextBlock Text="{Binding Text[ImportComparisonReference]}" /></StackPanel></Button>
                         </WrapPanel>
                     </StackPanel>
 
                     <Border Height="1" Background="{StaticResource HairlineBrush}" />
                     <StackPanel Spacing="6">
-                        <TextBlock Text="{Binding Text[HistoryMaintenance]}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                            <Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconDatabase}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[HistoryMaintenance]}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        </Grid>
                         <TextBlock Text="{Binding HistoryMaintenanceStatusText}" Classes="mono muted" FontSize="12" TextWrapping="Wrap" />
                         <WrapPanel IsEnabled="{Binding IsHistoryMaintenanceAvailable}">
-                            <Button Content="{Binding Text[HistoryCheckRepair]}" Classes="profile" Command="{Binding CheckAndRepairHistoryDatabaseCommand}" Margin="0,0,7,4" />
-                            <Button Content="{Binding Text[HistoryBackup]}" Classes="profile" Command="{Binding BackupHistoryDatabaseCommand}" Margin="0,0,7,4" />
+                            <Button Classes="profile" Command="{Binding CheckAndRepairHistoryDatabaseCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="btn-icon" Data="{StaticResource IconWrench}" /><TextBlock Text="{Binding Text[HistoryCheckRepair]}" /></StackPanel></Button>
+                            <Button Classes="profile" Command="{Binding BackupHistoryDatabaseCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="btn-icon" Data="{StaticResource IconSave}" /><TextBlock Text="{Binding Text[HistoryBackup]}" /></StackPanel></Button>
                         </WrapPanel>
                     </StackPanel>
 
                     <Border Height="1" Background="{StaticResource HairlineBrush}" />
                     <StackPanel Spacing="4">
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="{Binding Text[HardwareWrites]}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                <Path Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource WarningBrush}" Data="{StaticResource IconLock}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding Text[HardwareWrites]}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            </Grid>
                             <TextBlock Grid.Column="1" Text="{Binding Text[Locked]}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="11" />
                         </Grid>
                         <TextBlock Text="{Binding Text[TelemetryOnlyNoWritePath]}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />

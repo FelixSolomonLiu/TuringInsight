@@ -47,6 +47,18 @@
       <Setter Property="Foreground" Value="#061014" />
       <Setter Property="BorderBrush" Value="#50DDF8" />
     </Style>
+    <Style Selector="Button.flyoutAction TextBlock">
+      <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.flyoutAction Path.flyoutIcon">
+      <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+      <Setter Property="Width" Value="12" />
+      <Setter Property="Height" Value="12" />
+      <Setter Property="Stretch" Value="Uniform" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
     <Style Selector="TextBlock.flyoutAlert">
       <Setter Property="Foreground" Value="{StaticResource SharedHealthyBrush}" />
     </Style>
@@ -66,11 +78,16 @@
           BorderThickness="1" CornerRadius="14" BoxShadow="0 10 26 0 #66000000">
     <Grid RowDefinitions="Auto,10,Auto,10,Auto,10,Auto">
       <Grid ColumnDefinitions="*,Auto,Auto">
-        <StackPanel Spacing="2">
-          <TextBlock Text="{Binding Text[TaskbarOverviewOpen]}" FontWeight="SemiBold" FontSize="15" />
-          <TextBlock Text="{Binding QuickOverviewLastSampleText}" Classes="label" />
+        <StackPanel Orientation="Horizontal" Spacing="9">
+          <Border Width="28" Height="28" CornerRadius="7" Background="#0E1F28" BorderBrush="#2A4656" BorderThickness="1" VerticalAlignment="Center">
+            <Image Width="19" Height="19" Source="avares://TuringInsight/Assets/turing-insight-logo.png" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <StackPanel Spacing="2">
+            <TextBlock Text="{Binding Text[TaskbarOverviewOpen]}" FontWeight="SemiBold" FontSize="15" />
+            <TextBlock Text="{Binding QuickOverviewLastSampleText}" Classes="label" />
+          </StackPanel>
         </StackPanel>
-        <Button Grid.Column="1" Classes="flyoutAction" Width="78" Margin="0,0,6,0"
+        <Button Grid.Column="1" Classes="flyoutAction" Width="82" Margin="0,0,6,0"
                 Content="{Binding Text[QuickOverviewOpenFull]}" Click="OnOpenFullClicked" />
         <Button Grid.Column="2" Classes="flyoutAction" Width="30" Padding="0,6" Content="×" Click="OnCloseClicked" />
       </Grid>
@@ -78,29 +95,39 @@
       <!-- Lean 4-line hardware glance using shared App.axaml hardware palette -->
       <Border Grid.Row="2" Classes="strip">
         <StackPanel Spacing="7">
-          <Grid ColumnDefinitions="46,62,*,Auto">
-            <TextBlock Text="CPU" Foreground="{StaticResource SharedCpuBrush}" FontWeight="SemiBold" FontSize="12" />
+          <Grid ColumnDefinitions="62,56,*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource SharedCpuBrush}" Data="{StaticResource IconCpu}" VerticalAlignment="Center" />
+              <TextBlock Text="CPU" Foreground="{StaticResource SharedCpuBrush}" FontWeight="SemiBold" FontSize="12" />
+            </StackPanel>
             <TextBlock Grid.Column="1" Text="{Binding CpuGaugeValueText}" Classes="mono" />
             <TextBlock Grid.Column="2" Text="{Binding QuickOverviewCpuTemperatureText}" Classes="mono" HorizontalAlignment="Right" Margin="0,0,10,0" />
             <TextBlock Grid.Column="3" Text="{Binding CpuClockText}" Classes="label" />
           </Grid>
           <Border Height="1" Background="#20323F" />
-          <Grid ColumnDefinitions="46,62,*,Auto">
-            <TextBlock Text="GPU" Foreground="{StaticResource SharedGpuBrush}" FontWeight="SemiBold" FontSize="12" />
+          <Grid ColumnDefinitions="62,56,*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource SharedGpuBrush}" Data="{StaticResource IconGpu}" VerticalAlignment="Center" />
+              <TextBlock Text="GPU" Foreground="{StaticResource SharedGpuBrush}" FontWeight="SemiBold" FontSize="12" />
+            </StackPanel>
             <TextBlock Grid.Column="1" Text="{Binding GpuGaugeValueText}" Classes="mono" />
             <TextBlock Grid.Column="2" Text="{Binding GpuTemperatureText}" Classes="mono" HorizontalAlignment="Right" Margin="0,0,10,0" />
             <TextBlock Grid.Column="3" Text="{Binding GpuPowerText}" Classes="label" />
           </Grid>
           <Border Height="1" Background="#20323F" />
-          <Grid ColumnDefinitions="46,62,*">
-            <TextBlock Text="RAM" Foreground="{StaticResource SharedMemoryBrush}" FontWeight="SemiBold" FontSize="12" />
+          <Grid ColumnDefinitions="62,56,*">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource SharedMemoryBrush}" Data="{StaticResource IconMemory}" VerticalAlignment="Center" />
+              <TextBlock Text="RAM" Foreground="{StaticResource SharedMemoryBrush}" FontWeight="SemiBold" FontSize="12" />
+            </StackPanel>
             <TextBlock Grid.Column="1" Text="{Binding MemoryUsageText}" Classes="mono" />
             <TextBlock Grid.Column="2" Text="{Binding MemoryCapacityUsageText}" Classes="label" HorizontalAlignment="Right" />
           </Grid>
           <Border Height="1" Background="#20323F" />
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="{Binding OverviewThermalHotspotText}" Classes="label" />
-            <TextBlock Grid.Column="1" Text="{Binding QuickOverviewAlertStateText}" Classes="mono flyoutAlert"
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+            <Path Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource SharedWarningBrush}" Data="{StaticResource IconFire}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding OverviewThermalHotspotText}" Classes="label" />
+            <TextBlock Grid.Column="2" Text="{Binding QuickOverviewAlertStateText}" Classes="mono flyoutAlert"
                        Classes.normal="{Binding IsAlertNormal}" Classes.warning="{Binding IsAlertWarning}" Classes.critical="{Binding IsAlertCritical}" />
           </Grid>
           <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsSystemDriveLowSpace}">
@@ -114,14 +141,10 @@
       <StackPanel Grid.Row="4" Spacing="8">
         <TextBlock Text="{Binding Text[TaskbarQuickControls]}" Classes="label" FontWeight="SemiBold" />
         <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
-          <Button Classes="flyoutAction" Classes.active="{Binding GameHudEnabled}"
-                  Content="{Binding Text[TaskbarToggleHud]}" Command="{Binding ShowGameHudCommand}" />
-          <Button Grid.Column="1" Classes="flyoutAction"
-                  Content="{Binding NotificationPauseToggleText}" Command="{Binding ToggleNotificationPauseCommand}" />
-          <Button Grid.Row="1" Classes="flyoutAction"
-                  Content="{Binding Text[AlertAcknowledge]}" Command="{Binding AcknowledgeActiveAlertsCommand}" />
-          <Button Grid.Row="1" Grid.Column="1" Classes="flyoutAction"
-                  Content="{Binding Text[QuickOverviewOpen]}" Click="OnOpenEdgeClicked" />
+          <Button Classes="flyoutAction" Classes.active="{Binding GameHudEnabled}" Command="{Binding ShowGameHudCommand}"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="flyoutIcon" Data="{StaticResource IconGamepad}" /><TextBlock Text="{Binding Text[TaskbarToggleHud]}" /></StackPanel></Button>
+          <Button Grid.Column="1" Classes="flyoutAction" Command="{Binding ToggleNotificationPauseCommand}"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="flyoutIcon" Data="{StaticResource IconBell}" /><TextBlock Text="{Binding NotificationPauseToggleText}" /></StackPanel></Button>
+          <Button Grid.Row="1" Classes="flyoutAction" Command="{Binding AcknowledgeActiveAlertsCommand}"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="flyoutIcon" Data="{StaticResource IconHealthy}" /><TextBlock Text="{Binding Text[AlertAcknowledge]}" /></StackPanel></Button>
+          <Button Grid.Row="1" Grid.Column="1" Classes="flyoutAction" Click="OnOpenEdgeClicked"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="flyoutIcon" Data="{StaticResource IconDesktop}" /><TextBlock Text="{Binding Text[QuickOverviewOpen]}" /></StackPanel></Button>
         </Grid>
       </StackPanel>
 

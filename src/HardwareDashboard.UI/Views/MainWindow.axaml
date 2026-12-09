@@ -133,6 +133,67 @@
         <Style Selector="TextBlock.telemetry-kind.power">
             <Setter Property="Foreground" Value="{StaticResource PowerBrush}" />
         </Style>
+        <Style Selector="Path.telemetry-kind">
+            <Setter Property="Fill" Value="{StaticResource AccentBrush}" />
+        </Style>
+        <Style Selector="Path.telemetry-kind.cpu">
+            <Setter Property="Fill" Value="{StaticResource CpuBrush}" />
+        </Style>
+        <Style Selector="Path.telemetry-kind.gpu">
+            <Setter Property="Fill" Value="{StaticResource GpuBrush}" />
+        </Style>
+        <Style Selector="Path.telemetry-kind.memory">
+            <Setter Property="Fill" Value="{StaticResource MemoryBrush}" />
+        </Style>
+        <Style Selector="Path.telemetry-kind.storage">
+            <Setter Property="Fill" Value="{StaticResource DiskActivityBrush}" />
+        </Style>
+        <Style Selector="Path.telemetry-kind.network">
+            <Setter Property="Fill" Value="{StaticResource NetworkReceiveBrush}" />
+        </Style>
+        <Style Selector="Path.telemetry-kind.cooling">
+            <Setter Property="Fill" Value="{StaticResource FanBrush}" />
+        </Style>
+        <Style Selector="Path.telemetry-kind.power">
+            <Setter Property="Fill" Value="{StaticResource PowerBrush}" />
+        </Style>
+        <Style Selector="Path.provider-status">
+            <Setter Property="Fill" Value="{StaticResource WarningBrush}" />
+        </Style>
+        <Style Selector="Path.provider-status.healthy">
+            <Setter Property="Fill" Value="{StaticResource SuccessBrush}" />
+        </Style>
+        <Style Selector="Path.provider-status.warning">
+            <Setter Property="Fill" Value="{StaticResource WarningBrush}" />
+        </Style>
+        <Style Selector="Path.provider-status.error">
+            <Setter Property="Fill" Value="{StaticResource ErrorBrush}" />
+        </Style>
+        <Style Selector="Path.alert-state">
+            <Setter Property="Fill" Value="{StaticResource WarningBrush}" />
+        </Style>
+        <Style Selector="Path.alert-state.normal">
+            <Setter Property="Fill" Value="{StaticResource SuccessBrush}" />
+        </Style>
+        <Style Selector="Path.alert-state.warning">
+            <Setter Property="Fill" Value="{StaticResource WarningBrush}" />
+        </Style>
+        <Style Selector="Path.alert-state.critical">
+            <Setter Property="Fill" Value="{StaticResource ErrorBrush}" />
+        </Style>
+        <Style Selector="Button.profile TextBlock">
+            <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.profile Path.btn-icon">
+            <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            <Setter Property="Width" Value="12" />
+            <Setter Property="Height" Value="12" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
         <Style Selector="Border.panel">
             <Setter Property="Background" Value="{StaticResource PanelBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" />
@@ -332,8 +393,15 @@
         <Grid HorizontalAlignment="Stretch" ColumnDefinitions="72,*">
             <Border Grid.Column="0" Background="{StaticResource SidebarBrush}"
                     BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,0">
-                <Grid RowDefinitions="Auto,*,Auto">
-                    <Grid Grid.Row="0">
+                <Grid RowDefinitions="Auto,Auto,*,Auto">
+                    <Border Grid.Row="0" Margin="12,14,12,2" Padding="0,6" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1"
+                            ToolTip.Tip="{Binding Text[AppName]}">
+                        <Border Width="38" Height="38" CornerRadius="10" Background="#0E1F28" BorderBrush="#234857" BorderThickness="1" HorizontalAlignment="Center">
+                            <Image Width="26" Height="26" Source="avares://TuringInsight/Assets/turing-insight-logo.png"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </Border>
+                    <Grid Grid.Row="1">
                       <Border x:Name="NavigationIndicator" Width="48" Height="48" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="{Binding NavigationIndicatorMargin}" Background="{StaticResource AccentDimBrush}" CornerRadius="10" IsHitTestVisible="False">
                         <Border.Transitions><Transitions><ThicknessTransition Property="Margin" Duration="0:0:0.22" Easing="CubicEaseInOut" /></Transitions></Border.Transitions>
                       </Border>
@@ -417,7 +485,7 @@
                         </Button>
                     </StackPanel>
                     </Grid>
-                    <Button Grid.Row="2" Classes="nav" Margin="12,0,12,18" Height="36"
+                    <Button Grid.Row="3" Classes="nav" Margin="12,0,12,18" Height="36"
                             Command="{Binding NavigateToCapabilitiesFromChromeCommand}"
                             ToolTip.Tip="{Binding HeaderProbeSummaryText}"
                             AutomationProperties.Name="{Binding Text[NavCapabilities]}">
@@ -440,15 +508,22 @@
                                    IsVisible="{Binding !IsOverviewPage}"
                                    TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" />
                     </StackPanel>
-                    <StackPanel x:Name="PageHeaderMetadata" Grid.Column="1" Orientation="Horizontal" Spacing="11"
+                    <StackPanel x:Name="PageHeaderMetadata" Grid.Column="1" Orientation="Horizontal" Spacing="7"
                                 VerticalAlignment="Center" HorizontalAlignment="Right"
                                 IsVisible="{Binding HasPageHeaderMetadata}">
+                        <Path Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconShield}" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding OverviewTelemetryAgentBadgeText}" Classes="mono muted" FontSize="11" ToolTip.Tip="{Binding TelemetryModeShortText}" />
-                        <Border Width="1" Height="15" Background="{StaticResource HairlineBrush}" />
+                        <Border Width="1" Height="15" Margin="3,0" Background="{StaticResource HairlineBrush}" />
+                        <Path Width="12" Height="12" Stretch="Uniform" Classes="provider-status"
+                              Classes.healthy="{Binding IsProviderHealthy}" Classes.warning="{Binding IsProviderWarning}" Classes.error="{Binding IsProviderError}"
+                              Data="{StaticResource IconServer}" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding HeaderProbeSummaryText}" Classes="mono provider-status"
                                    Classes.healthy="{Binding IsProviderHealthy}" Classes.warning="{Binding IsProviderWarning}" Classes.error="{Binding IsProviderError}"
                                    FontSize="11" ToolTip.Tip="{Binding DiagnosticsPipelineSummaryText}" />
-                        <Border Width="1" Height="15" Background="{StaticResource HairlineBrush}" />
+                        <Border Width="1" Height="15" Margin="3,0" Background="{StaticResource HairlineBrush}" />
+                        <Path Width="12" Height="12" Stretch="Uniform" Classes="alert-state"
+                              Classes.normal="{Binding IsAlertNormal}" Classes.warning="{Binding IsAlertWarning}" Classes.critical="{Binding IsAlertCritical}"
+                              Data="{StaticResource IconBell}" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding HeaderRuntimePillText}" Classes="mono alert-state"
                                    Classes.normal="{Binding IsAlertNormal}" Classes.warning="{Binding IsAlertWarning}" Classes.critical="{Binding IsAlertCritical}"
                                    FontSize="11" ToolTip.Tip="{Binding CurrentAlertSummary}" />

@@ -11,7 +11,10 @@
             <StackPanel Spacing="12">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                     <StackPanel Spacing="3">
-                        <TextBlock Text="{Binding Text[ThermalLiveZonesTitle]}" Classes="kicker" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                            <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource WarningBrush}" Data="{StaticResource IconThermometer}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[ThermalLiveZonesTitle]}" Classes="kicker" TextWrapping="Wrap" />
+                        </Grid>
                         <TextBlock Text="{Binding ThermalBalanceDetailText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
@@ -19,20 +22,26 @@
                                    Classes.healthy="{Binding IsThermalNormal}" Classes.warning="{Binding IsThermalElevated}"
                                    FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
                         <Border Background="{StaticResource PageAltBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="5" Padding="9,4">
-                            <TextBlock Text="{Binding Text[ThermalReadOnlyBadge]}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="10" />
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{StaticResource WarningBrush}" Data="{StaticResource IconLock}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Text[ThermalReadOnlyBadge]}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="10" />
+                            </StackPanel>
                         </Border>
                     </StackPanel>
                 </Grid>
 
                 <ItemsControl ItemsSource="{Binding LiveThermalZones}" IsVisible="{Binding HasLiveThermalZones}">
-                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding ThermalZoneColumns, FallbackValue=3}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:ThermalZoneItemViewModel">
-                            <Border Width="240" Margin="0,0,10,8" Padding="13,11" CornerRadius="8" Background="{StaticResource PanelDeepBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
+                            <Border HorizontalAlignment="Stretch" Margin="0,0,10,8" Padding="13,11" CornerRadius="8" Background="{StaticResource PanelDeepBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
                                 <StackPanel Spacing="6">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                        <TextBlock Grid.Column="1" Text="{Binding TemperatureText}" Classes="metric-value alert-state"
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                                        <Path Width="15" Height="15" Stretch="Uniform" Classes="telemetry-kind"
+                                              Classes.cpu="{Binding IsCpu}" Classes.gpu="{Binding IsGpu}" Classes.memory="{Binding IsMemory}" Classes.storage="{Binding IsStorage}"
+                                              Data="{Binding ZoneIconGeometry}" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Text="{Binding TemperatureText}" Classes="metric-value alert-state"
                                                    Classes.warning="{Binding IsElevated}" Classes.critical="{Binding IsCritical}"
                                                    FontSize="20" FontWeight="SemiBold" VerticalAlignment="Top" />
                                     </Grid>
@@ -62,7 +71,10 @@
                 <Grid RowDefinitions="Auto,*,Auto">
                     <Grid ColumnDefinitions="*,Auto">
                         <StackPanel Spacing="4">
-                            <TextBlock Text="{Binding Text[ThermalState]}" Classes="kicker" TextWrapping="Wrap" />
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                <Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconChartLine}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding Text[ThermalState]}" Classes="kicker" TextWrapping="Wrap" />
+                            </Grid>
                             <TextBlock Text="{Binding Text[TemperatureHistory]}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="13" VerticalAlignment="Center">
@@ -104,7 +116,10 @@
             <Border Grid.Column="1" Classes="panel" Padding="18">
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
                     <StackPanel Spacing="4">
-                        <TextBlock Text="{Binding Text[ThermalAllFans]}" Classes="kicker" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                            <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource FanBrush}" Data="{StaticResource IconFan}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[ThermalAllFans]}" Classes="kicker" TextWrapping="Wrap" />
+                        </Grid>
                         <TextBlock Text="{Binding Text[FanSpeed]}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
                     </StackPanel>
                     <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
@@ -114,12 +129,13 @@
                                     <DataTemplate x:DataType="vm:FanChannelItemViewModel">
                                         <Border Classes="panel" Background="{StaticResource PanelDeepBrush}" Padding="12" Margin="0,0,0,8">
                                             <StackPanel Spacing="6">
-                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                    <StackPanel Spacing="2">
+                                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                                                    <Path Width="16" Height="16" Stretch="Uniform" Fill="{StaticResource FanBrush}" Data="{StaticResource IconFan}" VerticalAlignment="Center" />
+                                                    <StackPanel Grid.Column="1" Spacing="2">
                                                         <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
                                                         <TextBlock Text="{Binding SourceText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
                                                     </StackPanel>
-                                                    <TextBlock Grid.Column="1" Text="{Binding RpmText}" Classes="metric-value" Foreground="{StaticResource FanBrush}" FontSize="17" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding RpmText}" Classes="metric-value" Foreground="{StaticResource FanBrush}" FontSize="17" VerticalAlignment="Center" />
                                                 </Grid>
                                                 <Border Background="{StaticResource HairlineBrush}" Height="1" />
                                                 <Grid ColumnDefinitions="*,Auto">
@@ -150,6 +166,7 @@
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
                 <StackPanel Spacing="4">
                     <WrapPanel VerticalAlignment="Center">
+                        <Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconMotherboard}" Margin="0,0,7,0" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding Text[FanControlReadinessTitle]}" Classes="kicker" Margin="0,0,12,0" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding FanControlDeviceText}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="11" Margin="0,0,12,0" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding FanControlReadinessText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
@@ -157,7 +174,10 @@
                     <TextBlock Text="{Binding FanControlDriverText}" Classes="mono dim" FontSize="11" TextWrapping="Wrap" />
                 </StackPanel>
                 <Border Grid.Column="1" Background="{StaticResource PanelDeepBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="5" Padding="10,4" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Text[Locked]}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="11" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Path Width="11" Height="11" Stretch="Uniform" Fill="{StaticResource WarningBrush}" Data="{StaticResource IconLock}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Text[Locked]}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="11" />
+                    </StackPanel>
                 </Border>
             </Grid>
         </Border>

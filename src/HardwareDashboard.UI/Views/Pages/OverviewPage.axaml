@@ -12,7 +12,10 @@
                 <Border Classes="summary-card" MinHeight="174" Padding="14,12"
                         BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,1">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="CPU" Classes="summary-title" FontSize="14" FontWeight="SemiBold" />
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource CpuBrush}" Data="{StaticResource IconCpu}" VerticalAlignment="Center" />
+                            <TextBlock Text="CPU" Classes="summary-title" FontSize="14" FontWeight="SemiBold" />
+                        </StackPanel>
                         <Grid ColumnDefinitions="84,*" ColumnSpacing="10">
                             <Grid Classes="metric-gauge" Width="{x:Static services:MetricGaugeGeometry.ViewportSize}" Height="{x:Static services:MetricGaugeGeometry.ViewportSize}" VerticalAlignment="Center">
                                 <controls:MetricRingGauge Width="{x:Static services:MetricGaugeGeometry.ViewportSize}" Height="{x:Static services:MetricGaugeGeometry.ViewportSize}" Value="{Binding DisplayCpuUsage}" TrackBrush="{StaticResource MetricTrackBrush}" FillBrush="{StaticResource CpuBrush}" />
@@ -68,7 +71,10 @@
                 <Border Classes="summary-card" MinHeight="174" Padding="14,12"
                         BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,1">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="GPU" Classes="summary-title" FontSize="14" FontWeight="SemiBold" />
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <Path Width="16" Height="16" Stretch="Uniform" Fill="{StaticResource GpuBrush}" Data="{StaticResource IconGpu}" VerticalAlignment="Center" />
+                            <TextBlock Text="GPU" Classes="summary-title" FontSize="14" FontWeight="SemiBold" />
+                        </StackPanel>
                         <Grid ColumnDefinitions="84,*" ColumnSpacing="10">
                             <Grid Classes="metric-gauge" Width="{x:Static services:MetricGaugeGeometry.ViewportSize}" Height="{x:Static services:MetricGaugeGeometry.ViewportSize}" VerticalAlignment="Center">
                                 <controls:MetricRingGauge Width="{x:Static services:MetricGaugeGeometry.ViewportSize}" Height="{x:Static services:MetricGaugeGeometry.ViewportSize}" Value="{Binding DisplayGpuUsage}" TrackBrush="{StaticResource MetricTrackBrush}" FillBrush="{StaticResource GpuBrush}" />
@@ -123,7 +129,10 @@
                 <Border Classes="summary-card" MinHeight="174" Padding="14,12"
                         BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,1">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="{Binding Text[Memory]}" Classes="summary-title" FontSize="14" FontWeight="SemiBold" />
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <Path Width="16" Height="16" Stretch="Uniform" Fill="{StaticResource MemoryBrush}" Data="{StaticResource IconMemory}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Text[Memory]}" Classes="summary-title" FontSize="14" FontWeight="SemiBold" />
+                        </StackPanel>
                         <Grid ColumnDefinitions="84,*" ColumnSpacing="10">
                             <Grid Classes="metric-gauge" Width="{x:Static services:MetricGaugeGeometry.ViewportSize}" Height="{x:Static services:MetricGaugeGeometry.ViewportSize}" VerticalAlignment="Center">
                                 <controls:MetricRingGauge Width="{x:Static services:MetricGaugeGeometry.ViewportSize}" Height="{x:Static services:MetricGaugeGeometry.ViewportSize}" Value="{Binding DisplayMemoryUsage}" TrackBrush="{StaticResource MetricTrackBrush}" FillBrush="{StaticResource MemoryBrush}" />
@@ -181,7 +190,10 @@
                         BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,1,1">
                     <StackPanel Spacing="10">
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="{Binding Text[OverviewDiskActivity]}" Classes="summary-title" FontSize="14" FontWeight="SemiBold" />
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource DiskActivityBrush}" Data="{StaticResource IconHardDrive}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Text[OverviewDiskActivity]}" Classes="summary-title" FontSize="14" FontWeight="SemiBold" />
+                            </StackPanel>
                             <TextBlock Grid.Column="1" Text="{Binding StorageScopeText}" Classes="mono muted" FontSize="8" VerticalAlignment="Center" />
                         </Grid>
                         <Grid ColumnDefinitions="84,*" ColumnSpacing="10">
@@ -244,7 +256,13 @@
                     <Grid RowDefinitions="Auto,*,Auto">
                         <Grid RowDefinitions="Auto,Auto" RowSpacing="9">
                             <Grid ColumnDefinitions="*,Auto">
-                                <StackPanel Spacing="3"><TextBlock Text="{Binding Text[LiveLoad]}" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="{Binding LiveLoadRangeText}" Classes="muted" FontSize="10" /></StackPanel>
+                                <StackPanel Spacing="3">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Path Width="16" Height="16" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconWave}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Text[LiveLoad]}" FontSize="18" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding LiveLoadRangeText}" Classes="muted" FontSize="10" />
+                                </StackPanel>
                                 <ComboBox Grid.Column="1"
                                           Classes="time-range-selector"
                                           ItemsSource="{Binding LiveLoadRangeOptions}"
@@ -293,14 +311,14 @@
                 <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="14" MinHeight="140">
                     <Border Classes="panel" Padding="16">
                         <Grid RowDefinitions="Auto,*,Auto">
-                            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[DiskActivity]}" FontSize="15" FontWeight="SemiBold" /><TextBlock Grid.Column="1" Text="{Binding OverviewDiskChartHeaderDetailText}" Classes="mono muted" FontSize="10" VerticalAlignment="Center" /></Grid>
+                            <Grid ColumnDefinitions="*,Auto"><StackPanel Orientation="Horizontal" Spacing="7"><Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource DiskActivityBrush}" Data="{StaticResource IconHardDrive}" VerticalAlignment="Center" /><TextBlock Text="{Binding Text[DiskActivity]}" FontSize="15" FontWeight="SemiBold" /></StackPanel><TextBlock Grid.Column="1" Text="{Binding OverviewDiskChartHeaderDetailText}" Classes="mono muted" FontSize="10" VerticalAlignment="Center" /></Grid>
                             <Grid Grid.Row="1" Margin="0,10,0,5"><Grid RowDefinitions="*,*"><Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" /><Border Grid.Row="1" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,1" /></Grid><Viewbox Stretch="Fill"><Canvas Width="1000" Height="72"><Polyline Points="{Binding StorageReadTrendPoints}" Stroke="{StaticResource DiskReadBrush}" StrokeThickness="2" Classes="glow-disk-read" /><Polyline Points="{Binding StorageWriteTrendPoints}" Stroke="{StaticResource DiskWriteBrush}" StrokeThickness="2" StrokeDashArray="5,3" Classes="glow-disk-write" /></Canvas></Viewbox></Grid>
                             <Grid Grid.Row="2" ColumnDefinitions="*,Auto"><TextBlock Text="{Binding HistoryStartLabelText}" Classes="mono muted" FontSize="9" /><TextBlock Grid.Column="1" Text="{Binding Text[Now]}" Classes="mono muted" FontSize="9" /></Grid>
                         </Grid>
                     </Border>
                     <Border Grid.Column="1" Classes="panel" Padding="16">
                         <Grid RowDefinitions="Auto,*,Auto">
-                            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[NetworkThroughput]}" Foreground="{StaticResource NetworkReceiveBrush}" FontSize="15" FontWeight="SemiBold" /><StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7"><Viewbox Width="14" Height="14" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="M12 5v14m7-7l-7 7l-7-7" Stroke="{StaticResource NetworkReceiveBrush}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox><TextBlock Text="{Binding NetworkReceiveText}" Classes="mono" Foreground="{StaticResource NetworkReceiveBrush}" FontSize="10" /><Viewbox Width="14" Height="14" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="m5 12l7-7l7 7m-7 7V5" Stroke="{StaticResource NetworkTransmitBrush}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox><TextBlock Text="{Binding NetworkTransmitText}" Classes="mono" Foreground="{StaticResource NetworkTransmitBrush}" FontSize="10" /></StackPanel></Grid>
+                            <Grid ColumnDefinitions="*,Auto"><StackPanel Orientation="Horizontal" Spacing="7"><Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource NetworkReceiveBrush}" Data="{StaticResource IconNetwork}" VerticalAlignment="Center" /><TextBlock Text="{Binding Text[NetworkThroughput]}" Foreground="{StaticResource NetworkReceiveBrush}" FontSize="15" FontWeight="SemiBold" /></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7"><Viewbox Width="14" Height="14" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="M12 5v14m7-7l-7 7l-7-7" Stroke="{StaticResource NetworkReceiveBrush}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox><TextBlock Text="{Binding NetworkReceiveText}" Classes="mono" Foreground="{StaticResource NetworkReceiveBrush}" FontSize="10" /><Viewbox Width="14" Height="14" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="m5 12l7-7l7 7m-7 7V5" Stroke="{StaticResource NetworkTransmitBrush}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox><TextBlock Text="{Binding NetworkTransmitText}" Classes="mono" Foreground="{StaticResource NetworkTransmitBrush}" FontSize="10" /></StackPanel></Grid>
                             <Grid Grid.Row="1" Margin="0,10,0,5"><Grid RowDefinitions="*,*"><Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" /><Border Grid.Row="1" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,1" /></Grid><Viewbox Stretch="Fill"><Canvas Width="1000" Height="72"><Polyline Points="{Binding NetworkReceiveTrendPoints}" Stroke="{StaticResource NetworkReceiveBrush}" StrokeThickness="2" Classes="glow-network-receive" /><Polyline Points="{Binding NetworkTransmitTrendPoints}" Stroke="{StaticResource NetworkTransmitBrush}" StrokeThickness="2" StrokeDashArray="2,3" Classes="glow-network-transmit" /></Canvas></Viewbox></Grid>
                             <Grid Grid.Row="2" ColumnDefinitions="*,Auto"><TextBlock Text="{Binding HistoryStartLabelText}" Classes="mono muted" FontSize="9" /><TextBlock Grid.Column="1" Text="{Binding Text[Now]}" Classes="mono muted" FontSize="9" /></Grid>
                         </Grid>
@@ -310,7 +328,10 @@
             <Border x:Name="KeyStatusPanel" Classes="panel" Padding="16" MinHeight="210">
                 <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
                     <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Text="{Binding Text[OverviewSystemFocus]}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconShield}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Text[OverviewSystemFocus]}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        </StackPanel>
                         <TextBlock Grid.Column="1" Text="{Binding QuickOverviewAlertStateText}" Classes="mono alert-state"
                                    Classes.normal="{Binding IsAlertNormal}" Classes.warning="{Binding IsAlertWarning}" Classes.critical="{Binding IsAlertCritical}"
                                    FontSize="10" VerticalAlignment="Center" ToolTip.Tip="{Binding CurrentAlertSummary}" />
@@ -321,9 +342,10 @@
                                 <DataTemplate x:DataType="vm:OverviewFocusItemViewModel">
                                     <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="0,5">
                                         <StackPanel Spacing="2">
-                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                <TextBlock Text="{Binding Label}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Grid.Column="1" Text="{Binding ValueText}" Classes="mono alert-state"
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+                                                <Path Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{Binding FocusIconGeometry}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Label}" Classes="muted" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" Text="{Binding ValueText}" Classes="mono alert-state"
                                                            Classes.warning="{Binding IsWarning}" Classes.critical="{Binding IsCritical}"
                                                            FontSize="11" FontWeight="SemiBold" />
                                             </Grid>
@@ -334,7 +356,10 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                         <StackPanel Spacing="5" Margin="0,4,0,0">
-                            <TextBlock Text="{Binding OverviewFocusSensorsHeadingText}" Classes="kicker" FontSize="10" />
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Path Width="11" Height="11" Stretch="Uniform" Fill="#FFBF4C" Data="{StaticResource IconStar}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding OverviewFocusSensorsHeadingText}" Classes="kicker" FontSize="10" />
+                            </StackPanel>
                             <ItemsControl ItemsSource="{Binding PinnedFavoriteSensors}" IsVisible="{Binding HasPinnedFavorites}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:SensorReadingItemViewModel">
@@ -356,11 +381,11 @@
         </controls:ResponsiveOverviewPanel>
         <Border Grid.Row="2" Classes="panel" Padding="14,11">
             <Grid ColumnDefinitions="1.35*,0.9*,1.05*,1.05*,1.15*" ColumnSpacing="14">
-                <StackPanel Spacing="3"><TextBlock Text="{Binding Text[OverviewOsRuntimeScale]}" Classes="muted" FontSize="10" /><TextBlock Text="{Binding OverviewOsScaleText}" Classes="mono" FontSize="11" TextWrapping="Wrap" /></StackPanel>
-                <StackPanel Grid.Column="1" Spacing="3"><TextBlock Text="{Binding Text[OverviewNetworkLink]}" Classes="muted" FontSize="10" /><TextBlock Text="{Binding OverviewActiveNetworkLinkText}" Classes="mono" Foreground="{StaticResource NetworkReceiveBrush}" FontSize="11" TextWrapping="Wrap" /></StackPanel>
-                <StackPanel Grid.Column="2" Spacing="3" ToolTip.Tip="{Binding QuickOverviewSensorQualityDetailText}"><TextBlock Text="{Binding Text[SensorQuality]}" Classes="muted" FontSize="10" /><TextBlock Text="{Binding QuickOverviewSensorQualityText}" Classes="mono" FontSize="11" TextWrapping="Wrap" /></StackPanel>
-                <StackPanel Grid.Column="3" Spacing="3"><TextBlock Text="{Binding Text[OverviewTelemetryAgent]}" Classes="muted" FontSize="10" /><TextBlock Text="{Binding OverviewTelemetryAgentBadgeText}" Classes="mono" FontSize="11" TextWrapping="Wrap" /></StackPanel>
-                <StackPanel Grid.Column="4" Spacing="3" HorizontalAlignment="Right" ToolTip.Tip="{Binding SystemUptimeExplanationText}"><TextBlock Text="{Binding Text[KernelUptime]}" Classes="muted" FontSize="10" HorizontalAlignment="Right" /><TextBlock Text="{Binding SystemUptimeText}" Classes="mono" FontSize="11" HorizontalAlignment="Right" /><TextBlock Text="{Binding SessionUptimeText}" Classes="muted" FontSize="10" HorizontalAlignment="Right" /></StackPanel>
+                <StackPanel Spacing="3"><StackPanel Orientation="Horizontal" Spacing="5"><Path Width="11" Height="11" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconLayers}" VerticalAlignment="Center" /><TextBlock Text="{Binding Text[OverviewOsRuntimeScale]}" Classes="muted" FontSize="10" /></StackPanel><TextBlock Text="{Binding OverviewOsScaleText}" Classes="mono" FontSize="11" TextWrapping="Wrap" /></StackPanel>
+                <StackPanel Grid.Column="1" Spacing="3"><StackPanel Orientation="Horizontal" Spacing="5"><Path Width="11" Height="11" Stretch="Uniform" Fill="{StaticResource NetworkReceiveBrush}" Data="{StaticResource IconNetwork}" VerticalAlignment="Center" /><TextBlock Text="{Binding Text[OverviewNetworkLink]}" Classes="muted" FontSize="10" /></StackPanel><TextBlock Text="{Binding OverviewActiveNetworkLinkText}" Classes="mono" Foreground="{StaticResource NetworkReceiveBrush}" FontSize="11" TextWrapping="Wrap" /></StackPanel>
+                <StackPanel Grid.Column="2" Spacing="3" ToolTip.Tip="{Binding QuickOverviewSensorQualityDetailText}"><StackPanel Orientation="Horizontal" Spacing="5"><Path Width="11" Height="11" Stretch="Uniform" Fill="{StaticResource SuccessBrush}" Data="{StaticResource IconHealthy}" VerticalAlignment="Center" /><TextBlock Text="{Binding Text[SensorQuality]}" Classes="muted" FontSize="10" /></StackPanel><TextBlock Text="{Binding QuickOverviewSensorQualityText}" Classes="mono" FontSize="11" TextWrapping="Wrap" /></StackPanel>
+                <StackPanel Grid.Column="3" Spacing="3"><StackPanel Orientation="Horizontal" Spacing="5"><Path Width="11" Height="11" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconServer}" VerticalAlignment="Center" /><TextBlock Text="{Binding Text[OverviewTelemetryAgent]}" Classes="muted" FontSize="10" /></StackPanel><TextBlock Text="{Binding OverviewTelemetryAgentBadgeText}" Classes="mono" FontSize="11" TextWrapping="Wrap" /></StackPanel>
+                <StackPanel Grid.Column="4" Spacing="3" HorizontalAlignment="Right" ToolTip.Tip="{Binding SystemUptimeExplanationText}"><StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right"><Path Width="11" Height="11" Stretch="Uniform" Fill="{StaticResource MutedBrush}" Data="{StaticResource IconHistory}" VerticalAlignment="Center" /><TextBlock Text="{Binding Text[KernelUptime]}" Classes="muted" FontSize="10" HorizontalAlignment="Right" /></StackPanel><TextBlock Text="{Binding SystemUptimeText}" Classes="mono" FontSize="11" HorizontalAlignment="Right" /><TextBlock Text="{Binding SessionUptimeText}" Classes="muted" FontSize="10" HorizontalAlignment="Right" /></StackPanel>
             </Grid>
         </Border>
     </Grid>

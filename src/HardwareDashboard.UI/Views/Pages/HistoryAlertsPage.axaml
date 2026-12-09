@@ -15,17 +15,17 @@
                     <Button Content="{Binding Text[RangeOneDay]}" Classes="profile" Classes.active="{Binding IsPersistentHistoryOneDay}" Command="{Binding SelectPersistentHistoryRangeCommand}" CommandParameter="24H" Margin="0,0,7,0"/>
                     <Button Content="{Binding Text[RangeSevenDays]}" Classes="profile" Classes.active="{Binding IsPersistentHistorySevenDays}" Command="{Binding SelectPersistentHistoryRangeCommand}" CommandParameter="7D" Margin="0,0,7,0"/>
                     <Button Content="{Binding Text[RangeThirtyDays]}" Classes="profile" Classes.active="{Binding IsPersistentHistoryThirtyDays}" Command="{Binding SelectPersistentHistoryRangeCommand}" CommandParameter="30D" Margin="0,0,7,0"/>
-                    <Button Content="{Binding Text[PersistentHistoryRefresh]}" Classes="profile" Command="{Binding RefreshPersistentHistoryCommand}" Margin="0,0,7,4" />
+                    <Button Classes="profile" Command="{Binding RefreshPersistentHistoryCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconRefresh}" /><TextBlock Text="{Binding Text[PersistentHistoryRefresh]}" /></StackPanel></Button>
                 </WrapPanel>
                 <WrapPanel>
                     <TextBox Text="{Binding HistoryFromLocal, Mode=TwoWay}" PlaceholderText="{Binding Text[HistoryFromLocal]}" Width="185" FontSize="12" Margin="0,0,7,4" />
                     <TextBox Text="{Binding HistoryToLocal, Mode=TwoWay}" PlaceholderText="{Binding Text[HistoryToLocal]}" Width="185" FontSize="12" Margin="0,0,7,4" />
                     <Button Content="{Binding Text[HistoryApplyInterval]}" Classes="profile" Command="{Binding ApplyHistoryIntervalCommand}" Margin="0,0,7,4" />
-                    <Button Content="{Binding Text[HistoryEarlier]}" Classes="profile" Command="{Binding NavigateHistoryTimelineCommand}" CommandParameter="Earlier" Margin="0,0,7,4" />
-                    <Button Content="{Binding Text[HistoryLater]}" Classes="profile" Command="{Binding NavigateHistoryTimelineCommand}" CommandParameter="Later" Margin="0,0,7,4" />
-                    <Button Content="{Binding Text[HistoryZoomIn]}" Classes="profile" Command="{Binding NavigateHistoryTimelineCommand}" CommandParameter="ZoomIn" Margin="0,0,7,4" />
-                    <Button Content="{Binding Text[HistoryZoomOut]}" Classes="profile" Command="{Binding NavigateHistoryTimelineCommand}" CommandParameter="ZoomOut" Margin="0,0,7,4" />
-                    <Button Content="{Binding Text[HistoryLive]}" Classes="profile" Command="{Binding NavigateHistoryTimelineCommand}" CommandParameter="Live" Margin="0,0,7,4" />
+                    <Button Classes="profile" Command="{Binding NavigateHistoryTimelineCommand}" CommandParameter="Earlier" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconChevronLeft}" /><TextBlock Text="{Binding Text[HistoryEarlier]}" /></StackPanel></Button>
+                    <Button Classes="profile" Command="{Binding NavigateHistoryTimelineCommand}" CommandParameter="Later" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><TextBlock Text="{Binding Text[HistoryLater]}" /><Path Classes="btn-icon" Data="{StaticResource IconChevronRight}" /></StackPanel></Button>
+                    <Button Classes="profile" Command="{Binding NavigateHistoryTimelineCommand}" CommandParameter="ZoomIn" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconZoomIn}" /><TextBlock Text="{Binding Text[HistoryZoomIn]}" /></StackPanel></Button>
+                    <Button Classes="profile" Command="{Binding NavigateHistoryTimelineCommand}" CommandParameter="ZoomOut" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconZoomOut}" /><TextBlock Text="{Binding Text[HistoryZoomOut]}" /></StackPanel></Button>
+                    <Button Classes="profile" Command="{Binding NavigateHistoryTimelineCommand}" CommandParameter="Live" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconPlay}" /><TextBlock Text="{Binding Text[HistoryLive]}" /></StackPanel></Button>
                 </WrapPanel>
                 <TextBlock Text="{Binding HistoryRangeError}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" FontSize="12" IsVisible="{Binding HasHistoryRangeError}" />
                 <WrapPanel ItemHeight="20" VerticalAlignment="Center">
@@ -42,7 +42,10 @@
             <Grid RowDefinitions="Auto,*,Auto">
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="3">
-                        <TextBlock Text="{Binding Text[PersistentHistoryTitle]}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                            <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconDatabase}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[PersistentHistoryTitle]}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        </Grid>
                         <TextBlock Text="{Binding PersistentHistorySelectedSensorText}" Classes="mono muted" FontSize="12" TextWrapping="Wrap" />
                     </StackPanel>
                     <TextBlock Grid.Column="1" Text="{Binding PersistentHistorySeriesStatus}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
@@ -80,17 +83,20 @@
                 <Grid RowDefinitions="Auto,Auto,*">
                     <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,6">
                         <StackPanel Spacing="3">
-                            <TextBlock Text="{Binding Text[HistoryEventHeading]}" FontSize="16" FontWeight="SemiBold" />
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource WarningBrush}" Data="{StaticResource IconBell}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding Text[HistoryEventHeading]}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            </Grid>
                             <TextBlock Text="{Binding Text[HistoryClickAlertHint]}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
                         </StackPanel>
                         <WrapPanel Grid.Column="1" VerticalAlignment="Center">
                             <Button Content="{Binding Text[HistoryAlertAll]}" Classes="profile" Classes.active="{Binding IsAlertSeverityAll}" Command="{Binding SelectAlertSeverityFilterCommand}" CommandParameter="All" Margin="0,0,5,0" />
-                            <Button Content="{Binding Text[HistoryAlertWarning]}" Classes="profile" Classes.active="{Binding IsAlertSeverityWarning}" Command="{Binding SelectAlertSeverityFilterCommand}" CommandParameter="Warning" Margin="0,0,5,0" />
-                            <Button Content="{Binding Text[HistoryAlertCritical]}" Classes="profile" Classes.active="{Binding IsAlertSeverityCritical}" Command="{Binding SelectAlertSeverityFilterCommand}" CommandParameter="Critical" Margin="0,0,8,0" />
-                            <Button Content="{Binding Text[AlertAcknowledge]}" Classes="profile" Command="{Binding AcknowledgeActiveAlertsCommand}" />
+                            <Button Classes="profile" Classes.active="{Binding IsAlertSeverityWarning}" Command="{Binding SelectAlertSeverityFilterCommand}" CommandParameter="Warning" Margin="0,0,5,0"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconWarning}" /><TextBlock Text="{Binding Text[HistoryAlertWarning]}" /></StackPanel></Button>
+                            <Button Classes="profile" Classes.active="{Binding IsAlertSeverityCritical}" Command="{Binding SelectAlertSeverityFilterCommand}" CommandParameter="Critical" Margin="0,0,8,0"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconCritical}" /><TextBlock Text="{Binding Text[HistoryAlertCritical]}" /></StackPanel></Button>
+                            <Button Classes="profile" Command="{Binding AcknowledgeActiveAlertsCommand}"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconHealthy}" /><TextBlock Text="{Binding Text[AlertAcknowledge]}" /></StackPanel></Button>
                         </WrapPanel>
                     </Grid>
-                    <Grid Grid.Row="1" Background="{StaticResource TableHeaderBrush}" ColumnDefinitions="92,88,*,24" Margin="16,6">
+                    <Grid Grid.Row="1" Background="{StaticResource TableHeaderBrush}" ColumnDefinitions="92,102,*,24" Margin="16,6">
                         <TextBlock Text="{Binding Text[Time]}" Classes="mono muted" FontSize="12" />
                         <TextBlock Grid.Column="1" Text="{Binding Text[Severity]}" Classes="mono muted" FontSize="12" />
                         <TextBlock Grid.Column="2" Text="{Binding Text[StateEvents]}" Classes="mono muted" FontSize="12" />
@@ -99,9 +105,12 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:AlertEventItemViewModel">
                                 <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="16,8" Background="Transparent" PointerPressed="OnAlertRowPointerPressed">
-                                    <Grid ColumnDefinitions="92,88,*,24" ColumnSpacing="8">
+                                    <Grid ColumnDefinitions="92,102,*,24" ColumnSpacing="8">
                                         <TextBlock Text="{Binding TimeText}" Classes="mono muted" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Severity}" Classes="mono alert-state" Classes.normal="{Binding IsNormal}" Classes.warning="{Binding IsWarning}" Classes.critical="{Binding IsCritical}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="5" VerticalAlignment="Center">
+                                            <Path Width="12" Height="12" Stretch="Uniform" Classes="alert-state" Classes.normal="{Binding IsNormal}" Classes.warning="{Binding IsWarning}" Classes.critical="{Binding IsCritical}" Data="{Binding SeverityIconGeometry}" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Severity}" Classes="mono alert-state" Classes.normal="{Binding IsNormal}" Classes.warning="{Binding IsWarning}" Classes.critical="{Binding IsCritical}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        </Grid>
                                         <TextBlock Grid.Column="2" Text="{Binding Message}" Classes="muted" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
                                         <TextBlock Grid.Column="3" Text="›" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="14" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                     </Grid>
@@ -115,7 +124,10 @@
             <Border Grid.Column="1" Classes="panel" Padding="16">
                 <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10">
                     <StackPanel Spacing="4">
-                        <TextBlock Text="{Binding Text[CustomAlertRules]}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                            <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconSliders}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[CustomAlertRules]}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        </Grid>
                         <TextBlock Text="{Binding AlertRuleTargetText}" Classes="mono muted" FontSize="12" TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel Grid.Row="1" Spacing="9">
@@ -142,19 +154,22 @@
                     </StackPanel>
                     <StackPanel Grid.Row="2" Spacing="6">
                         <WrapPanel>
-                            <Button Content="{Binding Text[AlertSave]}" Classes="profile" IsEnabled="{Binding HasAlertRuleTarget}" Command="{Binding SaveAlertRuleCommand}" Margin="0,0,7,4" />
-                            <Button Content="{Binding Text[AlertDelete]}" Classes="profile" IsEnabled="{Binding HasAlertRuleTarget}" Command="{Binding DeleteAlertRuleCommand}" Margin="0,0,7,4" />
-                            <Button Content="{Binding Text[AlertMuteHour]}" Classes="profile" IsEnabled="{Binding HasAlertRuleTarget}" Command="{Binding MuteAlertRuleOneHourCommand}" Margin="0,0,7,4" />
+                            <Button Classes="profile" IsEnabled="{Binding HasAlertRuleTarget}" Command="{Binding SaveAlertRuleCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconSave}" /><TextBlock Text="{Binding Text[AlertSave]}" /></StackPanel></Button>
+                            <Button Classes="profile" IsEnabled="{Binding HasAlertRuleTarget}" Command="{Binding DeleteAlertRuleCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconTrash}" /><TextBlock Text="{Binding Text[AlertDelete]}" /></StackPanel></Button>
+                            <Button Classes="profile" IsEnabled="{Binding HasAlertRuleTarget}" Command="{Binding MuteAlertRuleOneHourCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconMute}" /><TextBlock Text="{Binding Text[AlertMuteHour]}" /></StackPanel></Button>
                         </WrapPanel>
                         <TextBlock Text="{Binding AlertRuleStatusSummaryText}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="11" TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel Grid.Row="3" Spacing="6">
                         <Border Height="1" Background="{StaticResource HairlineBrush}" />
-                        <TextBlock Text="{Binding Text[HistorySavedRulesTitle]}" Classes="kicker" FontSize="11" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                            <Path Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconBell}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[HistorySavedRulesTitle]}" Classes="kicker" FontSize="11" TextWrapping="Wrap" />
+                        </Grid>
                         <ItemsControl ItemsSource="{Binding SavedAlertRuleItems}" IsVisible="{Binding HasSavedAlertRules}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:SavedAlertRuleItemViewModel">
-                                    <Button Classes="profile" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,5" Padding="10,6"
+                                    <Button Classes="profile" Height="NaN" MinHeight="48" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,0,5" Padding="10,7"
                                             Command="{Binding #HistoryPageRoot.DataContext.SelectSavedAlertRuleCommand}" CommandParameter="{Binding}">
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                             <StackPanel Spacing="2">
@@ -177,12 +192,15 @@
         <controls:ResponsiveOverviewPanel Grid.Row="3" SideWidth="500" Threshold="1200">
             <Border Classes="panel" Padding="14">
                 <StackPanel Spacing="8">
-                    <TextBlock Text="{Binding Text[HistoryExportUnifiedTitle]}" Classes="kicker" TextWrapping="Wrap" />
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                        <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconExport}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Text[HistoryExportUnifiedTitle]}" Classes="kicker" TextWrapping="Wrap" />
+                    </Grid>
                     <TextBlock Text="{Binding UnifiedHistoryExportStatusText}" Classes="mono muted" FontSize="12" TextWrapping="Wrap" />
                     <WrapPanel>
-                        <Button Content="{Binding Text[CsvButton]}" Classes="profile" Command="{Binding ExportHistoryCommand}" Margin="0,0,7,4" />
-                        <Button Content="{Binding Text[PersistentHistoryExport]}" Classes="profile" Command="{Binding ExportPersistentHistoryRangeCommand}" Margin="0,0,7,4" />
-                        <Button Content="{Binding Text[HistoryReplayOpen]}" Classes="profile" Click="OnOpenReplayClick" Margin="0,0,7,4" />
+                        <Button Classes="profile" Command="{Binding ExportHistoryCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconExport}" /><TextBlock Text="{Binding Text[CsvButton]}" /></StackPanel></Button>
+                        <Button Classes="profile" Command="{Binding ExportPersistentHistoryRangeCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconExport}" /><TextBlock Text="{Binding Text[PersistentHistoryExport]}" /></StackPanel></Button>
+                        <Button Classes="profile" Click="OnOpenReplayClick" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconFolderOpen}" /><TextBlock Text="{Binding Text[HistoryReplayOpen]}" /></StackPanel></Button>
                     </WrapPanel>
                 </StackPanel>
             </Border>
@@ -190,8 +208,11 @@
             <Border Grid.Column="1" Classes="panel" Padding="14">
                 <StackPanel Spacing="8">
                     <Grid ColumnDefinitions="*,Auto">
-                        <TextBlock Text="{Binding Text[HistoryGameSessionTitle]}" Classes="kicker" VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Content="{Binding Text[GameSessionExport]}" Classes="profile" IsEnabled="{Binding HasLastGameSession}" Command="{Binding ExportGameSessionCommand}" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
+                            <Path Width="16" Height="16" Stretch="Uniform" Fill="{StaticResource GpuBrush}" Data="{StaticResource IconGamepad}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[HistoryGameSessionTitle]}" Classes="kicker" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        </Grid>
+                        <Button Grid.Column="1" Classes="profile" IsEnabled="{Binding HasLastGameSession}" Command="{Binding ExportGameSessionCommand}"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconExport}" /><TextBlock Text="{Binding Text[GameSessionExport]}" /></StackPanel></Button>
                     </Grid>
                     <TextBlock Text="{Binding GameSessionRecapHeadlineText}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding GameSessionRecapMetricsText}" Classes="mono muted" FontSize="12" TextWrapping="Wrap" />

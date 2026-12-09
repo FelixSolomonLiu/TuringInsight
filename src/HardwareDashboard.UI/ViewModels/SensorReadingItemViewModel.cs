@@ -70,6 +70,7 @@ public sealed partial class SensorReadingItemViewModel : ObservableObject
     public bool IsNetworkDevice => DeviceKind == "NETWORK";
     public bool IsCoolingDevice => DeviceKind is "COOLINGDEVICE" or "FANCONTROLLER";
     public bool IsPowerDevice => DeviceKind is "POWERSUPPLY" or "BATTERY";
+    public Avalonia.Media.Geometry DeviceIconGeometry => Services.UiIconCatalog.ForDeviceKind(DeviceKind);
 
     [ObservableProperty]
     private bool _isFavorite;

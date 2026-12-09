@@ -20,7 +20,11 @@ public sealed record ProviderHealthItemViewModel(
     bool IsDegraded,
     bool IsUnavailable,
     string SensorCoverageText,
-    string DiagnosticText);
+    string DiagnosticText)
+{
+    public Avalonia.Media.Geometry StatusIconGeometry =>
+        IsHealthy ? UiIconCatalog.Healthy : IsDegraded ? UiIconCatalog.Warning : UiIconCatalog.Critical;
+}
 
 public sealed record FanChannelItemViewModel(
     string SensorId,
@@ -37,7 +41,14 @@ public sealed record WindowStatItemViewModel(
     string AvgText,
     string MaxText,
     string P95Text,
-    string AccentKey);
+    string AccentKey)
+{
+    public Avalonia.Media.Geometry IconGeometry => UiIconCatalog.ForWindowStat(AccentKey, Label);
+    public bool IsCpu => AccentKey == "cpu";
+    public bool IsGpu => AccentKey == "gpu";
+    public bool IsMemory => AccentKey == "memory";
+    public bool IsStorage => AccentKey == "storage";
+}
 
 public sealed record LiveHardwareHealthItemViewModel(
     string Label,
@@ -67,6 +78,7 @@ public sealed record DriveTelemetryItemViewModel(
 {
     public bool HasThroughput => !string.IsNullOrWhiteSpace(ThroughputText);
     public bool HasSmartSummary => !string.IsNullOrWhiteSpace(SmartSummaryText);
+    public Avalonia.Media.Geometry DriveIconGeometry => UiIconCatalog.ForStorageDriveName(DeviceName, SmartSummaryText);
 }
 
 public sealed record SavedAlertRuleItemViewModel(
@@ -85,14 +97,31 @@ public sealed record ThermalZoneItemViewModel(
     string LimitText,
     bool IsElevated,
     bool IsCritical,
-    string AccentKey);
+    string AccentKey)
+{
+    public Avalonia.Media.Geometry ZoneIconGeometry => UiIconCatalog.ForThermalZone(SensorId, Title);
+    public bool IsCpu => AccentKey == "cpu";
+    public bool IsGpu => AccentKey == "gpu";
+    public bool IsMemory => AccentKey == "memory";
+    public bool IsStorage => AccentKey == "storage";
+}
 
 public sealed record OverviewFocusItemViewModel(
     string Label,
     string ValueText,
     string DetailText,
     bool IsWarning,
-    bool IsCritical);
+    bool IsCritical)
+{
+    public Avalonia.Media.Geometry FocusIconGeometry =>
+        Label.Contains("功耗", StringComparison.OrdinalIgnoreCase) || Label.Contains("Power", StringComparison.OrdinalIgnoreCase)
+            ? UiIconCatalog.Bolt
+            : Label.Contains("热", StringComparison.OrdinalIgnoreCase) || Label.Contains("Thermal", StringComparison.OrdinalIgnoreCase)
+                ? UiIconCatalog.Fire
+                : Label.Contains("盘", StringComparison.OrdinalIgnoreCase) || Label.Contains("Drive", StringComparison.OrdinalIgnoreCase)
+                    ? UiIconCatalog.HardDrive
+                    : UiIconCatalog.Shield;
+}
 
 public partial class MainViewModel
 {
@@ -889,10 +918,26 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(ThermalBalanceDetailText));
     }
 
+    public int CpuCoreMatrixColumns => CpuCoreLoads.Count switch
+    {
+        <= 4 => Math.Max(1, CpuCoreLoads.Count),
+        <= 8 => 4,
+        _ => 6,
+    };
+
+    public int ThermalZoneColumns => LiveThermalZones.Count switch
+    {
+        <= 1 => 1,
+        2 => 2,
+        3 => 3,
+        _ => 4,
+    };
+
     partial void OnLiveThermalZonesChanged(IReadOnlyList<ThermalZoneItemViewModel> value)
     {
         OnPropertyChanged(nameof(HasLiveThermalZones));
         OnPropertyChanged(nameof(HasNoLiveThermalZones));
+        OnPropertyChanged(nameof(ThermalZoneColumns));
         OnPropertyChanged(nameof(ThermalBalanceDetailText));
         OnPropertyChanged(nameof(OverviewThermalHotspotText));
     }
@@ -904,6 +949,7 @@ public partial class MainViewModel
     {
         OnPropertyChanged(nameof(HasCpuCoreLoads));
         OnPropertyChanged(nameof(HasNoCpuCoreLoads));
+        OnPropertyChanged(nameof(CpuCoreMatrixColumns));
         OnPropertyChanged(nameof(CpuCoreLoadSummaryText));
         OnPropertyChanged(nameof(PerformanceTabCpuSubText));
     }

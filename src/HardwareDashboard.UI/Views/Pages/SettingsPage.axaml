@@ -9,10 +9,10 @@
         <!-- True 4-Tab switcher (eliminates the massive 6-section vertical scrolling wall; Diagnostics/Comparison/Maintenance live in Diagnostics Center). -->
         <Border Classes="panel" Padding="12,8" Background="{StaticResource PageAltBrush}">
             <WrapPanel>
-                <Button Content="{Binding Text[SettingsTabGeneral]}" Classes="profile" Classes.active="{Binding IsSettingsTabGeneral}" Command="{Binding SelectSettingsTabCommand}" CommandParameter="General" Margin="0,0,7,4" />
-                <Button Content="{Binding Text[SettingsTabSampling]}" Classes="profile" Classes.active="{Binding IsSettingsTabSampling}" Command="{Binding SelectSettingsTabCommand}" CommandParameter="Sampling" Margin="0,0,7,4" />
-                <Button Content="{Binding Text[SettingsTabQuickOverview]}" Classes="profile" Classes.active="{Binding IsSettingsTabQuickOverview}" Command="{Binding SelectSettingsTabCommand}" CommandParameter="QuickOverview" Margin="0,0,7,4" />
-                <Button Content="{Binding Text[SettingsTabGameHud]}" Classes="profile" Classes.active="{Binding IsSettingsTabGameHud}" Command="{Binding SelectSettingsTabCommand}" CommandParameter="GameHud" Margin="0,0,7,4" />
+                <Button Classes="profile" Classes.active="{Binding IsSettingsTabGeneral}" Command="{Binding SelectSettingsTabCommand}" CommandParameter="General" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="btn-icon" Data="{StaticResource IconSliders}" /><TextBlock Text="{Binding Text[SettingsTabGeneral]}" /></StackPanel></Button>
+                <Button Classes="profile" Classes.active="{Binding IsSettingsTabSampling}" Command="{Binding SelectSettingsTabCommand}" CommandParameter="Sampling" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="btn-icon" Data="{StaticResource IconWave}" /><TextBlock Text="{Binding Text[SettingsTabSampling]}" /></StackPanel></Button>
+                <Button Classes="profile" Classes.active="{Binding IsSettingsTabQuickOverview}" Command="{Binding SelectSettingsTabCommand}" CommandParameter="QuickOverview" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="btn-icon" Data="{StaticResource IconDesktop}" /><TextBlock Text="{Binding Text[SettingsTabQuickOverview]}" /></StackPanel></Button>
+                <Button Classes="profile" Classes.active="{Binding IsSettingsTabGameHud}" Command="{Binding SelectSettingsTabCommand}" CommandParameter="GameHud" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="btn-icon" Data="{StaticResource IconGamepad}" /><TextBlock Text="{Binding Text[SettingsTabGameHud]}" /></StackPanel></Button>
             </WrapPanel>
         </Border>
 
@@ -20,13 +20,16 @@
         <Border x:Name="SettingsGeneralPanel" Classes="panel" Padding="16" IsVisible="{Binding IsSettingsTabGeneral}">
             <StackPanel Spacing="12">
                 <StackPanel Spacing="4">
-                    <TextBlock Text="{Binding Text[SettingsGeneralKicker]}" Classes="kicker" TextWrapping="Wrap" />
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                        <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconSliders}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Text[SettingsGeneralKicker]}" Classes="kicker" TextWrapping="Wrap" />
+                    </Grid>
                     <TextBlock Text="{Binding Text[SettingsTabGeneral]}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding Text[SettingsGeneralDescription]}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                 </StackPanel>
                 <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
                     <controls:SettingsRowPanel>
-                        <TextBlock Text="{Binding Text[Language]}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" VerticalAlignment="Center"><Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconInfo}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding Text[Language]}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid>
                         <TextBlock Grid.Column="1" Text="{Binding Text[LanguageDescription]}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                         <WrapPanel Grid.Column="2">
                             <Button Content="{Binding Text[Chinese]}" Classes="profile" Classes.active="{Binding IsChineseLanguage}" Command="{Binding SelectLanguageCommand}" CommandParameter="Chinese" Margin="0,0,7,4" />
@@ -34,7 +37,7 @@
                         </WrapPanel>
                     </controls:SettingsRowPanel>
                     <controls:SettingsRowPanel Grid.Row="1">
-                        <TextBlock Text="{Binding Text[Theme]}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" VerticalAlignment="Center"><Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconLayers}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding Text[Theme]}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid>
                         <TextBlock Grid.Column="1" Text="{Binding Text[ThemeDescription]}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                         <WrapPanel Grid.Column="2">
                             <Button Content="{Binding Text[ThemeCyan]}" Classes="profile" Classes.active="{Binding IsCyanTheme}" Command="{Binding SelectThemeCommand}" CommandParameter="Cyan" Margin="0,0,7,4" />
@@ -43,7 +46,7 @@
                         </WrapPanel>
                     </controls:SettingsRowPanel>
                     <controls:SettingsRowPanel Grid.Row="2">
-                        <TextBlock Text="{Binding Text[MetricMotion]}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" VerticalAlignment="Center"><Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconWave}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding Text[MetricMotion]}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid>
                         <TextBlock Grid.Column="1" Text="{Binding Text[MetricMotionDescription]}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                         <WrapPanel Grid.Column="2">
                             <Button Content="{Binding Text[MotionOff]}" Classes="profile" Classes.active="{Binding IsMetricPresentationReadable}" Command="{Binding SelectMetricMotionProfileCommand}" CommandParameter="Readable" Margin="0,0,7,4" />
@@ -52,22 +55,22 @@
                         </WrapPanel>
                     </controls:SettingsRowPanel>
                     <controls:SettingsRowPanel Grid.Row="3">
-                        <TextBlock Text="{Binding Text[MinimizeToTray]}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" VerticalAlignment="Center"><Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconDesktop}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding Text[MinimizeToTray]}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid>
                         <TextBlock Grid.Column="1" Text="{Binding Text[MinimizeToTrayDescription]}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                         <Button Grid.Column="2" Content="{Binding MinimizeToTrayToggleText}" Classes="profile" Command="{Binding ToggleMinimizeToTrayCommand}" Margin="0,0,7,4" />
                     </controls:SettingsRowPanel>
                     <controls:SettingsRowPanel Grid.Row="4">
-                        <TextBlock Text="{Binding Text[StartWithWindows]}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" VerticalAlignment="Center"><Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconPlay}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding Text[StartWithWindows]}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid>
                         <TextBlock Grid.Column="1" Text="{Binding Text[StartWithWindowsDescription]}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                         <Button Grid.Column="2" Content="{Binding StartWithWindowsToggleText}" Classes="profile" IsEnabled="{Binding IsWindowsStartupSupported}" Command="{Binding ToggleStartWithWindowsCommand}" Margin="0,0,7,4" />
                     </controls:SettingsRowPanel>
                     <controls:SettingsRowPanel Grid.Row="5">
-                        <TextBlock Text="{Binding Text[ConfigurationBackup]}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" VerticalAlignment="Center"><Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconSave}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding Text[ConfigurationBackup]}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid>
                         <TextBlock Grid.Column="1" Text="{Binding ConfigurationBackupStatusText}" Classes="mono muted" FontSize="12" TextWrapping="Wrap" />
                         <WrapPanel Grid.Column="2" IsEnabled="{Binding IsConfigurationBackupAvailable}">
-                            <Button Content="{Binding Text[ConfigurationBackupCreate]}" Classes="profile" Command="{Binding CreateConfigurationBackupCommand}" Margin="0,0,7,4" />
-                            <Button Content="{Binding Text[ConfigurationBackupRestore]}" Classes="profile" Command="{Binding RestoreLatestConfigurationBackupCommand}" Margin="0,0,7,4" />
-                            <Button Content="{Binding Text[ConfigurationBackupImport]}" Classes="profile" Click="OnImportConfigurationBackupClick" Margin="0,0,7,4" />
+                            <Button Classes="profile" Command="{Binding CreateConfigurationBackupCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconSave}" /><TextBlock Text="{Binding Text[ConfigurationBackupCreate]}" /></StackPanel></Button>
+                            <Button Classes="profile" Command="{Binding RestoreLatestConfigurationBackupCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconRefresh}" /><TextBlock Text="{Binding Text[ConfigurationBackupRestore]}" /></StackPanel></Button>
+                            <Button Classes="profile" Click="OnImportConfigurationBackupClick" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconFolderOpen}" /><TextBlock Text="{Binding Text[ConfigurationBackupImport]}" /></StackPanel></Button>
                             <Button Content="{Binding Text[ConfigurationSafeDefaults]}" Classes="profile" Command="{Binding RestoreSafeConfigurationDefaultsCommand}" Margin="0,0,7,4" />
                         </WrapPanel>
                     </controls:SettingsRowPanel>
@@ -79,7 +82,10 @@
         <Border x:Name="SettingsSamplingPanel" Classes="panel" Padding="16" IsVisible="{Binding IsSettingsTabSampling}">
             <StackPanel Spacing="12">
                 <StackPanel Spacing="4">
-                    <TextBlock Text="{Binding Text[SamplingIntervalKicker]}" Classes="kicker" TextWrapping="Wrap" />
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                        <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconWave}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Text[SamplingIntervalKicker]}" Classes="kicker" TextWrapping="Wrap" />
+                    </Grid>
                     <TextBlock Text="{Binding Text[SettingsTabSampling]}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding Text[SettingsSamplingAndHistoryDescription]}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                 </StackPanel>
@@ -131,7 +137,10 @@
             <StackPanel Spacing="10">
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="4">
-                        <TextBlock Text="{Binding Text[QuickOverviewTitle]}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                            <Path Width="16" Height="16" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconDesktop}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[QuickOverviewTitle]}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        </Grid>
                         <TextBlock Text="{Binding Text[QuickOverviewDescription]}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
@@ -209,7 +218,10 @@
         <Border x:Name="SettingsGameHudPanel" Classes="panel" Padding="16" IsVisible="{Binding IsSettingsTabGameHud}">
             <StackPanel Spacing="10">
                 <StackPanel Spacing="4">
-                    <TextBlock Text="{Binding Text[GameHudKicker]}" Classes="kicker" TextWrapping="Wrap" />
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                        <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource GpuBrush}" Data="{StaticResource IconGamepad}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Text[GameHudKicker]}" Classes="kicker" TextWrapping="Wrap" />
+                    </Grid>
                     <TextBlock Text="{Binding Text[GameHud]}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding Text[GameHudDescription]}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding Text[GameHudHotkey]}" Classes="mono dim" FontSize="12" TextWrapping="Wrap" />

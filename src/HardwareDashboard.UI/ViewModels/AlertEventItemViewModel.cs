@@ -1,3 +1,4 @@
+using Avalonia.Media;
 using HardwareDashboard.UI.Services;
 
 namespace HardwareDashboard.UI.ViewModels;
@@ -14,6 +15,8 @@ public sealed record AlertEventItemViewModel(
     public bool IsWarning => Severity == "WARNING";
 
     public bool IsCritical => Severity is "CRITICAL" or "ERROR";
+
+    public Geometry SeverityIconGeometry => UiIconCatalog.ForAlertSeverity(IsCritical, IsWarning);
 
     internal static AlertEventItemViewModel[] MergeRecent(
         IEnumerable<AlertEventItemViewModel> liveNewestFirst,
