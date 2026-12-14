@@ -18,11 +18,11 @@
     <Style Selector="TextBlock.mono">
       <Setter Property="FontFamily" Value="{StaticResource MetricFontFamily}" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{StaticResource TypeMetadataSize}" />
     </Style>
     <Style Selector="TextBlock.label">
       <Setter Property="Foreground" Value="{StaticResource FlyoutMuted}" />
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="{StaticResource TypeMetadataSize}" />
     </Style>
     <Style Selector="Border.strip">
       <Setter Property="Background" Value="#101D27" />
@@ -38,7 +38,7 @@
       <Setter Property="CornerRadius" Value="7" />
       <Setter Property="Padding" Value="10,6" />
       <Setter Property="Foreground" Value="{StaticResource FlyoutText}" />
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="{StaticResource TypeMetadataSize}" />
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
@@ -49,7 +49,7 @@
     </Style>
     <Style Selector="Button.flyoutAction TextBlock">
       <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="{StaticResource TypeMetadataSize}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="Button.flyoutAction Path.flyoutIcon">
@@ -98,7 +98,7 @@
           <Grid ColumnDefinitions="62,56,*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource SharedCpuBrush}" Data="{StaticResource IconCpu}" VerticalAlignment="Center" />
-              <TextBlock Text="CPU" Foreground="{StaticResource SharedCpuBrush}" FontWeight="SemiBold" FontSize="12" />
+              <TextBlock Text="CPU" Foreground="{StaticResource SharedCpuBrush}" FontWeight="SemiBold" FontSize="{StaticResource TypeMetadataSize}" />
             </StackPanel>
             <TextBlock Grid.Column="1" Text="{Binding CpuGaugeValueText}" Classes="mono" />
             <TextBlock Grid.Column="2" Text="{Binding QuickOverviewCpuTemperatureText}" Classes="mono" HorizontalAlignment="Right" Margin="0,0,10,0" />
@@ -108,7 +108,7 @@
           <Grid ColumnDefinitions="62,56,*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource SharedGpuBrush}" Data="{StaticResource IconGpu}" VerticalAlignment="Center" />
-              <TextBlock Text="GPU" Foreground="{StaticResource SharedGpuBrush}" FontWeight="SemiBold" FontSize="12" />
+              <TextBlock Text="GPU" Foreground="{StaticResource SharedGpuBrush}" FontWeight="SemiBold" FontSize="{StaticResource TypeMetadataSize}" />
             </StackPanel>
             <TextBlock Grid.Column="1" Text="{Binding GpuGaugeValueText}" Classes="mono" />
             <TextBlock Grid.Column="2" Text="{Binding GpuTemperatureText}" Classes="mono" HorizontalAlignment="Right" Margin="0,0,10,0" />
@@ -118,7 +118,7 @@
           <Grid ColumnDefinitions="62,56,*">
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource SharedMemoryBrush}" Data="{StaticResource IconMemory}" VerticalAlignment="Center" />
-              <TextBlock Text="RAM" Foreground="{StaticResource SharedMemoryBrush}" FontWeight="SemiBold" FontSize="12" />
+              <TextBlock Text="RAM" Foreground="{StaticResource SharedMemoryBrush}" FontWeight="SemiBold" FontSize="{StaticResource TypeMetadataSize}" />
             </StackPanel>
             <TextBlock Grid.Column="1" Text="{Binding MemoryUsageText}" Classes="mono" />
             <TextBlock Grid.Column="2" Text="{Binding MemoryCapacityUsageText}" Classes="label" HorizontalAlignment="Right" />

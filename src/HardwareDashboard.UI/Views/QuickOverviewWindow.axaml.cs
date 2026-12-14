@@ -73,7 +73,8 @@ public partial class QuickOverviewWindow : Window
         Geometry.Parse("M6,17 C6,23 8,25 14,28 C23,32 25,35 25,40 C25,45 23,48 14,52 C8,55 6,57 6,63"),
         Geometry.Parse("M17,6 C23,6 25,8 28,14 C32,23 35,25 40,25 C45,25 48,23 52,14 C55,8 57,6 63,6"),
     ];
-    private readonly DispatcherTimer _hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(130) };
+    private readonly DispatcherTimer _hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(30) };
+    private readonly QuickOverviewHoverDwell _hoverDwell = new();
     private readonly DispatcherTimer _leaveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly DispatcherTimer _trendHoverSettleTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
     private readonly DispatcherTimer _trendHoverLeaveTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
@@ -162,9 +163,14 @@ public partial class QuickOverviewWindow : Window
         EdgeHandle.PointerReleased += OnHandlePointerReleased;
         _hoverTimer.Tick += (_, _) =>
         {
-            _hoverTimer.Stop();
-            if (_viewModel.QuickOverviewHoverExpandEnabled && !IsGameBlocked())
+            if (!CanHoverExpand() || !IsPointerInsideWindow())
             {
+                CancelHoverExpansion();
+                return;
+            }
+            if (_hoverDwell.IsReady(_viewModel.QuickOverviewHoverDelayMilliseconds))
+            {
+                CancelHoverExpansion();
                 Expand();
             }
         };
@@ -221,7 +227,7 @@ public partial class QuickOverviewWindow : Window
     public void CollapseForDashboardActivation()
     {
         _suppressHoverUntilPointerLeaves = IsPointerInsideWindow();
-        _hoverTimer.Stop();
+        CancelHoverExpansion();
         if (_expanded)
         {
             Collapse();
@@ -236,7 +242,7 @@ public partial class QuickOverviewWindow : Window
         }
 
         _leaveTimer.Stop();
-        _hoverTimer.Stop();
+        CancelHoverExpansion();
         var wasMorphing = MorphSurface.IsVisible;
         var fromFrame = _currentMorphFrame;
         _expanded = true;
@@ -257,7 +263,7 @@ public partial class QuickOverviewWindow : Window
         }
 
         _leaveTimer.Stop();
-        _hoverTimer.Stop();
+        CancelHoverExpansion();
         ClearTrendHover();
         _expanded = false;
         if ((!PanelRoot.IsVisible && !MorphSurface.IsVisible) || !IsVisible ||
@@ -298,6 +304,16 @@ public partial class QuickOverviewWindow : Window
     private bool IsGameBlocked() => !_viewModel.QuickOverviewAllowDuringGame &&
         _viewModel.GameHudRuntimeState is "CONNECTED" or "MANUAL_HIDDEN";
 
+    private bool CanHoverExpand() => !_disposed && IsVisible && !_expanded && !_draggingHandle &&
+        !_suppressHoverUntilPointerLeaves && _viewModel.QuickOverviewEnabled &&
+        _viewModel.QuickOverviewEdgeDockEnabled && _viewModel.QuickOverviewHoverExpandEnabled && !IsGameBlocked();
+
+    private void CancelHoverExpansion()
+    {
+        _hoverTimer.Stop();
+        _hoverDwell.Cancel();
+    }
+
     private void OnPointerEntered(object? sender, PointerEventArgs args)
     {
         if (_suppressHoverUntilPointerLeaves)
@@ -310,9 +326,9 @@ public partial class QuickOverviewWindow : Window
         {
             ApplyHandleAppearance(hovered: true);
         }
-        if (!_expanded && !_draggingHandle && _viewModel.QuickOverviewHoverExpandEnabled &&
-            !IsGameBlocked())
+        if (CanHoverExpand())
         {
+            _hoverDwell.Start();
             _hoverTimer.Start();
         }
     }
@@ -320,7 +336,7 @@ public partial class QuickOverviewWindow : Window
     private void OnPointerExited(object? sender, PointerEventArgs args)
     {
         _suppressHoverUntilPointerLeaves = false;
-        _hoverTimer.Stop();
+        CancelHoverExpansion();
         ApplyHandleAppearance(hovered: false);
         if (_expanded && _viewModel.QuickOverviewAutoCollapseEnabled &&
             !_viewModel.QuickOverviewPinned && !QuickRangeSelector.IsDropDownOpen)
@@ -336,7 +352,7 @@ public partial class QuickOverviewWindow : Window
             return;
         }
 
-        _hoverTimer.Stop();
+        CancelHoverExpansion();
         _draggingHandle = true;
         _dragOffset = _viewModel.QuickOverviewEdgeOffset;
         _handlePressPoint = Position;
@@ -411,6 +427,19 @@ public partial class QuickOverviewWindow : Window
                 RefreshQuickTrendLines();
             }
             return;
+        }
+
+        if (args.PropertyName is nameof(MainViewModel.QuickOverviewHoverDelayMilliseconds)
+            or nameof(MainViewModel.QuickOverviewHoverExpandEnabled)
+            or nameof(MainViewModel.QuickOverviewEnabled)
+            or nameof(MainViewModel.QuickOverviewEdgeDockEnabled)
+            or nameof(MainViewModel.QuickOverviewEdge)
+            or nameof(MainViewModel.QuickOverviewEdgeOffset)
+            or nameof(MainViewModel.QuickOverviewEdgeHandleStyle)
+            or nameof(MainViewModel.QuickOverviewAllowDuringGame)
+            or nameof(MainViewModel.GameHudRuntimeState))
+        {
+            CancelHoverExpansion();
         }
 
         if (args.PropertyName is nameof(MainViewModel.QuickOverviewEnabled)
@@ -1096,7 +1125,7 @@ public partial class QuickOverviewWindow : Window
         }
 
         _disposed = true;
-        _hoverTimer.Stop();
+        CancelHoverExpansion();
         _leaveTimer.Stop();
         ClearTrendHover();
         _motionActive = false;

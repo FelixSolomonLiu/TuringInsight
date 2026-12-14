@@ -15,16 +15,16 @@
                             <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource WarningBrush}" Data="{StaticResource IconThermometer}" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding Text[ThermalLiveZonesTitle]}" Classes="kicker" TextWrapping="Wrap" />
                         </Grid>
-                        <TextBlock Text="{Binding ThermalBalanceDetailText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding ThermalBalanceDetailText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                         <TextBlock Text="{Binding ThermalStateText}" Classes="mono provider-status"
                                    Classes.healthy="{Binding IsThermalNormal}" Classes.warning="{Binding IsThermalElevated}"
-                                   FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                   FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" VerticalAlignment="Center" />
                         <Border Background="{StaticResource PageAltBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="5" Padding="9,4">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <Path Width="11" Height="11" Stretch="Uniform" Fill="{StaticResource WarningBrush}" Data="{StaticResource IconLock}" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding Text[ThermalReadOnlyBadge]}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="10" />
+                                <TextBlock Text="{Binding Text[ThermalReadOnlyBadge]}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="{StaticResource TypeMetadataSize}" />
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -40,27 +40,27 @@
                                         <Path Width="15" Height="15" Stretch="Uniform" Classes="telemetry-kind"
                                               Classes.cpu="{Binding IsCpu}" Classes.gpu="{Binding IsGpu}" Classes.memory="{Binding IsMemory}" Classes.storage="{Binding IsStorage}"
                                               Data="{Binding ZoneIconGeometry}" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="{StaticResource TypeLabelSize}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="2" Text="{Binding TemperatureText}" Classes="metric-value alert-state"
                                                    Classes.warning="{Binding IsElevated}" Classes.critical="{Binding IsCritical}"
                                                    FontSize="20" FontWeight="SemiBold" VerticalAlignment="Top" />
                                     </Grid>
                                     <ProgressBar Classes="thermal" Height="4" Value="{Binding TemperatureCelsius}" Maximum="{x:Static services:TelemetryVisualScales.TemperatureCelsiusMaximum}" />
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                        <TextBlock Text="{Binding LimitText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" />
-                                        <TextBlock Grid.Column="1" Text="{Binding HeadroomText}" Classes="mono" Foreground="{StaticResource SuccessBrush}" FontSize="10" />
+                                        <TextBlock Text="{Binding LimitText}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Column="1" Text="{Binding HeadroomText}" Classes="mono" Foreground="{StaticResource SuccessBrush}" FontSize="{StaticResource TypeMetadataSize}" />
                                     </Grid>
-                                    <TextBlock Text="{Binding SourceText}" Classes="mono dim" FontSize="10" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding SourceText}" Classes="mono dim" FontSize="{StaticResource TypeMetadataSize}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <TextBlock x:Name="ThermalNoZonesFallback" Text="{Binding Text[ThermalNoLiveZones]}" IsVisible="{Binding HasNoLiveThermalZones}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                <TextBlock x:Name="ThermalNoZonesFallback" Text="{Binding Text[ThermalNoLiveZones]}" IsVisible="{Binding HasNoLiveThermalZones}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
 
                 <Border IsVisible="{Binding HasThermalUnavailableZones}" Background="{StaticResource PageAltBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,7">
-                    <TextBlock Text="{Binding ThermalUnavailableZonesText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding ThermalUnavailableZonesText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                 </Border>
             </StackPanel>
         </Border>
@@ -78,16 +78,16 @@
                             <TextBlock Text="{Binding Text[TemperatureHistory]}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="13" VerticalAlignment="Center">
-                            <TextBlock Text="— CPU" Foreground="{StaticResource CpuBrush}" Classes="mono" FontSize="10" />
-                            <TextBlock Text="— GPU" Foreground="{StaticResource GpuBrush}" Classes="mono" FontSize="10" />
-                            <TextBlock Text="{Binding Text[ThermalSsdSeries]}" Foreground="{StaticResource DiskActivityBrush}" Classes="mono" FontSize="10" />
+                            <TextBlock Text="— CPU" Foreground="{StaticResource CpuBrush}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" />
+                            <TextBlock Text="— GPU" Foreground="{StaticResource GpuBrush}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" />
+                            <TextBlock Text="{Binding Text[ThermalSsdSeries]}" Foreground="{StaticResource DiskActivityBrush}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" />
                         </StackPanel>
                     </Grid>
-                    <Grid Grid.Row="1" Margin="10,16,10,10" ColumnDefinitions="42,*">
+                    <Grid Grid.Row="1" Margin="10,16,10,10" ColumnDefinitions="48,*">
                         <Grid RowDefinitions="Auto,*,Auto,*,Auto" Margin="0,0,8,0">
-                            <TextBlock Text="130°C" Classes="mono muted" FontSize="10" HorizontalAlignment="Right" />
-                            <TextBlock Grid.Row="2" Text="65°C" Classes="mono muted" FontSize="10" HorizontalAlignment="Right" />
-                            <TextBlock Grid.Row="4" Text="0°C" Classes="mono muted" FontSize="10" HorizontalAlignment="Right" />
+                            <TextBlock Text="130°C" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Right" />
+                            <TextBlock Grid.Row="2" Text="65°C" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Right" />
+                            <TextBlock Grid.Row="4" Text="0°C" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Right" />
                         </Grid>
                         <Grid Grid.Column="1">
                             <Grid RowDefinitions="*,*,*,*,*">
@@ -107,8 +107,8 @@
                         </Grid>
                     </Grid>
                     <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
-                        <TextBlock Text="{Binding HistoryStartLabelText}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" />
-                        <TextBlock Grid.Column="1" Text="{Binding Text[Now]}" Classes="mono muted" FontSize="10" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding HistoryStartLabelText}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="1" Text="{Binding Text[Now]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" TextWrapping="Wrap" />
                     </Grid>
                 </Grid>
             </Border>
@@ -132,15 +132,15 @@
                                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
                                                     <Path Width="16" Height="16" Stretch="Uniform" Fill="{StaticResource FanBrush}" Data="{StaticResource IconFan}" VerticalAlignment="Center" />
                                                     <StackPanel Grid.Column="1" Spacing="2">
-                                                        <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                        <TextBlock Text="{Binding SourceText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding Name}" FontSize="{StaticResource TypeLabelSize}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding SourceText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                     <TextBlock Grid.Column="2" Text="{Binding RpmText}" Classes="metric-value" Foreground="{StaticResource FanBrush}" FontSize="17" VerticalAlignment="Center" />
                                                 </Grid>
                                                 <Border Background="{StaticResource HairlineBrush}" Height="1" />
                                                 <Grid ColumnDefinitions="*,Auto">
-                                                    <TextBlock Text="{Binding DutyText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
-                                                    <TextBlock Grid.Column="1" Text="{Binding PeakRpmText}" Classes="mono muted" FontSize="11" />
+                                                    <TextBlock Text="{Binding DutyText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding PeakRpmText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" />
                                                 </Grid>
                                             </StackPanel>
                                         </Border>
@@ -149,14 +149,14 @@
                             </ItemsControl>
                             <Border x:Name="ThermalNoFansFallback" Classes="panel" Padding="12" IsVisible="{Binding HasNoThermalFanChannels}">
                                 <StackPanel Spacing="8">
-                                    <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[ChassisFanFastest]}" FontSize="12" FontWeight="SemiBold" /><TextBlock Grid.Column="1" Text="{Binding FrontIntakeFanText}" Classes="mono" Foreground="{StaticResource FanBrush}" FontSize="12" /></Grid>
-                                    <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[GpuFan]}" FontSize="12" FontWeight="SemiBold" /><TextBlock Grid.Column="1" Text="{Binding GpuFanText}" Classes="mono" Foreground="{StaticResource FanBrush}" FontSize="12" /></Grid>
-                                    <TextBlock Text="{Binding Text[ThermalNoFansDetected]}" Classes="muted" FontSize="11" TextWrapping="Wrap" />
+                                    <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[ChassisFanFastest]}" FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" /><TextBlock Grid.Column="1" Text="{Binding FrontIntakeFanText}" Classes="mono" Foreground="{StaticResource FanBrush}" FontSize="{StaticResource TypeBodySize}" /></Grid>
+                                    <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[GpuFan]}" FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" /><TextBlock Grid.Column="1" Text="{Binding GpuFanText}" Classes="mono" Foreground="{StaticResource FanBrush}" FontSize="{StaticResource TypeBodySize}" /></Grid>
+                                    <TextBlock Text="{Binding Text[ThermalNoFansDetected]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
                         </StackPanel>
                     </ScrollViewer>
-                    <TextBlock Grid.Row="2" Text="{Binding Text[FanReadDescription]}" Classes="muted" FontSize="10" TextWrapping="Wrap" />
+                    <TextBlock Grid.Row="2" Text="{Binding Text[FanReadDescription]}" Classes="muted" FontSize="{StaticResource TypeMetadataSize}" TextWrapping="Wrap" />
                 </Grid>
             </Border>
         </controls:ResponsiveOverviewPanel>
@@ -168,15 +168,15 @@
                     <WrapPanel VerticalAlignment="Center">
                         <Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconMotherboard}" Margin="0,0,7,0" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding Text[FanControlReadinessTitle]}" Classes="kicker" Margin="0,0,12,0" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding FanControlDeviceText}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="11" Margin="0,0,12,0" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding FanControlReadinessText}" Classes="mono muted" FontSize="11" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding FanControlDeviceText}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="{StaticResource TypeBodySize}" Margin="0,0,12,0" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding FanControlReadinessText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                     </WrapPanel>
-                    <TextBlock Text="{Binding FanControlDriverText}" Classes="mono dim" FontSize="11" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding FanControlDriverText}" Classes="mono dim" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                 </StackPanel>
                 <Border Grid.Column="1" Background="{StaticResource PanelDeepBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="5" Padding="10,4" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <Path Width="11" Height="11" Stretch="Uniform" Fill="{StaticResource WarningBrush}" Data="{StaticResource IconLock}" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding Text[Locked]}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="11" />
+                        <TextBlock Text="{Binding Text[Locked]}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="{StaticResource TypeBodySize}" />
                     </StackPanel>
                 </Border>
             </Grid>

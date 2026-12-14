@@ -11,6 +11,16 @@ public partial class SettingsPage : UserControl
         InitializeComponent();
     }
 
+    private void OnCategoryClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        SettingsContentScroll.Offset = default;
+    }
+
+    private void OnPreferenceMenuClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button button) button.Flyout?.ShowAt(button);
+    }
+
     private async void OnImportConfigurationBackupClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if (DataContext is not MainViewModel viewModel ||

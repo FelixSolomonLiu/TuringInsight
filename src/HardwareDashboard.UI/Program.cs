@@ -36,5 +36,6 @@ sealed class Program
         => AppBuilder.Configure<App>()
             .UsePlatformDetect()
             .WithInterFont()
+            .With(HardwareDashboard.Overlay.TypographyConfiguration.CreateFontOptions())
             .LogToTrace();
 }

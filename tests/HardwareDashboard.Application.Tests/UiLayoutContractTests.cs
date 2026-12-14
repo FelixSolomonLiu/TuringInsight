@@ -101,10 +101,13 @@ public sealed class UiLayoutContractTests
     {
         var xaml = ReadSource("src", "HardwareDashboard.UI", "Views", "Pages", page);
 
-        Assert.Contains("MinHeight=\"", xaml, StringComparison.Ordinal);
+        if (page == "SettingsPage.axaml")
+            Assert.Contains("SettingsContentScroll", xaml, StringComparison.Ordinal);
+        else
+            Assert.Contains("MinHeight=\"", xaml, StringComparison.Ordinal);
         var fontSizes = Regex.Matches(xaml, "FontSize=\\\"(?<size>\\d+)\\\"")
             .Select(match => int.Parse(match.Groups["size"].Value, CultureInfo.InvariantCulture));
-        Assert.All(fontSizes, size => Assert.InRange(size, 8, 26));
+        Assert.All(fontSizes, size => Assert.InRange(size, 12, 28));
     }
 
     [Fact]
@@ -116,7 +119,7 @@ public sealed class UiLayoutContractTests
         Assert.True(metadata.Success);
         Assert.DoesNotContain("MaxWidth=", metadata.Value, StringComparison.Ordinal);
         Assert.DoesNotContain("TextTrimming=", metadata.Value, StringComparison.Ordinal);
-        Assert.Equal(3, Regex.Matches(metadata.Value, "FontSize=\\\"11\\\"").Count);
+        Assert.Equal(3, Regex.Matches(metadata.Value, Regex.Escape("FontSize=\"{StaticResource TypeBodySize}\"")).Count);
     }
 
     [Theory]
@@ -131,8 +134,8 @@ public sealed class UiLayoutContractTests
         var fontSizes = Regex.Matches(source, "FontSize=\\\"(?<size>\\d+)\\\"")
             .Select(match => int.Parse(match.Groups["size"].Value, CultureInfo.InvariantCulture));
 
-        Assert.NotEmpty(fontSizes);
-        Assert.All(fontSizes, size => Assert.InRange(size, 10, 26));
+        Assert.Contains("TypeBodySize", source, StringComparison.Ordinal);
+        Assert.All(fontSizes, size => Assert.InRange(size, 12, 28));
     }
 
     [Fact]

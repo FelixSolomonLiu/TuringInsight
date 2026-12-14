@@ -3,10 +3,11 @@
              x:Class="HardwareDashboard.Overlay.Controls.GameHudView"
              x:CompileBindings="False">
   <UserControl.Resources>
-    <FontFamily x:Key="HudUiFont">avares://TuringInsight.Overlay/Assets/Fonts#IBM Plex Sans,Microsoft YaHei UI,Segoe UI,sans-serif</FontFamily>
-    <FontFamily x:Key="HudMetricFont">avares://TuringInsight.Overlay/Assets/Fonts#IBM Plex Mono,Microsoft YaHei UI,Consolas,monospace</FontFamily>
+    <ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceInclude Source="avares://TuringInsight.Overlay/Styles/Typography.axaml" /></ResourceDictionary.MergedDictionaries>
+    <FontFamily x:Key="HudUiFont">avares://TuringInsight.Overlay/Assets/Fonts#IBM Plex Sans,avares://TuringInsight.Overlay/Assets/Fonts#TuringInsight CJK,Microsoft YaHei UI,Segoe UI,sans-serif</FontFamily>
+    <FontFamily x:Key="HudMetricFont">avares://TuringInsight.Overlay/Assets/Fonts#IBM Plex Mono,avares://TuringInsight.Overlay/Assets/Fonts#TuringInsight CJK,Microsoft YaHei UI,Consolas,monospace</FontFamily>
     <SolidColorBrush x:Key="HudText" Color="#F4F7FB" />
-    <SolidColorBrush x:Key="HudMuted" Color="#718590" />
+    <SolidColorBrush x:Key="HudMuted" Color="#9EB4C0" />
     <SolidColorBrush x:Key="HudLine" Color="#344650" />
     <SolidColorBrush x:Key="HudCpu" Color="#00D9FF" />
     <SolidColorBrush x:Key="HudGpu" Color="#B66CFF" />
@@ -15,6 +16,7 @@
     <SolidColorBrush x:Key="HudPower" Color="#FFE066" />
     <SolidColorBrush x:Key="HudWarning" Color="#FFB020" />
     <DropShadowEffect x:Key="HudTextShadow" Color="#000000" BlurRadius="2" OffsetX="0" OffsetY="1" Opacity="0.9" />
+  </ResourceDictionary>
   </UserControl.Resources>
   <UserControl.Styles>
     <Style Selector="TextBlock">
@@ -26,13 +28,13 @@
     </Style>
     <Style Selector="TextBlock.label">
       <Setter Property="Foreground" Value="{StaticResource HudMuted}" />
-      <Setter Property="FontSize" Value="10" />
+      <Setter Property="FontSize" Value="{StaticResource TypeMetadataSize}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="TextBlock.value">
       <Setter Property="FontFamily" Value="{StaticResource HudMetricFont}" />
       <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="FontSize" Value="13" />
+      <Setter Property="FontSize" Value="{StaticResource TypeHudMetricSize}" />
     </Style>
     <Style Selector="Border.segment">
       <Setter Property="BorderThickness" Value="0" />

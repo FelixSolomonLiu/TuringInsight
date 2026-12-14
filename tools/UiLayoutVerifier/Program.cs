@@ -27,8 +27,27 @@ var repository = Path.GetFullPath(args.Length > 0 ? args[0] : ".");
 var output = Path.GetFullPath(args.Length > 1 ? args[1] : Path.Combine(repository, "outputs", "ui-layout-review"));
 Directory.CreateDirectory(output);
 AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().WithInterFont()
+    .With(HardwareDashboard.Overlay.TypographyConfiguration.CreateFontOptions())
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
     .SetupWithoutStarting();
+
+// Verify the embedded font faces, including CJK fallback from the UI font chain.
+var fontChecks = new List<object>();
+foreach (var weight in new[] { FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold })
+{
+    var family = new FontFamily("avares://TuringInsight.Overlay/Assets/Fonts#TuringInsight CJK");
+    var glyphs = new Typeface(family, FontStyle.Normal, weight, FontStretch.Normal).GlyphTypeface;
+    var uiFamily = (FontFamily)Application.Current!.Resources["UiFontFamily"]!;
+    var matched = FontManager.Current.TryMatchCharacter('设', FontStyle.Normal, weight,
+        FontStretch.Normal, uiFamily, CultureInfo.GetCultureInfo("zh-CN"), out var fallback);
+    var passed = glyphs.FamilyName == "TuringInsight CJK" && glyphs.Weight == weight &&
+        glyphs.CharacterToGlyphMap.GetGlyph('设') != 0 && matched && fallback.GlyphTypeface.FamilyName == "TuringInsight CJK" &&
+        fallback.GlyphTypeface.Weight == weight;
+    fontChecks.Add(new { weight, family = glyphs.FamilyName, actualWeight = glyphs.Weight, passed });
+    Console.WriteLine($"Font {weight}: direct={glyphs.FamilyName}/{glyphs.Weight}, glyph={glyphs.CharacterToGlyphMap.GetGlyph('设')}, matched={matched}, fallback={fallback.GlyphTypeface.FamilyName}/{fallback.GlyphTypeface.Weight}");
+    if (!passed) throw new InvalidOperationException($"Embedded Chinese font/fallback did not resolve at {weight}.");
+}
+File.WriteAllText(Path.Combine(output, "font-report.json"), JsonSerializer.Serialize(fontChecks));
 
 var results = new List<object>();
 var failures = new List<string>();
@@ -253,7 +272,7 @@ static void ApplyLayoutFixture(MainWindow window, OverviewPage page, string repo
         ["DeviceCountText"] = "99 DEVICES",
         ["CombinedPowerText"] = "999 W",
         ["OverviewMeasuredPowerBreakdownText"] = "CPU 250 W · GPU 450 W",
-        ["OverviewDiskChartHeaderDetailText"] = "1.4 ms · Q 0.40 · 41°C",
+        ["OverviewDiskChartHeaderDetailText"] = "↓ 999.9 MiB/s · ↑ 999.9 MiB/s · 999.9 ms · Q 99.99",
         ["OverviewFocusSensorsHeadingText"] = english ? "Pinned Favorites" : "置顶收藏传感器",
         ["HeaderProbeSummaryText"] = english ? "6 OK · 2 DEG · 1 N/A" : "6 正常 · 2 降级 · 1 未就绪",
         ["OverviewThermalHotspotText"] = english ? "GPU 78°C · 12°C headroom" : "GPU 78°C · 余量 12°C",

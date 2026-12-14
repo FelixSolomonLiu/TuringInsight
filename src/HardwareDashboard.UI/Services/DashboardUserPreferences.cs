@@ -16,12 +16,14 @@ public sealed record QuickOverviewPreferences(
     string Shortcut = "CtrlShiftSpace",
     string Layout = "Compact",
     string EdgeHandleStyle = "LightSeam",
-    bool ShowExtraMetrics = true)
+    bool ShowExtraMetrics = true,
+    int HoverDelayMilliseconds = 600)
 {
     public static QuickOverviewPreferences Default { get; } = new();
 
     public QuickOverviewPreferences Normalize() => this with
     {
+        HoverDelayMilliseconds = HoverDelayMilliseconds is 300 or 600 or 1000 or 1500 ? HoverDelayMilliseconds : 600,
         Edge = Edge is "Left" or "Top" ? Edge : "Right",
         EdgeOffset = double.IsFinite(EdgeOffset) ? Math.Clamp(EdgeOffset, 0d, 1d) : 0.18,
         Pinned = Enabled && Pinned,

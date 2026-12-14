@@ -15,7 +15,8 @@
 
   <ItemGroup>
     <Folder Include="Models\" />
-    <AvaloniaResource Include="Assets\**" />
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\Fonts\**" />
+    <AvaloniaResource Include="..\HardwareDashboard.Overlay\Styles\Typography.axaml" Link="Styles\Typography.axaml" />
     <Content Include="..\..\tools\PresentMon\PresentMon-2.6.0-x64.exe"
              Link="Tools\PresentMon\PresentMon-2.6.0-x64.exe"
              CopyToOutputDirectory="PreserveNewest"

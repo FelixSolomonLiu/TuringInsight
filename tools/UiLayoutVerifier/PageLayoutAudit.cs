@@ -108,7 +108,9 @@ internal static class PageLayoutAudit
                         errors.Add("Page title and description are not aligned.");
                     }
 
-                    var scroll = page.GetVisualAncestors().OfType<ScrollViewer>().First();
+                    var scroll = page is SettingsPage
+                        ? page.FindControl<ScrollViewer>("SettingsContentScroll")!
+                        : page.GetVisualAncestors().OfType<ScrollViewer>().First();
                     var fillsViewport = page.Bounds.Height + 1 >= scroll.Viewport.Height;
                     if (!fillsViewport)
                     {
@@ -381,6 +383,17 @@ internal static class PageLayoutAudit
                 texts[index].Classes.Set("healthy", false);
                 texts[index].Classes.Set("warning", true);
             }
+            if (page is SettingsPage)
+            {
+                var visibleBinding = sourceTexts[index].Attribute("IsVisible")?.Value;
+                if (visibleBinding is "{Binding IsChineseLanguage}" or "{Binding IsEnglishLanguage}")
+                    texts[index].IsVisible = visibleBinding == (english ? "{Binding IsEnglishLanguage}" : "{Binding IsChineseLanguage}");
+                else if (visibleBinding is "{Binding IsCyanTheme}" or "{Binding IsMidnightTheme}" or "{Binding IsVioletTheme}")
+                    texts[index].IsVisible = visibleBinding == "{Binding IsCyanTheme}";
+                else if (visibleBinding is "{Binding IsMetricPresentationReadable}" or "{Binding IsMetricPresentationBalanced}" or "{Binding IsMetricPresentationRealtime}")
+                    texts[index].IsVisible = visibleBinding == "{Binding IsMetricPresentationBalanced}";
+            }
+
             var tooltip = sourceTexts[index].Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "ToolTip.Tip");
             if (tooltip != null)
             {

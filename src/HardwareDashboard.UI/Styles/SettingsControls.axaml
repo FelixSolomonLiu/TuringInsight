@@ -1,0 +1,160 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Styles.Resources>
+        <SolidColorBrush x:Key="SettingsFieldBrush" Color="#0A1319" />
+        <SolidColorBrush x:Key="SettingsOutlineBrush" Color="#526873" />
+        <SolidColorBrush x:Key="SettingsHoverOutlineBrush" Color="#8AA4B0" />
+        <SolidColorBrush x:Key="SettingsForegroundBrush" Color="#E8F4F8" />
+        <SolidColorBrush x:Key="SettingsPlaceholderBrush" Color="#8A9FA9" />
+        <SolidColorBrush x:Key="SettingsFocusBrush" Color="#50DDF8" />
+        <SolidColorBrush x:Key="SettingsSelectionBrush" Color="#15313C" />
+    </Styles.Resources>
+
+    <Style Selector="TextBox.settings-field, ComboBox.settings-field">
+        <Setter Property="MinHeight" Value="38" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Foreground" Value="{DynamicResource SettingsForegroundBrush}" />
+        <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="Padding" Value="10,8" />
+    </Style>
+    <Style Selector="TextBox.settings-field">
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="CaretBrush" Value="{DynamicResource SettingsFocusBrush}" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource SettingsSelectionBrush}" />
+        <Setter Property="SelectionForegroundBrush" Value="{DynamicResource SettingsForegroundBrush}" />
+    </Style>
+    <Style Selector="TextBox.settings-field /template/ TextBlock#PART_Placeholder, ComboBox.settings-field /template/ TextBlock#PlaceholderTextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource SettingsPlaceholderBrush}" />
+    </Style>
+    <Style Selector="TextBox.settings-field:pointerover /template/ Border#PART_BorderElement, ComboBox.settings-field:pointerover /template/ Border#Background">
+        <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsHoverOutlineBrush}" />
+    </Style>
+    <Style Selector="TextBox.settings-field:focus /template/ Border#PART_BorderElement, ComboBox.settings-field:focus-within /template/ Border#HighlightBackground">
+        <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsFocusBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="ComboBox.settings-field /template/ Border#PopupBorder">
+        <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="4" />
+    </Style>
+    <Style Selector="ComboBox.settings-field ComboBoxItem">
+        <Setter Property="MinHeight" Value="34" />
+        <Setter Property="Padding" Value="10,7" />
+        <Setter Property="Foreground" Value="{DynamicResource SettingsForegroundBrush}" />
+        <Setter Property="CornerRadius" Value="4" />
+    </Style>
+    <Style Selector="TextBox.settings-field:error /template/ Border#PART_BorderElement, ComboBox.settings-field:error /template/ Border#Background">
+        <Setter Property="BorderBrush" Value="#E27979" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="TextBox.settings-field:disabled, ComboBox.settings-field:disabled">
+        <Setter Property="Opacity" Value="0.45" />
+    </Style>
+
+    <Style Selector="CheckBox.settings-check">
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Foreground" Value="{DynamicResource SettingsForegroundBrush}" />
+    </Style>
+    <Style Selector="CheckBox.settings-check /template/ Border#NormalRectangle">
+        <Setter Property="Width" Value="18" />
+        <Setter Property="Height" Value="18" />
+        <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="4" />
+    </Style>
+    <Style Selector="CheckBox.settings-check:pointerover /template/ Border#NormalRectangle">
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsHoverOutlineBrush}" />
+        <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
+    </Style>
+    <Style Selector="CheckBox.settings-check:checked /template/ Border#NormalRectangle, CheckBox.settings-check:indeterminate /template/ Border#NormalRectangle, CheckBox.settings-check:focus-visible /template/ Border#NormalRectangle">
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsFocusBrush}" />
+        <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
+    </Style>
+    <Style Selector="CheckBox.settings-check:checked /template/ Path#CheckGlyph, CheckBox.settings-check:indeterminate /template/ Path#CheckGlyph">
+        <Setter Property="Fill" Value="{DynamicResource SettingsFocusBrush}" />
+    </Style>
+    <Style Selector="CheckBox.settings-check /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource SettingsForegroundBrush}" />
+    </Style>
+    <Style Selector="CheckBox.settings-check:disabled">
+        <Setter Property="Opacity" Value="0.4" />
+    </Style>
+
+    <Style Selector="Button.settings-select">
+        <Setter Property="Height" Value="38" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource SettingsForegroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="5" />
+    </Style>
+    <Style Selector="Button.settings-select:pointerover">
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsHoverOutlineBrush}" />
+    </Style>
+    <Style Selector="Button.settings-select:focus-visible">
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsFocusBrush}" />
+    </Style>
+    <Style Selector="Button.settings-select TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource SettingsForegroundBrush}" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+
+    <Style Selector="MenuFlyoutPresenter.settings-menu">
+        <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="MinWidth" Value="210" />
+    </Style>
+    <Style Selector="MenuFlyoutPresenter.settings-menu /template/ Border#LayoutRoot">
+        <Setter Property="Padding" Value="6" />
+    </Style>
+    <Style Selector="MenuFlyoutPresenter.settings-menu Separator">
+        <Setter Property="Margin" Value="8,5" />
+    </Style>
+    <Style Selector="MenuItem.settings-menu-item">
+        <Style.Resources>
+            <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#0A1319" />
+            <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#526873" />
+        </Style.Resources>
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="Foreground" Value="{DynamicResource SettingsForegroundBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="CornerRadius" Value="4" />
+    </Style>
+    <Style Selector="MenuItem.settings-menu-item /template/ Border#PART_LayoutRoot">
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="CornerRadius" Value="4" />
+    </Style>
+    <Style Selector="MenuItem.settings-menu-item:selected /template/ Border#PART_LayoutRoot">
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsFocusBrush}" />
+        <Setter Property="Background" Value="{DynamicResource SettingsSelectionBrush}" />
+    </Style>
+    <Style Selector="MenuItem.settings-menu-item /template/ ContentPresenter#PART_HeaderPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource SettingsForegroundBrush}" />
+    </Style>
+    <Style Selector="MenuItem.settings-menu-item.danger /template/ ContentPresenter#PART_HeaderPresenter">
+        <Setter Property="Foreground" Value="#E7A08D" />
+    </Style>
+    <Style Selector="MenuItem.settings-menu-item:disabled">
+        <Setter Property="Opacity" Value="0.4" />
+    </Style>
+</Styles>

@@ -28,13 +28,13 @@
     <Style Selector="TextBlock">
       <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
       <Setter Property="Foreground" Value="{StaticResource QuickText}" />
-      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontSize" Value="{StaticResource TypeMetadataSize}" />
     </Style>
     <Style Selector="TextBlock.mono">
       <Setter Property="FontFamily" Value="{StaticResource MetricFontFamily}" />
     </Style>
     <Style Selector="Border.quickCard TextBlock.mono">
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="{StaticResource TypeMetadataSize}" />
       <Setter Property="FontWeight" Value="Medium" />
     </Style>
     <Style Selector="Button.quickAction">
@@ -44,7 +44,7 @@
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="8,5" />
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="{StaticResource TypeMetadataSize}" />
     </Style>
     <Style Selector="Button.quickAction:pointerover">
       <Setter Property="Background" Value="#233A46" />
@@ -69,7 +69,7 @@
       <Setter Property="Foreground" Value="{StaticResource QuickWarning}" />
       <Setter Property="Background" Value="#24352B1C" />
       <Setter Property="CornerRadius" Value="5" />
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="{StaticResource TypeMetadataSize}" />
     </Style>
     <Style Selector="Button.quickInlineAction:pointerover">
       <Setter Property="Foreground" Value="{StaticResource QuickText}" />
@@ -91,7 +91,7 @@
     </Style>
     <Style Selector="TextBlock.quickLabel">
       <Setter Property="Foreground" Value="{StaticResource QuickMuted}" />
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="{StaticResource TypeMetadataSize}" />
     </Style>
     <Style Selector="Path.quickIcon">
       <Setter Property="StrokeThickness" Value="1.8" />
@@ -100,7 +100,7 @@
     <Style Selector="ComboBox.quickRangeSelector">
       <Setter Property="Width" Value="94" />
       <Setter Property="Height" Value="29" />
-      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontSize" Value="{StaticResource TypeMetadataSize}" />
       <Setter Property="Background" Value="#172832" />
       <Setter Property="Foreground" Value="{StaticResource QuickText}" />
       <Setter Property="BorderBrush" Value="{StaticResource QuickLine}" />
@@ -187,7 +187,7 @@
                   <Viewbox Width="84" Height="84"><Grid Width="84" Height="84">
                     <controls:MetricRingGauge Width="84" Height="84" Value="{Binding DisplayCpuUsage}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{StaticResource QuickCpu}" />
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="-1">
-                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="2"><TextBlock Text="{Binding CpuGaugeNumberText}" Classes="mono" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Bottom" /><TextBlock Text="{Binding CpuGaugeUnitText}" Classes="mono" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Bottom" /></StackPanel>
+                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="2"><TextBlock Text="{Binding CpuGaugeNumberText}" Classes="mono" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Bottom" /><TextBlock Text="{Binding CpuGaugeUnitText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" VerticalAlignment="Bottom" /></StackPanel>
                       <TextBlock Text="{Binding Text[QuickOverviewLoad]}" Classes="quickLabel" HorizontalAlignment="Center" />
                     </StackPanel>
                   </Grid></Viewbox>
@@ -211,7 +211,7 @@
                   <Viewbox Width="84" Height="84"><Grid Width="84" Height="84">
                     <controls:MetricRingGauge Width="84" Height="84" Value="{Binding DisplayGpuUsage}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{StaticResource QuickGpu}" />
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="-1">
-                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="2"><TextBlock Text="{Binding GpuGaugeNumberText}" Classes="mono" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Bottom" /><TextBlock Text="{Binding GpuGaugeUnitText}" Classes="mono" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Bottom" /></StackPanel>
+                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="2"><TextBlock Text="{Binding GpuGaugeNumberText}" Classes="mono" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Bottom" /><TextBlock Text="{Binding GpuGaugeUnitText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" VerticalAlignment="Bottom" /></StackPanel>
                       <TextBlock Text="{Binding Text[QuickOverviewLoad]}" Classes="quickLabel" HorizontalAlignment="Center" />
                     </StackPanel>
                   </Grid></Viewbox>
@@ -236,7 +236,7 @@
                   <Viewbox Width="84" Height="84"><Grid Width="84" Height="84">
                     <controls:MetricRingGauge Width="84" Height="84" Value="{Binding DisplayMemoryUsage}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{Binding QuickOverviewMemoryRingBrush}" />
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="-1">
-                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="2"><TextBlock Text="{Binding MemoryGaugeNumberText}" Classes="mono" Foreground="{Binding HudMemoryUtilizationBrush}" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Bottom" /><TextBlock Text="{Binding MemoryGaugeUnitText}" Classes="mono" Foreground="{Binding HudMemoryUtilizationBrush}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Bottom" /></StackPanel>
+                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="2"><TextBlock Text="{Binding MemoryGaugeNumberText}" Classes="mono" Foreground="{Binding HudMemoryUtilizationBrush}" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Bottom" /><TextBlock Text="{Binding MemoryGaugeUnitText}" Classes="mono" Foreground="{Binding HudMemoryUtilizationBrush}" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" VerticalAlignment="Bottom" /></StackPanel>
                       <TextBlock Text="{Binding Text[QuickOverviewUsage]}" Classes="quickLabel" HorizontalAlignment="Center" />
                     </StackPanel>
                   </Grid></Viewbox>
@@ -261,7 +261,7 @@
                   <Viewbox Width="84" Height="84"><Grid Width="84" Height="84">
                     <controls:MetricRingGauge Width="84" Height="84" Value="{Binding DisplayStorageActive}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{StaticResource QuickDisk}" />
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="-1">
-                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="2"><TextBlock Text="{Binding StorageGaugeNumberText}" Classes="mono" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Bottom" /><TextBlock Text="{Binding StorageGaugeUnitText}" Classes="mono" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Bottom" /></StackPanel>
+                      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="2"><TextBlock Text="{Binding StorageGaugeNumberText}" Classes="mono" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Bottom" /><TextBlock Text="{Binding StorageGaugeUnitText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" VerticalAlignment="Bottom" /></StackPanel>
                       <TextBlock Text="{Binding Text[QuickOverviewActivity]}" Classes="quickLabel" HorizontalAlignment="Center" />
                     </StackPanel>
                   </Grid></Viewbox>
@@ -316,24 +316,24 @@
                 <Grid x:Name="TrendHeader" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" RowSpacing="4">
                   <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <Viewbox Width="18" Height="18" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="M12 16v5" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M16 14.639V21" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M20 10.656V21" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M4 18.463V21" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M8 14.656V21" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /></Canvas></Viewbox>
-                    <TextBlock Text="{Binding Text[QuickOverviewTrend]}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Text[QuickOverviewTrend]}" FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" VerticalAlignment="Center" />
                   </StackPanel>
                   <StackPanel x:Name="TrendLegend" Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <TextBlock Text="━ CPU" Classes="mono" Foreground="{StaticResource QuickCpu}" FontSize="10" />
-                    <TextBlock Text="━ GPU" Classes="mono" Foreground="{StaticResource QuickGpu}" FontSize="10" />
-                    <TextBlock Text="━ RAM" Classes="mono" Foreground="{StaticResource QuickMemory}" FontSize="10" />
-                    <TextBlock Text="━ SSD" Classes="mono" Foreground="{StaticResource QuickDisk}" FontSize="10" />
+                    <TextBlock Text="━ CPU" Classes="mono" Foreground="{StaticResource QuickCpu}" FontSize="{StaticResource TypeMetadataSize}" />
+                    <TextBlock Text="━ GPU" Classes="mono" Foreground="{StaticResource QuickGpu}" FontSize="{StaticResource TypeMetadataSize}" />
+                    <TextBlock Text="━ RAM" Classes="mono" Foreground="{StaticResource QuickMemory}" FontSize="{StaticResource TypeMetadataSize}" />
+                    <TextBlock Text="━ SSD" Classes="mono" Foreground="{StaticResource QuickDisk}" FontSize="{StaticResource TypeMetadataSize}" />
                   </StackPanel>
                   <ComboBox Grid.Column="2" x:Name="QuickRangeSelector" Classes="quickRangeSelector"
                             ItemsSource="{Binding LiveLoadRangeOptions}"
                             SelectedIndex="{Binding SelectedLiveLoadRangeIndex, Mode=TwoWay}"
                             VerticalAlignment="Center" />
                 </Grid>
-                <Grid Grid.Row="1" ColumnDefinitions="29,*">
+                <Grid Grid.Row="1" ColumnDefinitions="36,*">
                   <Grid RowDefinitions="Auto,*,Auto,*,Auto" Margin="0,2,4,0">
-                    <TextBlock Text="100%" Classes="mono quickLabel" FontSize="8" HorizontalAlignment="Right" />
-                    <TextBlock Grid.Row="2" Text="50%" Classes="mono quickLabel" FontSize="8" HorizontalAlignment="Right" />
-                    <TextBlock Grid.Row="4" Text="0%" Classes="mono quickLabel" FontSize="8" HorizontalAlignment="Right" />
+                    <TextBlock Text="100%" Classes="mono quickLabel" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Row="2" Text="50%" Classes="mono quickLabel" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Right" />
+                    <TextBlock Grid.Row="4" Text="0%" Classes="mono quickLabel" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Right" />
                   </Grid>
                   <Grid Grid.Column="1" x:Name="QuickTrendPlot">
                     <Viewbox Stretch="Fill">
@@ -357,41 +357,41 @@
                       </Canvas>
                     </Viewbox>
                     <TextBlock x:Name="QuickTrendCoverage" Text="{Binding QuickOverviewTrendCoverageText}" IsVisible="{Binding IsQuickOverviewTrendCoverageVisible}" Classes="mono"
-                               FontSize="10" Foreground="{StaticResource QuickMuted}"
+                               FontSize="{StaticResource TypeMetadataSize}" Foreground="{StaticResource QuickMuted}"
                                Background="#E60B1822" Padding="5,3" Margin="8,8,0,0"
                                HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" />
                     <Border x:Name="QuickTrendHoverTooltip" IsVisible="{Binding IsLiveLoadHoverActive}" IsHitTestVisible="False" HorizontalAlignment="Right" VerticalAlignment="Top"
                             Width="146" Padding="8,7" Margin="0,7,7,0" Background="#FA0A1721" BorderBrush="{StaticResource QuickLine}" BorderThickness="1" CornerRadius="7">
                       <StackPanel Spacing="3">
-                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding LiveLoadHoverTimeText}" Classes="mono" FontSize="10" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverModeText}" Classes="quickLabel" FontSize="9" /></Grid>
-                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="CPU" Foreground="{StaticResource QuickCpu}" FontSize="10" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverCpuText}" Classes="mono" FontSize="10" /></Grid>
-                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="GPU" Foreground="{StaticResource QuickGpu}" FontSize="10" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverGpuText}" Classes="mono" FontSize="10" /></Grid>
-                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="RAM" Foreground="{StaticResource QuickMemory}" FontSize="10" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverMemoryText}" Classes="mono" FontSize="10" /></Grid>
-                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="SSD" Foreground="{StaticResource QuickDisk}" FontSize="10" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverStorageText}" Classes="mono" FontSize="10" /></Grid>
+                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding LiveLoadHoverTimeText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverModeText}" Classes="quickLabel" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
+                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="CPU" Foreground="{StaticResource QuickCpu}" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverCpuText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
+                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="GPU" Foreground="{StaticResource QuickGpu}" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverGpuText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
+                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="RAM" Foreground="{StaticResource QuickMemory}" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverMemoryText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
+                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="SSD" Foreground="{StaticResource QuickDisk}" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverStorageText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
                       </StackPanel>
                     </Border>
                   </Grid>
                 </Grid>
                 <Grid Grid.Row="2" Margin="29,0,0,0">
                   <Grid ColumnDefinitions="*,*,*,*,*,*" IsVisible="{Binding IsQuickOverviewCompact}">
-                    <TextBlock Text="{Binding QuickOverviewTrendTick0Text}" Classes="mono quickLabel" FontSize="8" />
-                    <TextBlock Grid.Column="1" Text="{Binding QuickOverviewTrendTick1Text}" Classes="mono quickLabel" FontSize="8" HorizontalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Text="{Binding QuickOverviewTrendTick2Text}" Classes="mono quickLabel" FontSize="8" HorizontalAlignment="Center" />
-                    <TextBlock Grid.Column="3" Text="{Binding QuickOverviewTrendTick3Text}" Classes="mono quickLabel" FontSize="8" HorizontalAlignment="Center" />
-                    <TextBlock Grid.Column="4" Text="{Binding QuickOverviewTrendTick4Text}" Classes="mono quickLabel" FontSize="8" HorizontalAlignment="Center" />
-                    <TextBlock Grid.Column="5" Text="{Binding QuickOverviewTrendTick5Text}" Classes="mono quickLabel" FontSize="8" HorizontalAlignment="Right" />
+                    <TextBlock Text="{Binding QuickOverviewTrendTick0Text}" Classes="mono quickLabel" FontSize="{StaticResource TypeMetadataSize}" />
+                    <TextBlock Grid.Column="1" Text="{Binding QuickOverviewTrendTick1Text}" Classes="mono quickLabel" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{Binding QuickOverviewTrendTick2Text}" Classes="mono quickLabel" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Text="{Binding QuickOverviewTrendTick3Text}" Classes="mono quickLabel" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Column="4" Text="{Binding QuickOverviewTrendTick4Text}" Classes="mono quickLabel" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Center" />
+                    <TextBlock Grid.Column="5" Text="{Binding QuickOverviewTrendTick5Text}" Classes="mono quickLabel" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Right" />
                   </Grid>
                   <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsQuickOverviewTrendFirst}">
-                    <TextBlock Text="{Binding QuickOverviewTrendStartText}" Classes="mono quickLabel" FontSize="8" />
-                    <TextBlock Grid.Column="1" Text="{Binding QuickOverviewTrendEndText}" Classes="mono quickLabel" FontSize="8" />
+                    <TextBlock Text="{Binding QuickOverviewTrendStartText}" Classes="mono quickLabel" FontSize="{StaticResource TypeMetadataSize}" />
+                    <TextBlock Grid.Column="1" Text="{Binding QuickOverviewTrendEndText}" Classes="mono quickLabel" FontSize="{StaticResource TypeMetadataSize}" />
                   </Grid>
                 </Grid>
               </Grid>
             </Border>
           </Grid>
           <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
-            <TextBlock Text="{Binding QuickOverviewLastSampleText}" Classes="mono" Foreground="{StaticResource QuickMuted}" FontSize="10" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" Text="{Binding QuickOverviewShortcutDisplayText}" Classes="mono" Foreground="{StaticResource QuickMuted}" FontSize="10" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding QuickOverviewLastSampleText}" Classes="mono" Foreground="{StaticResource QuickMuted}" FontSize="{StaticResource TypeMetadataSize}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding QuickOverviewShortcutDisplayText}" Classes="mono" Foreground="{StaticResource QuickMuted}" FontSize="{StaticResource TypeMetadataSize}" VerticalAlignment="Center" />
           </Grid>
         </Grid>
       </ScrollViewer>
@@ -407,13 +407,13 @@
             HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0">
       <Grid ColumnDefinitions="*,1,*" VerticalAlignment="Center">
         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-          <TextBlock Text="CPU" Foreground="{StaticResource QuickCpu}" FontSize="11" FontWeight="SemiBold" />
-          <TextBlock Text="{Binding CpuGaugeValueText}" Classes="mono" FontSize="14" FontWeight="SemiBold" />
+          <TextBlock Text="CPU" Foreground="{StaticResource QuickCpu}" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding CpuGaugeValueText}" Classes="mono" FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" />
         </StackPanel>
         <Border Grid.Column="1" Background="#31536A" Margin="0,3" />
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="7" Margin="13,0,0,0" VerticalAlignment="Center">
-          <TextBlock Text="GPU" Foreground="{StaticResource QuickGpu}" FontSize="11" FontWeight="SemiBold" />
-          <TextBlock Text="{Binding GpuGaugeValueText}" Classes="mono" FontSize="14" FontWeight="SemiBold" />
+          <TextBlock Text="GPU" Foreground="{StaticResource QuickGpu}" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" />
+          <TextBlock Text="{Binding GpuGaugeValueText}" Classes="mono" FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" />
         </StackPanel>
       </Grid>
     </Border>

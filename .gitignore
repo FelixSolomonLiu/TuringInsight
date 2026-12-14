@@ -1,6 +1,7 @@
 # Build outputs
 **/bin/
 **/obj/
+**/TestResults/
 artifacts/
 
 # Local SDK and dependency caches

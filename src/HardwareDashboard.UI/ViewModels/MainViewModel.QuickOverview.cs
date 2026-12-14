@@ -21,6 +21,7 @@ public partial class MainViewModel
     [ObservableProperty] private bool _quickOverviewEnabled = true;
     [ObservableProperty] private bool _quickOverviewEdgeDockEnabled = true;
     [ObservableProperty] private bool _quickOverviewHoverExpandEnabled = true;
+    [ObservableProperty] private int _quickOverviewHoverDelayMilliseconds = 600;
     [ObservableProperty] private bool _quickOverviewAutoCollapseEnabled = true;
     [ObservableProperty] private bool _quickOverviewPinned;
     [ObservableProperty] private string _quickOverviewEdge = "Right";
@@ -225,6 +226,7 @@ public partial class MainViewModel
             QuickOverviewEnabled = preferences.Enabled;
             QuickOverviewEdgeDockEnabled = preferences.EdgeDockEnabled;
             QuickOverviewHoverExpandEnabled = preferences.HoverExpandEnabled;
+            QuickOverviewHoverDelayMilliseconds = preferences.HoverDelayMilliseconds;
             QuickOverviewAutoCollapseEnabled = preferences.AutoCollapseEnabled;
             QuickOverviewPinned = preferences.Pinned;
             QuickOverviewEdge = preferences.Edge;
@@ -253,7 +255,29 @@ public partial class MainViewModel
         QuickOverviewShortcut,
         QuickOverviewLayout,
         QuickOverviewEdgeHandleStyle,
-        QuickOverviewShowExtraMetrics);
+        QuickOverviewShowExtraMetrics,
+        QuickOverviewHoverDelayMilliseconds);
+
+    public string QuickOverviewHoverDelayText => QuickOverviewHoverDelayMilliseconds switch
+    {
+        300 => Text.Get("HoverDelayShort"),
+        1000 => Text.Get("HoverDelayLong"),
+        1500 => Text.Get("HoverDelayLongest"),
+        _ => Text.Get("HoverDelayRecommended"),
+    };
+
+    [RelayCommand]
+    private void SelectQuickOverviewHoverDelay(string? delay)
+    {
+        if (int.TryParse(delay, out var milliseconds) && milliseconds is 300 or 600 or 1000 or 1500)
+            QuickOverviewHoverDelayMilliseconds = milliseconds;
+    }
+
+    partial void OnQuickOverviewHoverDelayMillisecondsChanged(int value)
+    {
+        OnPropertyChanged(nameof(QuickOverviewHoverDelayText));
+        PersistQuickOverviewChange();
+    }
 
     [RelayCommand]
     private void SelectQuickOverviewEdge(string? edge) =>

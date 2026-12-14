@@ -2621,6 +2621,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(QuickOverviewHotkeyStatusText));
         OnPropertyChanged(nameof(FanControlReadinessText));
         OnPropertyChanged(nameof(FanControlDriverText));
+        OnPropertyChanged(nameof(QuickOverviewHoverDelayText));
         OnPropertyChanged(nameof(IsChineseLanguage));
         OnPropertyChanged(nameof(IsEnglishLanguage));
         OnPropertyChanged(nameof(CpuUsageSourceText));

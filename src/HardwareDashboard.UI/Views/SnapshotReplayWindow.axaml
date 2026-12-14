@@ -17,7 +17,7 @@
         <Slider Grid.Row="2" x:Name="FrameSlider" Minimum="0" Maximum="1" TickFrequency="1"
                 IsSnapToTickEnabled="True" IsEnabled="False" />
         <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="10">
-            <TextBox x:Name="FilterBox" FontSize="12" Background="#070D10" BorderBrush="#1B2A33"
+            <TextBox x:Name="FilterBox" FontSize="{StaticResource TypeBodySize}" Background="#070D10" BorderBrush="#1B2A33"
                      TextChanged="OnFilterChanged" />
             <CheckBox Grid.Column="1" x:Name="IssuesOnlyCheck" VerticalAlignment="Center"
                       IsCheckedChanged="OnIssuesOnlyChanged" />

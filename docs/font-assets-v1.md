@@ -23,3 +23,17 @@ IBM Plex 固定到上游提交 `763c36ef9117782905ae010056dfbe8fd2653a25`；Noto
 | `NotoSansCJKsc-VF.ttf` | `990C807E79C25662A5A9ECF7F971BAEB2BF2EAB9A559E5ECF15CDFDB8561D21F` |
 
 许可证文本位于 `LICENSES/IBM-Plex-OFL-1.1.txt` 与 `LICENSES/Noto-CJK-OFL-1.1.txt`。
+
+## r162 字体字重校准
+
+原始 `NotoSansCJKsc-VF.ttf` 的 wght 默认轴为 100。r162 使用 `scripts/build-cjk-fonts.py` 从锁定的源文件生成静态 400、500、600 字重，派生字体家族名为 `TuringInsight CJK`，保留源字体内的版权及许可证记录。
+
+UI 和独立 HUD 统一引用 Overlay 程序集中的字体资源。源可变字体保留用于重建，运行包只包含静态中文字体与 IBM Plex 字体。
+
+| 派生文件 | 字重 | SHA-256 |
+|---|---:|---|
+| `TuringInsightCJK-Regular.ttf` | 400 | `14954F5594ED9B27E541FD7D764D1123216BFFB3620C346764C53D2A9A66E439` |
+| `TuringInsightCJK-Medium.ttf` | 500 | `286C6523699EA3A6F2974FC62D555E567BDDA1E4646D6575CC089ED309DF8CB0` |
+| `TuringInsightCJK-SemiBold.ttf` | 600 | `CA8B2AC5909870BEA9F20FC76D7A7DCCE5268FF40FE0D2506A24280B0D62C315` |
+
+字号资源集中在 `src/HardwareDashboard.Overlay/Styles/Typography.axaml`。`UiLayoutVerifier` 验证三个字重的字形、字体家族、实际字重和中文回退，并写入 `font-report.json`。

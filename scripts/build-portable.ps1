@@ -1,10 +1,11 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param(
     [string]$ReleaseVersion,
     [string]$Revision,
     [string]$SigningCertificateThumbprint,
     [switch]$RequireSignature,
-    [switch]$IncludeReviewEvidence
+    [switch]$IncludeReviewEvidence,
+    [switch]$FolderOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -105,7 +106,7 @@ if ($IncludeReviewEvidence) {
     $uiReview = Join-Path $outputDirectory "$Revision-ui-review"
     $uiReviewPayload = Join-Path $payload 'UI_REVIEW'
     New-Item -ItemType Directory -Path $uiReviewPayload | Out-Null
-    foreach ($reviewFile in @('report.json', 'pages-report.json', 'quick-overview-report.json', 'quick-overview-a-zh.png', 'quick-overview-a-en.png', 'quick-overview-b-zh.png', 'quick-overview-b-en.png', 'taskbar-overview-zh.png', 'taskbar-overview-en.png', 'overview-1440x900-zh.png', 'overview-1080x680-en.png', 'SensorsPage-1080x680-en.png', 'SettingsPage-1080x680-en.png', 'PerformancePage-1440x900-en.png')) {
+    foreach ($reviewFile in @('font-report.json', 'report.json', 'pages-report.json', 'quick-overview-report.json', 'quick-overview-a-zh.png', 'quick-overview-a-en.png', 'quick-overview-b-zh.png', 'quick-overview-b-en.png', 'taskbar-overview-zh.png', 'taskbar-overview-en.png', 'overview-1440x900-zh.png', 'overview-1080x680-en.png', 'SensorsPage-1080x680-en.png', 'SettingsPage-1080x680-en.png', 'PerformancePage-1440x900-en.png')) {
         Copy-Item -LiteralPath (Join-Path $uiReview $reviewFile) -Destination (Join-Path $uiReviewPayload $reviewFile)
     }
     Copy-Item -LiteralPath (Join-Path $repositoryRoot 'docs\ui-layout-verification.md') -Destination (Join-Path $uiReviewPayload 'README.md')
@@ -153,6 +154,11 @@ if (-not [string]::IsNullOrWhiteSpace($SigningCertificateThumbprint)) {
             throw "Authenticode signing failed for $($executable.Name): $($signature.Status)"
         }
     }
+}
+
+if ($FolderOnly) {
+    Write-Output "Portable directory: $payload"
+    return
 }
 
 # Compress-Archive can encode non-ASCII names with the active console code page.

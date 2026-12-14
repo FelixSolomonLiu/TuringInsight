@@ -90,7 +90,8 @@ public sealed class DashboardUserPreferencesStoreTests
                     AllowDuringGame: false,
                     Shortcut: "CtrlAltSpace",
                     Layout: "TrendFirst",
-                    EdgeHandleStyle: "ContourTab"),
+                    EdgeHandleStyle: "ContourTab",
+                    HoverDelayMilliseconds: 1000),
             };
 
             Assert.True(store.Save(expected).Saved);
@@ -103,6 +104,23 @@ public sealed class DashboardUserPreferencesStoreTests
         {
             DeleteTemporaryDirectory(path);
         }
+    }
+
+    [Fact]
+    public void QuickOverview_LegacyFileUsesDefaultDwell()
+    {
+        var loaded = System.Text.Json.JsonSerializer.Deserialize<QuickOverviewPreferences>("{}");
+        Assert.Equal(600, loaded!.Normalize().HoverDelayMilliseconds);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(130)]
+    [InlineData(int.MaxValue)]
+    public void QuickOverview_UnsupportedDelayUsesSafeDefault(int milliseconds)
+    {
+        Assert.Equal(600, new QuickOverviewPreferences(HoverDelayMilliseconds: milliseconds).Normalize().HoverDelayMilliseconds);
     }
 
     [Fact]

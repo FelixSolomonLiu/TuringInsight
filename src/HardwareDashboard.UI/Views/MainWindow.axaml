@@ -77,7 +77,7 @@
         <Style Selector="TextBlock">
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
-            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
         </Style>
         <Style Selector="TextBlock.muted">
             <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
@@ -86,16 +86,17 @@
             <Setter Property="Foreground" Value="{StaticResource DimBrush}" />
         </Style>
         <Style Selector="TextBlock.mono">
+            <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="FontFamily" Value="{StaticResource MetricFontFamily}" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
             <Setter Property="LineHeight" Value="18" />
         </Style>
         <Style Selector="TextBlock.kicker">
             <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
-            <Setter Property="FontFamily" Value="{StaticResource MetricFontFamily}" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
+            <Setter Property="FontSize" Value="{StaticResource TypeLabelSize}" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="LetterSpacing" Value="1.3" />
+            <Setter Property="LetterSpacing" Value="0" />
             <Setter Property="LineHeight" Value="18" />
         </Style>
         <Style Selector="TextBlock.metric-value">
@@ -109,7 +110,7 @@
         <Style Selector="TextBlock.metric-unit">
             <Setter Property="FontFamily" Value="{StaticResource MetricFontFamily}" />
             <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{StaticResource TypeMetadataSize}" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="TextBlock.telemetry-kind.cpu">
@@ -183,7 +184,7 @@
         </Style>
         <Style Selector="Button.profile TextBlock">
             <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
             <Setter Property="FontWeight" Value="Medium" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -202,7 +203,7 @@
         </Style>
         <Style Selector="Button">
             <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
         <Style Selector="Button.nav">
@@ -232,7 +233,7 @@
             <Setter Property="BorderThickness" Value="1" />
         </Style>
         <Style Selector="Button.profile">
-            <Setter Property="Height" Value="32" />
+            <Setter Property="Height" Value="38" />
             <Setter Property="MinWidth" Value="64" />
             <Setter Property="Padding" Value="10,0" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -242,7 +243,7 @@
             <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
             <Setter Property="FontWeight" Value="Medium" />
         </Style>
         <Style Selector="Button.profile:pointerover">
@@ -267,7 +268,7 @@
             <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
         </Style>
         <Style Selector="Button.time-range:pointerover">
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
@@ -287,7 +288,7 @@
             <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
@@ -500,11 +501,11 @@
 
             <Grid Grid.Column="1" Margin="30,12,30,20"
                   RowDefinitions="Auto,*" RowSpacing="12">
-                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="20">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="20" IsVisible="{Binding !IsSettingsPage}">
                     <StackPanel Spacing="4">
                         <TextBlock x:Name="PageTitle" Text="{Binding CurrentPageTitle}" Classes="page-title"
-                                   FontSize="25" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
-                        <TextBlock x:Name="PageDescription" Text="{Binding CurrentPageDescription}" Classes="muted" FontSize="12"
+                                   FontSize="{StaticResource TypePageSize}" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
+                        <TextBlock x:Name="PageDescription" Text="{Binding CurrentPageDescription}" Classes="muted" FontSize="{StaticResource TypeBodySize}"
                                    IsVisible="{Binding !IsOverviewPage}"
                                    TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" />
                     </StackPanel>
@@ -512,28 +513,28 @@
                                 VerticalAlignment="Center" HorizontalAlignment="Right"
                                 IsVisible="{Binding HasPageHeaderMetadata}">
                         <Path Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconShield}" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding OverviewTelemetryAgentBadgeText}" Classes="mono muted" FontSize="11" ToolTip.Tip="{Binding TelemetryModeShortText}" />
+                        <TextBlock Text="{Binding OverviewTelemetryAgentBadgeText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" ToolTip.Tip="{Binding TelemetryModeShortText}" />
                         <Border Width="1" Height="15" Margin="3,0" Background="{StaticResource HairlineBrush}" />
                         <Path Width="12" Height="12" Stretch="Uniform" Classes="provider-status"
                               Classes.healthy="{Binding IsProviderHealthy}" Classes.warning="{Binding IsProviderWarning}" Classes.error="{Binding IsProviderError}"
                               Data="{StaticResource IconServer}" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding HeaderProbeSummaryText}" Classes="mono provider-status"
                                    Classes.healthy="{Binding IsProviderHealthy}" Classes.warning="{Binding IsProviderWarning}" Classes.error="{Binding IsProviderError}"
-                                   FontSize="11" ToolTip.Tip="{Binding DiagnosticsPipelineSummaryText}" />
+                                   FontSize="{StaticResource TypeBodySize}" ToolTip.Tip="{Binding DiagnosticsPipelineSummaryText}" />
                         <Border Width="1" Height="15" Margin="3,0" Background="{StaticResource HairlineBrush}" />
                         <Path Width="12" Height="12" Stretch="Uniform" Classes="alert-state"
                               Classes.normal="{Binding IsAlertNormal}" Classes.warning="{Binding IsAlertWarning}" Classes.critical="{Binding IsAlertCritical}"
                               Data="{StaticResource IconBell}" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding HeaderRuntimePillText}" Classes="mono alert-state"
                                    Classes.normal="{Binding IsAlertNormal}" Classes.warning="{Binding IsAlertWarning}" Classes.critical="{Binding IsAlertCritical}"
-                                   FontSize="11" ToolTip.Tip="{Binding CurrentAlertSummary}" />
+                                   FontSize="{StaticResource TypeBodySize}" ToolTip.Tip="{Binding CurrentAlertSummary}" />
                     </StackPanel>
                 </Grid>
 
                 <!-- Every page is designed against the available content width.  Allowing
                      horizontal scrolling here makes Avalonia measure star-sized grids with
                      an infinite width, which silently stretches overview cards off screen. -->
-                <ScrollViewer x:Name="PageScrollViewer" Grid.Row="1"
+                <ScrollViewer x:Name="PageScrollViewer" Grid.Row="1" IsVisible="{Binding !IsSettingsPage}"
                               HorizontalScrollBarVisibility="Disabled"
                               VerticalScrollBarVisibility="Auto"
                               HorizontalContentAlignment="Stretch"
@@ -546,9 +547,9 @@
                         <pages:SensorsPage IsVisible="{Binding IsSensorsPage}" />
                         <pages:CapabilitiesPage IsVisible="{Binding IsCapabilitiesPage}" />
                         <pages:HistoryAlertsPage IsVisible="{Binding IsHistoryPage}" />
-                        <pages:SettingsPage IsVisible="{Binding IsSettingsPage}" />
                     </Grid>
                 </ScrollViewer>
+                <pages:SettingsPage Grid.Row="1" IsVisible="{Binding IsSettingsPage}" />
             </Grid>
         </Grid>
     </Grid>

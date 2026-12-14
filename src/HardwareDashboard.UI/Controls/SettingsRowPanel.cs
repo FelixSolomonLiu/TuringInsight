@@ -6,6 +6,17 @@ namespace HardwareDashboard.UI.Controls;
 /// <summary>Preserves settings descriptions and actions when three columns no longer fit.</summary>
 public sealed class SettingsRowPanel : Panel
 {
+    public static readonly StyledProperty<bool> StackDescriptionProperty =
+        AvaloniaProperty.Register<SettingsRowPanel, bool>(nameof(StackDescription));
+
+    static SettingsRowPanel() => AffectsMeasure<SettingsRowPanel>(StackDescriptionProperty);
+
+    public bool StackDescription
+    {
+        get => GetValue(StackDescriptionProperty);
+        set => SetValue(StackDescriptionProperty, value);
+    }
+
     private const double LabelWidth = 180;
     private const double Gap = 10;
     private bool _horizontal;
@@ -25,6 +36,17 @@ public sealed class SettingsRowPanel : Panel
             actionsWidth = Children[2].DesiredSize.Width;
         }
 
+        if (StackDescription)
+        {
+            _horizontal = width >= 320 + actionsWidth + Gap;
+            var textWidth = _horizontal ? width - actionsWidth - 24 : width;
+            Children[0].Measure(new Size(textWidth, double.PositiveInfinity));
+            Children[1].Measure(new Size(textWidth, double.PositiveInfinity));
+            var textHeight = Children[0].DesiredSize.Height + 5 + Children[1].DesiredSize.Height;
+            return new Size(width, Math.Max(72, (_horizontal ? Math.Max(textHeight, Children.Count == 3 ? Children[2].DesiredSize.Height : 0)
+                : textHeight + (Children.Count == 3 ? Gap + Children[2].DesiredSize.Height : 0)) + 26));
+        }
+
         _horizontal = width >= LabelWidth + 240 + actionsWidth + Gap * 2;
         Children[0].Measure(new Size(_horizontal ? LabelWidth : width, double.PositiveInfinity));
         Children[1].Measure(new Size(_horizontal ? width - LabelWidth - actionsWidth - Gap * 2 : width, double.PositiveInfinity));
@@ -35,6 +57,23 @@ public sealed class SettingsRowPanel : Panel
 
     protected override Size ArrangeOverride(Size finalSize)
     {
+        if (StackDescription)
+        {
+            var actionsWidth = Children.Count == 3 ? Children[2].DesiredSize.Width : 0;
+            var textWidth = _horizontal ? Math.Max(0, finalSize.Width - actionsWidth - 24) : finalSize.Width;
+            var textHeight = Children[0].DesiredSize.Height + 5 + Children[1].DesiredSize.Height;
+            var y = _horizontal ? (finalSize.Height - textHeight) / 2 : 13;
+            Children[0].Arrange(new Rect(0, y, textWidth, Children[0].DesiredSize.Height));
+            Children[1].Arrange(new Rect(0, y + Children[0].DesiredSize.Height + 5, textWidth, Children[1].DesiredSize.Height));
+            if (Children.Count == 3)
+            {
+                Children[2].Arrange(new Rect(_horizontal ? finalSize.Width - actionsWidth : 0,
+                    _horizontal ? (finalSize.Height - Children[2].DesiredSize.Height) / 2 : y + textHeight + Gap,
+                    _horizontal ? actionsWidth : finalSize.Width, Children[2].DesiredSize.Height));
+            }
+            return finalSize;
+        }
+
         if (_horizontal)
         {
             var actionsWidth = Children.Count == 3 ? Children[2].DesiredSize.Width : 0;

@@ -35,6 +35,10 @@ internal static class QuickOverviewLayoutAudit
             var fixture = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["CpuGaugeValueText"] = "98%",
+                ["CpuGaugeNumberText"] = "98", ["CpuGaugeUnitText"] = "%",
+                ["GpuGaugeNumberText"] = "87", ["GpuGaugeUnitText"] = "%",
+                ["MemoryGaugeNumberText"] = "95", ["MemoryGaugeUnitText"] = "%",
+                ["StorageGaugeNumberText"] = "82", ["StorageGaugeUnitText"] = "%",
                 ["GpuGaugeValueText"] = "87%",
                 ["MemoryUsageText"] = "95%",
                 ["StorageActiveText"] = "82%",
@@ -326,6 +330,10 @@ internal static class QuickOverviewLayoutAudit
             {
                 ["QuickOverviewLastSampleText"] = english ? "UPDATED 21:33:09" : "更新 21:33:09",
                 ["CpuGaugeValueText"] = "98%",
+                ["CpuGaugeNumberText"] = "98", ["CpuGaugeUnitText"] = "%",
+                ["GpuGaugeNumberText"] = "87", ["GpuGaugeUnitText"] = "%",
+                ["MemoryGaugeNumberText"] = "95", ["MemoryGaugeUnitText"] = "%",
+                ["StorageGaugeNumberText"] = "82", ["StorageGaugeUnitText"] = "%",
                 ["GpuGaugeValueText"] = "87%",
                 ["QuickOverviewCpuTemperatureText"] = "102°C",
                 ["GpuTemperatureText"] = "98°C",
@@ -587,6 +595,10 @@ internal static class QuickOverviewLayoutAudit
         var sampleValues = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["CpuGaugeValueText"] = "42%",
+            ["CpuGaugeNumberText"] = "42", ["CpuGaugeUnitText"] = "%",
+            ["GpuGaugeNumberText"] = "36", ["GpuGaugeUnitText"] = "%",
+            ["MemoryGaugeNumberText"] = "63", ["MemoryGaugeUnitText"] = "%",
+            ["StorageGaugeNumberText"] = "28", ["StorageGaugeUnitText"] = "%",
             ["GpuGaugeValueText"] = "36%",
             ["MemoryUsageText"] = "63%",
             ["StorageActiveText"] = "28%",

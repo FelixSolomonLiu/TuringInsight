@@ -23,6 +23,8 @@
   <ItemGroup>
     <AvaloniaResource Include="..\HardwareDashboard.UI\Assets\Fonts\IBMPlex*.ttf"
                        Link="Assets\Fonts\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\HardwareDashboard.UI\Assets\Fonts\TuringInsightCJK-*.ttf"
+                       Link="Assets\Fonts\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\HardwareDashboard.UI\Assets\turing-insight-logo.ico"
                        Link="Assets\turing-insight-logo.ico" />
   </ItemGroup>

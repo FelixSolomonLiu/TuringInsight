@@ -8,9 +8,8 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceInclude Source="avares://TuringInsight/Styles/Icons.axaml" />
+                <ResourceInclude Source="avares://TuringInsight/Styles/Typography.axaml" />
             </ResourceDictionary.MergedDictionaries>
-            <FontFamily x:Key="UiFontFamily">avares://TuringInsight/Assets/Fonts#IBM Plex Sans,avares://TuringInsight/Assets/Fonts#Noto Sans CJK SC,Microsoft YaHei UI,Segoe UI,sans-serif</FontFamily>
-            <FontFamily x:Key="MetricFontFamily">avares://TuringInsight/Assets/Fonts#IBM Plex Mono,avares://TuringInsight/Assets/Fonts#Noto Sans CJK SC,Microsoft YaHei UI,Consolas,monospace</FontFamily>
             <!-- Shared hardware-identity palette (used across MainWindow, QuickOverviewWindow, TaskbarOverviewWindow) -->
             <SolidColorBrush x:Key="SharedCpuBrush" Color="#00D9FF" />
             <SolidColorBrush x:Key="SharedGpuBrush" Color="#B66CFF" />
@@ -31,6 +30,7 @@
 
     <Application.Styles>
         <FluentTheme />
+        <StyleInclude Source="avares://TuringInsight/Styles/SettingsControls.axaml" />
         <Style Selector="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
         </Style>
@@ -45,6 +45,15 @@
         </Style>
         <Style Selector="CheckBox">
             <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
+        </Style>
+        <Style Selector="TextBlock">
+            <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
+            <Setter Property="FontWeight" Value="Regular" />
+        </Style>
+        <Style Selector="Button, TextBox, ComboBox, CheckBox, ToggleSwitch, MenuItem">
+            <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
+            <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
+            <Setter Property="FontWeight" Value="Medium" />
         </Style>
     </Application.Styles>
 </Application>
