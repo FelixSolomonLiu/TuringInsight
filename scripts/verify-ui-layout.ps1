@@ -54,3 +54,10 @@ if (-not $quickReport.passed -or @($quickReport.results).Count -ne 4 -or @($quic
     throw "Quick overview layout report is incomplete or failed: $quickReportPath"
 }
 Write-Output "Quick overview UI gate passed: A/B layouts in Chinese and English. $quickReportPath"
+
+$fanReportPath = Join-Path $reviewDirectory 'fan-control-report.json'
+$fanReport = Get-Content -Raw -LiteralPath $fanReportPath | ConvertFrom-Json
+if (-not $fanReport.passed -or @($fanReport.results).Count -ne 4 -or @($fanReport.failures).Count -ne 0) {
+    throw "Fan control layout report is incomplete or failed: $fanReportPath"
+}
+Write-Output "Fan control UI gate passed: 4 cases. $fanReportPath"

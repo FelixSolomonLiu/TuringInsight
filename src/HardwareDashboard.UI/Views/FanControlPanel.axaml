@@ -1,0 +1,88 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:HardwareDashboard.UI.ViewModels" xmlns:controls="using:HardwareDashboard.UI.Controls" x:Class="HardwareDashboard.UI.Views.FanControlPanel" x:DataType="vm:MainViewModel">
+    <UserControl.Styles>
+        <Style Selector="NumericUpDown">
+            <Setter Property="ShowButtonSpinner" Value="False" />
+            <Setter Property="MinHeight" Value="38" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource HairlineBrush}" />
+            <Setter Property="Padding" Value="10,7" />
+        </Style>
+    </UserControl.Styles>
+    <StackPanel Spacing="14">
+        <Border Classes="panel" Padding="16">
+            <StackPanel Spacing="10">
+                <TextBlock Text="{Binding Text[FanControlTitle]}" FontSize="18" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Text[FanControlFlow]}" Classes="muted" TextWrapping="Wrap" />
+                <TextBlock x:Name="FanControlStatus" Text="{Binding FanControlMessage}" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" />
+                <WrapPanel>
+                    <Button Classes="profile" Content="{Binding Text[FanDetect]}" Command="{Binding DetectFanChannelsCommand}" IsEnabled="{Binding IsFanControlIdle}" Margin="0,0,8,4" />
+                    <Button Classes="profile" Content="{Binding Text[FanValidate]}" Command="{Binding ValidateFanChannelCommand}" IsEnabled="{Binding CanValidateFanChannel}" Margin="0,0,8,4" />
+                    <Button Classes="profile" Content="{Binding Text[FanRestore]}" Command="{Binding RestoreFanControlCommand}" IsEnabled="{Binding CanRestoreFanControl}" Margin="0,0,8,4" />
+                    <Button Classes="profile" Content="{Binding Text[FanElevate]}" Command="{Binding RequestElevatedAgentCommand}" IsEnabled="{Binding CanRequestElevatedAgent}" Margin="0,0,8,4" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+        <controls:ResponsiveOverviewPanel SideFirst="True" SideWidth="320" Threshold="1000">
+        <Border Classes="panel" Padding="16">
+            <StackPanel Spacing="12">
+                <TextBlock Text="{Binding Text[FanChannels]}" FontWeight="SemiBold" />
+                <ListBox x:Name="FanChannelList" ItemsSource="{Binding FanControlChannels}" SelectedItem="{Binding SelectedFanControlChannel, Mode=TwoWay}" MaxHeight="230" Background="Transparent">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:FanControlChannelItem">
+                            <StackPanel Spacing="4" Margin="4,6">
+                                <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontWeight="Medium" />
+                                <TextBlock Text="{Binding State}" Foreground="{DynamicResource AccentBrush}" />
+                                <TextBlock Text="{Binding Readings}" Classes="mono" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock x:Name="FanSelectedDetail" Text="{Binding FanControlSelectionText}" Classes="muted" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+        <Border Classes="panel" Padding="16">
+            <StackPanel Spacing="14">
+                <TextBlock Text="{Binding Text[FanOutputTitle]}" FontSize="18" FontWeight="SemiBold" />
+                <WrapPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Text[FanFixedDuty]}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <NumericUpDown x:Name="FanDutyInput" Value="{Binding FanFixedDuty}" Minimum="40" Maximum="100" Increment="5" Width="130" />
+                    <CheckBox Classes="settings-check" Content="{Binding Text[FanUseCurve]}" IsChecked="{Binding UseFanCurve}" Margin="18,0,0,0" />
+                </WrapPanel>
+                <StackPanel x:Name="FanCurveEditor" IsVisible="{Binding UseFanCurve}" Spacing="10">
+                    <TextBlock Text="{Binding Text[FanCurveNodes]}" Classes="muted" TextWrapping="Wrap" />
+                    <ItemsControl x:Name="FanCurvePoints" ItemsSource="{Binding FanCurvePreview.Points}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:FanCurvePreviewPoint">
+                                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,8">
+                                    <NumericUpDown Value="{Binding Temperature}" Minimum="20" Maximum="90" Width="100" FormatString="0 °C" />
+                                    <NumericUpDown Value="{Binding Duty}" Minimum="40" Maximum="100" Width="100" FormatString="0 '%'" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Border Height="180" Background="{DynamicResource PageAltBrush}" Padding="12">
+                        <Grid ColumnDefinitions="40,*" RowDefinitions="*,Auto" RowSpacing="8">
+                            <Grid RowDefinitions="Auto,*,Auto,*,Auto">
+                                <TextBlock Text="100%" FontSize="12" Classes="mono muted" />
+                                <TextBlock Grid.Row="2" Text="50%" FontSize="12" Classes="mono muted" />
+                                <TextBlock Grid.Row="4" Text="0%" FontSize="12" Classes="mono muted" />
+                            </Grid>
+                            <Grid Grid.Column="1">
+                                <Grid RowDefinitions="*,*"><Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" /><Border Grid.Row="1" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,1" /></Grid>
+                                <Viewbox Stretch="Fill"><Canvas Width="1000" Height="100"><Polyline x:Name="FanCurvePlot" Points="{Binding FanCurvePreview.Plot}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" /></Canvas></Viewbox>
+                            </Grid>
+                            <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,*,*"><TextBlock Text="20°C" Classes="mono muted" FontSize="12" /><TextBlock Grid.Column="1" Text="65°C" Classes="mono muted" FontSize="12" HorizontalAlignment="Center" /><TextBlock Grid.Column="2" Text="110°C" Classes="mono muted" FontSize="12" HorizontalAlignment="Right" /></Grid>
+                        </Grid>
+                    </Border>
+                    <TextBlock Text="{Binding Text[FanCurveLimits]}" FontSize="12" Classes="muted" TextWrapping="Wrap" />
+                </StackPanel>
+                <Button Classes="profile" Content="{Binding Text[FanApply]}" Command="{Binding ApplyFanControlCommand}" IsEnabled="{Binding CanApplyFanControl}" HorizontalAlignment="Left" />
+                <TextBlock Text="{Binding Text[FanProtection]}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+        </controls:ResponsiveOverviewPanel>
+    </StackPanel>
+</UserControl>

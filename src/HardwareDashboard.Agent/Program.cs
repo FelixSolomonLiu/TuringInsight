@@ -14,6 +14,9 @@ internal static class Program
     {
         Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 
+        if (args.Length > 0 && args[0].StartsWith("--fan-", StringComparison.Ordinal))
+            return await FanControlHost.RunAsync(args);
+
         if (!AgentOptions.TryParse(args, out var options, out var error))
         {
             Console.Error.WriteLine(error);
@@ -293,10 +296,12 @@ internal static class Program
         writer.WriteLine("  --parent-pid PID    Exit automatically when this parent process exits.");
         writer.WriteLine("  --idle-exit-ms N    Exit when no dashboard reconnects within N ms (5000-300000).");
         writer.WriteLine("  -h, --help          Show this help text.");
+        writer.WriteLine("  --fan-probe         Read actual fan-control capabilities (Windows only).");
+        writer.WriteLine("  --fan-control-session  Explicit optional control protocol over private inherited streams.");
         writer.WriteLine();
         writer.WriteLine(
-            "This Agent performs read-only sampling only. It never issues hardware writes, whether " +
-            "started as the current user or through the dashboard's explicit UAC request.");
+            "Normal snapshot/pipe modes remain read-only. The separate --fan-control-session mode " +
+            "accepts explicit bounded writes only after per-channel validation and recovery-guardian startup.");
     }
 
     private sealed record AgentOptions(

@@ -44,6 +44,11 @@ internal static class PageLayoutAudit
 
                     var source = XDocument.Load(Path.Combine(repository, "src", "HardwareDashboard.UI", "Views", "Pages", name + ".axaml"));
                     ApplyFixture(window, page, source, repository, english);
+                    if (page is ThermalPage)
+                    {
+                        page.FindControl<HardwareDashboard.UI.Views.FanControlPanel>("FanControlSurface")!.IsVisible = false;
+                        page.FindControl<Grid>("ThermalMonitor")!.IsVisible = true;
+                    }
                     window.Show();
                     window.Width = width;
                     window.Height = height;
@@ -188,7 +193,7 @@ internal static class PageLayoutAudit
     }
 
     private static XElement[] StaticElements(XDocument source, string tag) => source.Descendants()
-        .Where(element => element.Name.LocalName == tag && !element.Ancestors().Any(parent => parent.Name.LocalName == "DataTemplate")).ToArray();
+        .Where(element => element.Name.LocalName == tag && !element.Ancestors().Any(parent => parent.Name.LocalName is "DataTemplate" or "Flyout")).ToArray();
 
     private static void ApplyFixture(MainWindow window, UserControl page, XDocument source, string repository, bool english)
     {
@@ -368,7 +373,7 @@ internal static class PageLayoutAudit
         var texts = page.GetLogicalDescendants()
             .OfType<TextBlock>()
             .Where(static text => !text.GetLogicalAncestors().Any(
-                static ancestor => ancestor.GetType().Name == "GameHudView"))
+                static ancestor => ancestor.GetType().Name is "GameHudView" or "FanControlPanel"))
             .ToArray();
         if (sourceTexts.Length != texts.Length)
         {
@@ -416,7 +421,8 @@ internal static class PageLayoutAudit
 
         var sourceButtons = StaticElements(source, "Button");
         // CheckBox derives from Button: do not shift every later command caption.
-        var buttons = page.GetLogicalDescendants().OfType<Button>().Where(button => button.GetType() == typeof(Button)).ToArray();
+        var buttons = page.GetLogicalDescendants().OfType<Button>().Where(button => button.GetType() == typeof(Button) &&
+            !button.GetLogicalAncestors().Any(a => a is HardwareDashboard.UI.Views.FanControlPanel)).ToArray();
         if (sourceButtons.Length != buttons.Length)
         {
             throw new InvalidOperationException("Static button fixture mapping mismatch.");
@@ -432,7 +438,8 @@ internal static class PageLayoutAudit
         }
 
         var sourceChecks = StaticElements(source, "CheckBox");
-        var checks = page.GetLogicalDescendants().OfType<CheckBox>().ToArray();
+        var checks = page.GetLogicalDescendants().OfType<CheckBox>().Where(check =>
+            !check.GetLogicalAncestors().Any(a => a is HardwareDashboard.UI.Views.FanControlPanel)).ToArray();
         if (sourceChecks.Length != checks.Length)
         {
             throw new InvalidOperationException("Checkbox fixture mapping mismatch.");
@@ -518,7 +525,8 @@ internal static class PageLayoutAudit
         // Logical descendants include controls hosted in collapsed expanders, while
         // visual descendants do not. Source mapping must remain stable regardless of
         // a review page's default disclosure state.
-        var controls = page.GetLogicalDescendants().OfType<ItemsControl>().ToArray();
+        var controls = page.GetLogicalDescendants().OfType<ItemsControl>().Where(control =>
+            !control.GetLogicalAncestors().Any(a => a is HardwareDashboard.UI.Views.FanControlPanel)).ToArray();
         if (elements.Length != controls.Length)
         {
             throw new InvalidOperationException("Items fixture mapping mismatch.");

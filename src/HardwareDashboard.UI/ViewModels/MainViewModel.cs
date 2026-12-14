@@ -2335,6 +2335,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     partial void OnProviderHealthTextChanged(string value)
     {
+        NotifyCollectionStatus();
         OnPropertyChanged(nameof(IsProviderHealthy));
         OnPropertyChanged(nameof(IsProviderWarning));
         OnPropertyChanged(nameof(IsProviderError));
@@ -3461,6 +3462,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         DisposeMetricMotion();
+        _fanPoll?.Stop();
+        _fanClient.Dispose();
         _systemResumeMonitor.Resumed -= OnSystemResumed;
         _systemResumeMonitor.Dispose();
         _samplingCancellation.Cancel();

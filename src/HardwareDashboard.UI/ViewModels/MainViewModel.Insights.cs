@@ -1048,6 +1048,8 @@ public partial class MainViewModel
 
     private void UpdateProviderHealthRows(HardwareSnapshot snapshot)
     {
+        _collectionStatus = CollectionStatus.Evaluate(snapshot.Providers);
+        NotifyCollectionStatus();
         var devicesByProvider = snapshot.Devices
             .GroupBy(static d => d.ProviderId, StringComparer.Ordinal)
             .ToDictionary(static g => g.Key, static g => g.Select(d => d.Id).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
@@ -1084,6 +1086,11 @@ public partial class MainViewModel
                 _ => IsEnglishLanguage ? "UNAVAILABLE" : "未就绪",
             };
             var diagnostic = FriendlyProviderDiagnostic(provider);
+            if (CollectionStatus.IsNotApplicable(provider))
+            {
+                healthText = IsEnglishLanguage ? "NOT APPLICABLE" : "不适用";
+                diagnostic = IsEnglishLanguage ? "This firmware provider does not apply to this PC." : "本机不适用此专用固件采集模块。";
+            }
 
             rows.Add(new ProviderHealthItemViewModel(
                 provider.ProviderId,
@@ -1800,6 +1807,7 @@ public partial class MainViewModel
 
     private void NotifyInsightsProperties()
     {
+        NotifyCollectionStatus();
         OnPropertyChanged(nameof(HasActiveAlertBadge));
         OnPropertyChanged(nameof(HeaderRuntimePillText));
         OnPropertyChanged(nameof(HeaderProbeSummaryText));

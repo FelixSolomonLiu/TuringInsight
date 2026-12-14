@@ -4,6 +4,7 @@ namespace HardwareDashboard.Domain;
 
 public readonly record struct FanCurvePoint
 {
+    [System.Text.Json.Serialization.JsonConstructor]
     public FanCurvePoint(double temperatureCelsius, double dutyPercent)
     {
         ModelGuard.Finite(temperatureCelsius, nameof(temperatureCelsius));

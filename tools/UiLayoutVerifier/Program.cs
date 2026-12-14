@@ -209,7 +209,8 @@ foreach (var failure in failures)
 
 var additionalPagesPassed = PageLayoutAudit.Run(repository, output, sizes);
 var quickOverviewPassed = QuickOverviewLayoutAudit.Run(repository, output);
-return failures.Count == 0 && additionalPagesPassed && quickOverviewPassed ? 0 : 1;
+var fanControlPassed = FanControlLayoutAudit.Run(repository, output);
+return failures.Count == 0 && additionalPagesPassed && quickOverviewPassed && fanControlPassed ? 0 : 1;
 
 static void ApplyLayoutFixture(MainWindow window, OverviewPage page, string repository, bool english)
 {

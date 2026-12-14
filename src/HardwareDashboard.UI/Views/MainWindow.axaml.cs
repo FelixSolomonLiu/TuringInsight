@@ -13,6 +13,8 @@ namespace HardwareDashboard.UI.Views;
 
 public partial class MainWindow : Window
 {
+    private void OnCollectionDetailsClick(object? sender, Avalonia.Interactivity.RoutedEventArgs args) =>
+        CollectionStatusEntry.Flyout?.Hide();
     private bool _explicitCloseRequested;
     private bool _minimizePromptInFlight;
     private bool _initialSizeFitted;

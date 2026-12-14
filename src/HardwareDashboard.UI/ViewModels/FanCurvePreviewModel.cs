@@ -17,7 +17,7 @@ public sealed partial class FanCurvePreviewPoint : ObservableObject
 public sealed partial class FanCurvePreviewModel : ObservableObject
 {
     private static readonly (decimal Temperature, decimal Duty)[] DefaultPoints =
-        [(35, 25), (55, 40), (70, 65), (85, 100)];
+        [(35, 40), (55, 50), (70, 75), (80, 100)];
 
     [ObservableProperty] private decimal? _simulatedTemperature = 65;
     [ObservableProperty] private bool _hasInvalidCurve;

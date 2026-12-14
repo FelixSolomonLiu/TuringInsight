@@ -50,9 +50,9 @@ public static class FanControlReadinessProbe
         var machine = string.IsNullOrWhiteSpace(machineType) ? "UNKNOWN" : machineType.Trim();
         var bios = string.IsNullOrWhiteSpace(biosVersion) ? "UNKNOWN" : biosVersion.Trim();
         var candidate = machine.Equals("82JQ", StringComparison.OrdinalIgnoreCase);
-        // No model/BIOS/driver combination has completed a Windows write and
-        // firmware-restore test in this project. Keep the write path closed even
-        // on candidate hardware until a separate provider is certified.
+        // Registry-only discovery cannot authorize writes. The optional control
+        // session separately discovers and validates each real channel, including
+        // an independent recovery guardian; this legacy diagnostic never grants access.
         return new FanControlReadiness(machine, bios, pawnIoRegistered,
             candidate, HasVerifiedWriteBackend: false);
     }

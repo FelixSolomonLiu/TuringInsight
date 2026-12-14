@@ -4,13 +4,13 @@
 
 # 图灵洞见 · TuringInsight
 
-**面向 Windows 10 / 11 x64 的高对比、零驱动污染、严格只读硬件遥测与性能洞察工作台**
+**面向 Windows 10 / 11 x64 的硬件遥测、性能洞察与可选风扇控制工作台**
 
 [![GitHub Release](https://img.shields.io/github/v/release/FelixSolomonLiu/TuringInsight?style=for-the-badge&logo=github&color=00D9FF&labelColor=0A151B)](https://github.com/FelixSolomonLiu/TuringInsight/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4?style=for-the-badge&logo=windows&labelColor=0A151B)](https://github.com/FelixSolomonLiu/TuringInsight/releases/latest)
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&labelColor=0A151B)](https://dotnet.microsoft.com/)
 [![Avalonia](https://img.shields.io/badge/Avalonia-12.1.3-8B44AC?style=for-the-badge&labelColor=0A151B)](https://avaloniaui.net/)
-[![Tests](https://img.shields.io/badge/Tests-400%20Passed-45E6A8?style=for-the-badge&labelColor=0A151B)](#-%E6%BA%90%E7%A0%81%E6%9E%84%E5%BB%BA%E4%B8%8E%E8%87%AA%E5%8A%A8%E5%8C%96%E9%AA%8C%E8%AF%81)
+[![Tests](https://img.shields.io/badge/Tests-419%20Passed-45E6A8?style=for-the-badge&labelColor=0A151B)](#-%E6%BA%90%E7%A0%81%E6%9E%84%E5%BB%BA%E4%B8%8E%E8%87%AA%E5%8A%A8%E5%8C%96%E9%AA%8C%E8%AF%81)
 [![License](https://img.shields.io/badge/License-GPL--3.0--or--later-FFB020?style=for-the-badge&labelColor=0A151B)](LICENSE)
 
 <p>
@@ -39,7 +39,7 @@
 
 - **一眼看全**：在一个统一的高对比暗色界面中，实时掌握 CPU、GPU、内存、各物理磁盘、网络吞吐、全机热区、功耗与真实风扇转速。
 - **随叫随到**：除了完整工作台，还提供**屏幕边缘快捷总览浮窗（`Ctrl+Shift+Space`）**、**系统托盘任务栏快览卡片**以及**零注入游戏性能 HUD（`Ctrl+Shift+O`）**。
-- **诚实只读**：严格不安装内核驱动、不静默索要 UAC 管理员权限、不写入 EC/风扇控制器；系统或驱动未公开的指标统一坦诚显示 `--`（未读取），绝不伪造 `0` 或估算假数字。
+- **默认只读、按通道验证**：日常采集保持只读；r163 的可选风扇控制需要明确启用、实测调速与固件恢复。驱动或硬件未提供的数据显示 `--`，真实停转反馈保留 `0 RPM`。详见 [r163 控制边界](docs/fan-control-r163.md)。
 - **全本地持久与零隐私采集**：30 天有界 SQLite 长期历史、自定义多级迟滞告警与设置快照均保存在本机当前用户目录，绝不收集用户名、主机名、硬件序列号、MAC 地址或 IP 地址，无任何后台联网请求。
 
 ---
@@ -132,7 +132,7 @@
    - 底部固定输出本窗口 `Min / Avg / P95 / Max` 统计总表，方便压测对比。
 3. **散热监控 (`Thermal`)**
    - 按实测热源自动网格化展示各部件当前温度、参考/临界线与**热安全余量（Headroom）**，并单独诚实列出当前固件或权限下未暴露的温区。
-   - 右侧**全部真实风扇通道**区分 GPU 驱动实际报告的风扇 RPM/占空比（Duty %）与主板通道；底部配备**只读锁定的风扇策略预览**（仅用于曲线演示，严禁写入硬件）。
+   - 右侧**全部真实风扇通道**区分 GPU 驱动实际报告的风扇 RPM/占空比（Duty %）与主板通道；新增**风扇控制**子页，提供通道探测、短时验证、固定输出、温控曲线与恢复固件自动；未通过验证的通道保持只读。
 4. **硬件信息 (`Hardware`)**
    - 覆盖处理器、主板、内存、显卡、显示器、磁盘、声卡、网卡、电池、键盘、鼠标与触控板、蓝牙与 USB 控制器共 **12 类本机设备**，展示核心/线程数、L2/L3 缓存、显存、逻辑分区容量条，并支持**一键复制脱敏配置单**。
 5. **实时传感器目录 (`Sensors`)**
@@ -156,6 +156,8 @@
 | **无侵入游戏性能 HUD** | 全局热键 `Ctrl + Shift + O` 或检测到前台游戏产生真实帧 2 秒后自动弹出 | 独立透明窗口展示 FPS、1% Low、帧时间、CPU/GPU/RAM 实时数据；**不注入游戏进程、不读取游戏内存**，支持按进程保存独立样式 |
 
 ---
+
+开发版可运行 `scripts/build-portable.ps1 -FolderOnly -IncludeReviewEvidence`，直接生成运行文件夹。r163 的风扇能力与实测范围见 [控制说明](docs/fan-control-r163.md)。
 
 ## 🔌 底层只读探针与数据通道
 
@@ -186,7 +188,7 @@
 
 ### 1. 选择发行包（Windows 10 1809+ / Windows 11 x64）
 
-前往 [**GitHub Releases 页面**](https://github.com/FelixSolomonLiu/TuringInsight/releases/latest) 获取最新版本（当前最新：**`v1.3.3-r161`**）：
+前往 [**GitHub Releases 页面**](https://github.com/FelixSolomonLiu/TuringInsight/releases/latest) 获取最新版本（已发布资产以页面列表为准；主分支开发版为 **`1.3.3+r163`**）：
 
 | 发行版本 | 文件名 | 适用场景 | 特点 |
 | :--- | :--- | :--- | :--- |

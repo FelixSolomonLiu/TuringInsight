@@ -10,10 +10,10 @@ public sealed class FanCurvePreviewModelTests
     public void Preview_UpdatesWhenEditedAndResetRestoresValidCurve()
     {
         var preview = new FanCurvePreviewModel { SimulatedTemperature = 55 };
-        Assert.Equal("40 %", preview.PreviewDutyText);
-
-        preview.Points[1].Duty = 50;
         Assert.Equal("50 %", preview.PreviewDutyText);
+
+        preview.Points[1].Duty = 60;
+        Assert.Equal("60 %", preview.PreviewDutyText);
 
         preview.Points[1].Temperature = 10;
         Assert.True(preview.HasInvalidCurve);

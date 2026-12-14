@@ -1,11 +1,131 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using HardwareDashboard.UI.Services;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using HardwareDashboard.Application.FanControl;
+using HardwareDashboard.Domain;
 
 namespace HardwareDashboard.UI.ViewModels;
 
 public partial class MainViewModel
 {
+    private readonly FanControlClient _fanClient = new();
+    private readonly FanControlProfileStore _fanProfiles = new();
+    private string? _loadedFanProfileId;
+    private DispatcherTimer? _fanPoll;
+    [ObservableProperty] private bool _isFanControlPageVisible;
+    [ObservableProperty] private bool _isFanControlBusy;
+    [ObservableProperty] private string _fanControlMessage = "点击“检测通道”读取实际控制接口；不会自动接管风扇。";
+    [ObservableProperty] private FanControlChannelItem? _selectedFanControlChannel;
+    [ObservableProperty] private decimal? _fanFixedDuty = 60;
+    [ObservableProperty] private bool _useFanCurve;
+    public ObservableCollection<FanControlChannelItem> FanControlChannels { get; } = [];
+    public string FanControlSelectionText => SelectedFanControlChannel is { } channel ? channel.Detail : "请选择检测到的通道";
+    public bool CanValidateFanChannel => !IsFanControlBusy && SelectedFanControlChannel is { Channel: { HasWriteInterface: true, Verified: false, Rpm: > 0, Mode: "Automatic" } };
+    public bool CanApplyFanControl => !IsFanControlBusy && SelectedFanControlChannel is { Channel: { Verified: true, HasWriteInterface: true, Rpm: > 0, Temperature: > 0 and < 85 } };
+    public bool CanRestoreFanControl => !IsFanControlBusy && FanControlChannels.Any(c => c.Channel.Owned);
+    public bool IsFanControlIdle => !IsFanControlBusy;
+
+    [RelayCommand]
+    private void SelectThermalTab(string? tab)
+    {
+        IsFanControlPageVisible = tab == "Control";
+        if (IsFanControlPageVisible && _fanPoll is null)
+        {
+            _fanPoll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            _fanPoll.Tick += async (_, _) => { if (!IsFanControlBusy && !IsDisposed) await RunFanRequestAsync(new("probe")); };
+            _fanPoll.Start();
+            _ = RunFanRequestAsync(new("probe"));
+        }
+    }
+    partial void OnSelectedFanControlChannelChanged(FanControlChannelItem? value)
+    {
+        if (value is not null && value.Channel.Id != _loadedFanProfileId)
+        {
+            _loadedFanProfileId = value.Channel.Id;
+            if (_fanProfiles.Load(value.Channel) is { Points.Length: 4 } profile)
+            {
+                FanFixedDuty = profile.Duty;
+                UseFanCurve = profile.UseCurve;
+                for (var i = 0; i < 4; i++)
+                {
+                    FanCurvePreview.Points[i].Temperature = (decimal)profile.Points[i].TemperatureCelsius;
+                    FanCurvePreview.Points[i].Duty = (decimal)profile.Points[i].DutyPercent;
+                }
+            }
+        }
+        NotifyFanControls();
+    }
+    partial void OnIsFanControlBusyChanged(bool value) => NotifyFanControls();
+    private void NotifyFanControls()
+    {
+        OnPropertyChanged(nameof(FanControlSelectionText));
+        OnPropertyChanged(nameof(CanValidateFanChannel));
+        OnPropertyChanged(nameof(CanApplyFanControl));
+        OnPropertyChanged(nameof(CanRestoreFanControl));
+        OnPropertyChanged(nameof(IsFanControlIdle));
+    }
+    [RelayCommand]
+    private Task DetectFanChannels() => RunFanRequestAsync(new("probe"));
+    [RelayCommand]
+    private Task ValidateFanChannel() => RunFanRequestAsync(new("validate", SelectedFanControlChannel?.Channel.Id));
+    [RelayCommand]
+    private Task RestoreFanControl() => RunFanRequestAsync(new("restore", FanControlChannels.FirstOrDefault(c => c.Channel.Owned)?.Channel.Id));
+    [RelayCommand]
+    private async Task ApplyFanControl()
+    {
+        try
+        {
+            if (FanFixedDuty is null) throw new ArgumentException("请输入固定占空比。");
+            FanCurvePoint[]? points = UseFanCurve ? FanCurvePreview.Points.Select(p =>
+                new FanCurvePoint((double)(p.Temperature ?? throw new ArgumentException("曲线温度不可为空。")),
+                    (double)(p.Duty ?? throw new ArgumentException("曲线输出不可为空。")))).ToArray() : null;
+            await RunFanRequestAsync(new("apply", SelectedFanControlChannel?.Channel.Id,
+                UseFanCurve ? "Curve" : "Fixed", (double)FanFixedDuty.Value, points));
+        }
+        catch (ArgumentException error) { FanControlMessage = error.Message; }
+    }
+    private async Task RunFanRequestAsync(FanControlRequest request)
+    {
+        if (IsFanControlBusy || IsDisposed) return;
+        IsFanControlBusy = true;
+        if (request.Action == "validate") FanControlMessage = "正在执行短时升速与自动恢复验证，请保持窗口打开。";
+        try
+        {
+            var response = await _fanClient.SendAsync(request);
+            if (IsDisposed) return;
+            var selected = SelectedFanControlChannel?.Channel.Id;
+            FanControlChannels.Clear();
+            foreach (var channel in response.Channels) FanControlChannels.Add(new(channel, IsEnglishLanguage));
+            SelectedFanControlChannel = FanControlChannels.FirstOrDefault(c => c.Channel.Id == selected) ?? FanControlChannels.FirstOrDefault();
+            FanControlMessage = response.Message;
+            if (request.Action == "validate" && response.Success && SelectedFanControlChannel is { } validated)
+            {
+                var minimum = (decimal)validated.Channel.Minimum;
+                FanFixedDuty = Math.Max(FanFixedDuty ?? 60, minimum);
+                foreach (var point in FanCurvePreview.Points) point.Duty = Math.Max(point.Duty ?? minimum, minimum);
+            }
+            if (request.Action == "apply" && response.Success && SelectedFanControlChannel is { } applied)
+            {
+                try
+                {
+                    var points = FanCurvePreview.Points.Where(p => p.Temperature.HasValue && p.Duty.HasValue)
+                        .Select(p => new FanCurvePoint((double)p.Temperature!.Value, (double)p.Duty!.Value)).ToArray();
+                    _fanProfiles.Save(applied.Channel, new FanControlProfile(FanFixedDuty ?? 60, UseFanCurve, points));
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
+                { FanControlMessage += " 编辑参数保存失败：" + error.Message; }
+            }
+            OnPropertyChanged(nameof(IsFanControlWriteAvailable));
+            OnPropertyChanged(nameof(FanControlReadinessText));
+        }
+        catch (Exception error) { FanControlMessage = error.Message; }
+        finally { IsFanControlBusy = false; }
+    }
     private readonly FanControlReadiness _fanControlReadiness = FanControlReadinessProbe.Probe();
     public FanCurvePreviewModel FanCurvePreview { get; } = new();
 
@@ -13,12 +133,8 @@ public partial class MainViewModel
         $"{_fanControlReadiness.MachineType} / BIOS {_fanControlReadiness.BiosVersion}";
 
     public string FanControlReadinessText => IsEnglishLanguage
-        ? _fanControlReadiness.IsCandidateModel
-            ? "Model identified · Windows write path not validated"
-            : "No verified fan-control provider for this model"
-        : _fanControlReadiness.IsCandidateModel
-            ? "已识别机型 · Windows 写入路径尚未验证"
-            : "此机型暂无已验证的风扇控制后端";
+        ? "Open Fan Control to detect channels; only verified channels can be controlled."
+        : "前往风扇控制检测通道；仅对本会话已验证通道开放调速。";
 
     public string FanControlDriverText => IsEnglishLanguage
         ? _fanControlReadiness.PawnIoRegistered
@@ -28,5 +144,14 @@ public partial class MainViewModel
             ? "检测到 PawnIO 服务 · 不代表已获写入授权"
             : "未检测到 PawnIO · 风扇仍由固件控制";
 
-    public bool IsFanControlWriteAvailable => _fanControlReadiness.CanWrite;
+    public bool IsFanControlWriteAvailable => FanControlChannels.Any(c => c.Channel.Verified);
+}
+
+public sealed record FanControlChannelItem(FanChannel Channel, bool English = false)
+{
+    public string Title => $"{Channel.Name} · {Channel.Device}";
+    public string State => Channel.Verified ? (English ? "Validated" : "已验证") : Channel.HasWriteInterface ? (English ? "Validation required" : "待验证") : (English ? "Read only" : "仅可读取");
+    public string Detail => $"{Channel.Backend} · {Channel.Mode} · {Channel.Minimum:0}–{Channel.Maximum:0}%\n{Channel.Reason}";
+    public string Readings => $"{Format(Channel.Temperature, "°C")}  /  {Format(Channel.Rpm, " RPM")}  /  {Format(Channel.Duty, "%")}";
+    private static string Format(double? value, string unit) => value is { } v ? v.ToString("0", CultureInfo.CurrentCulture) + unit : "--";
 }

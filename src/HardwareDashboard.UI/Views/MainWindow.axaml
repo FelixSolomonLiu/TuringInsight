@@ -486,15 +486,38 @@
                         </Button>
                     </StackPanel>
                     </Grid>
-                    <Button Grid.Row="3" Classes="nav" Margin="12,0,12,18" Height="36"
-                            Command="{Binding NavigateToCapabilitiesFromChromeCommand}"
-                            ToolTip.Tip="{Binding HeaderProbeSummaryText}"
-                            AutomationProperties.Name="{Binding Text[NavCapabilities]}">
-                        <Ellipse Width="8" Height="8" Classes="provider-status"
-                                 Classes.healthy="{Binding IsProviderHealthy}"
-                                 Classes.warning="{Binding IsProviderWarning}"
-                                 Classes.error="{Binding IsProviderError}"
-                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Button x:Name="CollectionStatusEntry" Grid.Row="3" Classes="nav" Margin="12,0,12,18" Height="42"
+                            ToolTip.Tip="{Binding CollectionStatusTip}" ToolTip.ShowDelay="400"
+                            AutomationProperties.Name="{Binding CollectionStatusTip}">
+                        <Button.Flyout>
+                            <Flyout Placement="Right">
+                                <StackPanel Width="330" Spacing="12">
+                                    <TextBlock Text="{Binding CollectionStatusLabel}" FontSize="18" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding CollectionStatusText}" Classes="provider-status"
+                                               Classes.healthy="{Binding IsCollectionHealthy}" Classes.warning="{Binding IsCollectionDegraded}" Classes.error="{Binding IsCollectionError}" />
+                                    <TextBlock Text="{Binding HeaderProbeSummaryText}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding CollectionStatusExplanation}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                                    <ScrollViewer MaxHeight="280" HorizontalScrollBarVisibility="Disabled">
+                                        <ItemsControl ItemsSource="{Binding ProviderHealthRows}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ProviderHealthItemViewModel">
+                                                    <StackPanel Margin="0,5" Spacing="3">
+                                                        <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding HealthText}" FontSize="12" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                    <Button Content="{Binding Text[NavCapabilities]}" Command="{Binding NavigateToCapabilitiesFromChromeCommand}" Click="OnCollectionDetailsClick" />
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                        <Grid Width="26" Height="26">
+                            <Path Width="22" Height="22" Data="{StaticResource IconWave}" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            <Ellipse Width="7" Height="7" HorizontalAlignment="Right" VerticalAlignment="Top" Classes="provider-status"
+                                     Classes.healthy="{Binding IsCollectionHealthy}" Classes.warning="{Binding IsCollectionDegraded}" Classes.error="{Binding IsCollectionError}" />
+                        </Grid>
                     </Button>
                 </Grid>
             </Border>
