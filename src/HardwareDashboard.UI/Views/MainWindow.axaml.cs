@@ -306,7 +306,8 @@ public partial class MainWindow : Window
 
     private void OnThemeViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.SelectedPage))
+        if (e.PropertyName == nameof(MainViewModel.SelectedPage) ||
+            e.PropertyName == nameof(MainViewModel.SelectedThermalTab) && sender is MainViewModel { IsThermalPage: true })
         {
             PageScrollViewer.Offset = default;
         }

@@ -17,7 +17,10 @@ public partial class MainViewModel
     private readonly FanControlProfileStore _fanProfiles = new();
     private string? _loadedFanProfileId;
     private DispatcherTimer? _fanPoll;
-    [ObservableProperty] private bool _isFanControlPageVisible;
+    [ObservableProperty] private string _selectedThermalTab = "Zones";
+    public bool IsThermalZonesVisible => SelectedThermalTab == "Zones";
+    public bool IsThermalTrendsVisible => SelectedThermalTab == "Trends";
+    public bool IsFanControlPageVisible => SelectedThermalTab == "Control";
     [ObservableProperty] private bool _isFanControlBusy;
     [ObservableProperty] private string _fanControlMessage = "点击“检测通道”读取实际控制接口；不会自动接管风扇。";
     [ObservableProperty] private FanControlChannelItem? _selectedFanControlChannel;
@@ -33,7 +36,7 @@ public partial class MainViewModel
     [RelayCommand]
     private void SelectThermalTab(string? tab)
     {
-        IsFanControlPageVisible = tab == "Control";
+        SelectedThermalTab = tab is "Trends" or "Control" ? tab : "Zones";
         if (IsFanControlPageVisible && _fanPoll is null)
         {
             _fanPoll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -41,6 +44,12 @@ public partial class MainViewModel
             _fanPoll.Start();
             _ = RunFanRequestAsync(new("probe"));
         }
+    }
+    partial void OnSelectedThermalTabChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsThermalZonesVisible));
+        OnPropertyChanged(nameof(IsThermalTrendsVisible));
+        OnPropertyChanged(nameof(IsFanControlPageVisible));
     }
     partial void OnSelectedFanControlChannelChanged(FanControlChannelItem? value)
     {

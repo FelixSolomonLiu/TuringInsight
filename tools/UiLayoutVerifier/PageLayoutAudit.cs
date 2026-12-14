@@ -26,7 +26,7 @@ internal static class PageLayoutAudit
     {
         var results = new List<object>();
         var failures = new List<string>();
-        var names = new[] { "PerformancePage", "ThermalPage", "HardwarePage", "SensorsPage", "CapabilitiesPage", "HistoryAlertsPage", "SettingsPage" };
+        var names = new[] { "PerformancePage", "ThermalPage", "ThermalTrends", "HardwarePage", "SensorsPage", "CapabilitiesPage", "HistoryAlertsPage", "SettingsPage" };
         foreach (var name in names)
         {
             foreach (var english in new[] { false, true })
@@ -36,18 +36,23 @@ internal static class PageLayoutAudit
                     var caseName = $"{name}-{width}x{height}-{(english ? "en" : "zh")}";
                     var window = new MainWindow { WindowPlacementStore = new WindowPlacementStore(Path.Combine(output, "state", caseName + ".json")) };
                     var pages = window.GetLogicalDescendants().OfType<UserControl>().Where(control => control.GetType().Namespace == typeof(OverviewPage).Namespace).ToArray();
-                    var page = pages.Single(control => control.GetType().Name == name);
+                    var pageType = name == "ThermalTrends" ? "ThermalPage" : name;
+                    var page = pages.Single(control => control.GetType().Name == pageType);
                     foreach (var candidate in pages)
                     {
                         candidate.IsVisible = candidate == page;
                     }
 
-                    var source = XDocument.Load(Path.Combine(repository, "src", "HardwareDashboard.UI", "Views", "Pages", name + ".axaml"));
+                    var source = XDocument.Load(Path.Combine(repository, "src", "HardwareDashboard.UI", "Views", "Pages", pageType + ".axaml"));
                     ApplyFixture(window, page, source, repository, english);
                     if (page is ThermalPage)
                     {
                         page.FindControl<HardwareDashboard.UI.Views.FanControlPanel>("FanControlSurface")!.IsVisible = false;
-                        page.FindControl<Grid>("ThermalMonitor")!.IsVisible = true;
+                        page.FindControl<Border>("ThermalZonesSurface")!.IsVisible = name == "ThermalPage";
+                        page.FindControl<Grid>("ThermalTrendsSurface")!.IsVisible = name == "ThermalTrends";
+                        page.FindControl<Button>("ThermalZonesTab")!.Classes.Set("active", name == "ThermalPage");
+                        page.FindControl<Button>("ThermalTrendsTab")!.Classes.Set("active", name == "ThermalTrends");
+                        page.FindControl<Button>("ThermalControlTab")!.Classes.Set("active", false);
                     }
                     window.Show();
                     window.Width = width;

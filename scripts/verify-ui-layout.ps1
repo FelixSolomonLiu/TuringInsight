@@ -34,7 +34,7 @@ Write-Output "Actual-control UI layout gate passed: $reportPath"
 
 $pagesReportPath = Join-Path $reviewDirectory 'pages-report.json'
 $pagesReport = Get-Content -Raw -LiteralPath $pagesReportPath | ConvertFrom-Json
-if (-not $pagesReport.passed -or @($pagesReport.results).Count -ne 70 -or @($pagesReport.failures).Count -ne 0) {
+if (-not $pagesReport.passed -or @($pagesReport.results).Count -ne 80 -or @($pagesReport.failures).Count -ne 0) {
     throw "Full-page rendering report is incomplete or failed: $pagesReportPath"
 }
 foreach ($result in $pagesReport.results) {

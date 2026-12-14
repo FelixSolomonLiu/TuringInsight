@@ -161,6 +161,8 @@ public sealed class UiTextCatalog : INotifyPropertyChanged
             ["NavCapabilities"] = ("采集与诊断", "Diagnostics"),
             ["FanControlTitle"] = ("风扇控制", "Fan control"),
             ["FanMonitorTitle"] = ("散热监控", "Thermal monitoring"),
+            ["ThermalZonesTab"] = ("实时温区", "Live thermal zones"),
+            ["ThermalTrendsTab"] = ("温度趋势与风扇", "Temperature trends & fans"),
             ["FanControlFlow"] = ("检测接口 → 验证升速和恢复 → 应用输出。编辑曲线不会立即写入设备。", "Detect channels → Validate response and recovery → Apply output. Editing a curve does not write to hardware."),
             ["FanDetect"] = ("检测通道", "Detect channels"),
             ["FanValidate"] = ("验证选中通道（短时升速）", "Validate channel (brief speed increase)"),

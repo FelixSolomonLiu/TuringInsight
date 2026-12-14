@@ -188,7 +188,7 @@
 
 ### 1. 选择发行包（Windows 10 1809+ / Windows 11 x64）
 
-前往 [**GitHub Releases 页面**](https://github.com/FelixSolomonLiu/TuringInsight/releases/latest) 获取最新版本（已发布资产以页面列表为准；主分支开发版为 **`1.3.3+r164`**）：
+前往 [**GitHub Releases 页面**](https://github.com/FelixSolomonLiu/TuringInsight/releases/latest) 获取最新版本（已发布资产以页面列表为准；主分支开发版为 **`1.3.3+r165`**）：
 
 | 发行版本 | 文件名 | 适用场景 | 特点 |
 | :--- | :--- | :--- | :--- |

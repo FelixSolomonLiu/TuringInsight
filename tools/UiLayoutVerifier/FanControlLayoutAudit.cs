@@ -32,7 +32,8 @@ internal static class FanControlLayoutAudit
             var pages = window.GetLogicalDescendants().OfType<UserControl>().Where(c => c.GetType().Namespace == typeof(ThermalPage).Namespace).ToArray();
             foreach (var page in pages) page.IsVisible = page is ThermalPage;
             var thermal = pages.OfType<ThermalPage>().Single();
-            thermal.FindControl<Grid>("ThermalMonitor")!.IsVisible = false;
+            thermal.FindControl<Border>("ThermalZonesSurface")!.IsVisible = false;
+            thermal.FindControl<Grid>("ThermalTrendsSurface")!.IsVisible = false;
             var panel = thermal.FindControl<FanControlPanel>("FanControlSurface")!;
             panel.IsVisible = true;
             var catalogue = new UiTextCatalog(); catalogue.SetLanguage(english ? UiLanguage.English : UiLanguage.Chinese);

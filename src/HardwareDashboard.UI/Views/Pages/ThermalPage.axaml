@@ -7,14 +7,14 @@
              x:Class="HardwareDashboard.UI.Views.Pages.ThermalPage"
              x:DataType="vm:MainViewModel">
     <Grid RowDefinitions="Auto,*" RowSpacing="14" MinHeight="600">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Classes="profile" Classes.active="{Binding !IsFanControlPageVisible}" Content="{Binding Text[FanMonitorTitle]}" Command="{Binding SelectThermalTabCommand}" CommandParameter="Monitor" />
-            <Button Classes="profile" Classes.active="{Binding IsFanControlPageVisible}" Content="{Binding Text[FanControlTitle]}" Command="{Binding SelectThermalTabCommand}" CommandParameter="Control" />
-        </StackPanel>
+        <WrapPanel>
+            <Button x:Name="ThermalZonesTab" Classes="profile" Classes.active="{Binding IsThermalZonesVisible}" Content="{Binding Text[ThermalZonesTab]}" Command="{Binding SelectThermalTabCommand}" CommandParameter="Zones" Margin="0,0,8,0" />
+            <Button x:Name="ThermalTrendsTab" Classes="profile" Classes.active="{Binding IsThermalTrendsVisible}" Content="{Binding Text[ThermalTrendsTab]}" Command="{Binding SelectThermalTabCommand}" CommandParameter="Trends" Margin="0,0,8,0" />
+            <Button x:Name="ThermalControlTab" Classes="profile" Classes.active="{Binding IsFanControlPageVisible}" Content="{Binding Text[FanControlTitle]}" Command="{Binding SelectThermalTabCommand}" CommandParameter="Control" />
+        </WrapPanel>
         <views:FanControlPanel x:Name="FanControlSurface" Grid.Row="1" IsVisible="{Binding IsFanControlPageVisible}" />
-    <Grid x:Name="ThermalMonitor" Grid.Row="1" IsVisible="{Binding !IsFanControlPageVisible}" RowDefinitions="Auto,*,Auto" RowSpacing="14" MinHeight="600">
         <!-- Top: Dynamic All-Live Thermal Zones with REAL hardware limits (e.g. NVMe Warning 82°C / Critical 84°C) + Read-Only badge. -->
-        <Border Classes="panel" Padding="16">
+        <Border x:Name="ThermalZonesSurface" Grid.Row="1" IsVisible="{Binding IsThermalZonesVisible}" Classes="panel" Padding="16">
             <StackPanel Spacing="12">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                     <StackPanel Spacing="3">
@@ -72,8 +72,9 @@
             </StackPanel>
         </Border>
 
-        <!-- Bottom: Gap-aware Temperature History (CPU + GPU + SSD) on left; All Live Fan Channels (RPM + Duty %) on right. -->
-        <controls:ResponsiveOverviewPanel Grid.Row="1" SideWidth="400" Threshold="1080">
+        <!-- Separate subpage: history and fan channels use the whole content viewport. -->
+        <Grid x:Name="ThermalTrendsSurface" Grid.Row="1" IsVisible="{Binding IsThermalTrendsVisible}" RowDefinitions="*,Auto" RowSpacing="14" MinHeight="540">
+        <controls:ResponsiveOverviewPanel SideWidth="400" Threshold="1080">
             <Border Classes="panel" Padding="20" MinHeight="360">
                 <Grid RowDefinitions="Auto,*,Auto">
                     <Grid ColumnDefinitions="*,Auto">
@@ -169,7 +170,7 @@
         </controls:ResponsiveOverviewPanel>
 
         <!-- Read-only motherboard / BIOS fan-control readiness diagnostic strip (no write sliders or fake curves). -->
-        <Border Grid.Row="2" Classes="panel" Padding="14,11" Background="{StaticResource PageAltBrush}">
+        <Border Grid.Row="1" Classes="panel" Padding="14,11" Background="{StaticResource PageAltBrush}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
                 <StackPanel Spacing="4">
                     <WrapPanel VerticalAlignment="Center">
