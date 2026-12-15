@@ -77,6 +77,11 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $payloadDocuments = @(
+    @{ Source = 'src\HardwareDashboard.UI\Assets\turing-insight-logo.svg'; Destination = 'BRAND\logo.svg' },
+    @{ Source = 'src\HardwareDashboard.UI\Assets\turing-insight-logo-tray.svg'; Destination = 'BRAND\logo-tray.svg' },
+    @{ Source = 'docs\images\logo-white.svg'; Destination = 'BRAND\logo-white.svg' },
+    @{ Source = 'docs\images\logo-black.svg'; Destination = 'BRAND\logo-black.svg' },
+    @{ Source = 'src\HardwareDashboard.UI\Assets\turing-insight-logo.png'; Destination = 'BRAND\logo.png' },
     @{ Source = 'LICENSE'; Destination = 'LICENSE' },
     @{ Source = 'NOTICE'; Destination = 'NOTICE' },
     @{ Source = 'THIRD_PARTY.md'; Destination = 'THIRD_PARTY.md' },

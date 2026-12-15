@@ -458,7 +458,7 @@
                     <Border Grid.Row="0" Margin="12,14,12,2" Padding="0,6" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1"
                             ToolTip.Tip="{Binding Text[AppName]}">
                         <Border Width="38" Height="38" CornerRadius="10" Background="#0E1F28" BorderBrush="#234857" BorderThickness="1" HorizontalAlignment="Center">
-                            <Image Width="26" Height="26" Source="avares://TuringInsight/Assets/turing-insight-logo.png"
+                            <Image Width="26" Height="26" Source="avares://TuringInsight/Assets/turing-insight-logo-tray.png"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                     </Border>

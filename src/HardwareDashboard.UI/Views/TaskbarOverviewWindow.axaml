@@ -93,7 +93,7 @@
       <Grid ColumnDefinitions="*,Auto,Auto">
         <StackPanel Orientation="Horizontal" Spacing="9">
           <Border Width="28" Height="28" CornerRadius="7" Background="#0E1F28" BorderBrush="#2A4656" BorderThickness="1" VerticalAlignment="Center">
-            <Image Width="19" Height="19" Source="avares://TuringInsight/Assets/turing-insight-logo.png" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Image Width="19" Height="19" Source="avares://TuringInsight/Assets/turing-insight-logo-tray.png" HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
           <StackPanel Spacing="2">
             <TextBlock Text="{Binding Text[TaskbarOverviewOpen]}" FontWeight="SemiBold" FontSize="15" />
