@@ -599,17 +599,9 @@
                               VerticalScrollBarVisibility="Auto"
                               HorizontalContentAlignment="Stretch"
                               VerticalContentAlignment="Stretch">
-                    <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                        <pages:OverviewPage IsVisible="{Binding IsOverviewPage}" />
-                        <pages:PerformancePage IsVisible="{Binding IsPerformancePage}" />
-                        <pages:ThermalPage IsVisible="{Binding IsThermalPage}" />
-                        <pages:HardwarePage IsVisible="{Binding IsHardwarePage}" />
-                        <pages:SensorsPage IsVisible="{Binding IsSensorsPage}" />
-                        <pages:CapabilitiesPage IsVisible="{Binding IsCapabilitiesPage}" />
-                        <pages:HistoryAlertsPage IsVisible="{Binding IsHistoryPage}" />
-                    </Grid>
+                    <ContentControl x:Name="PageContentHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
                 </ScrollViewer>
-                <pages:SettingsPage Grid.Row="1" IsVisible="{Binding IsSettingsPage}" />
+                <ContentControl x:Name="SettingsContentHost" Grid.Row="1" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
             </Grid>
         </Grid>
     </Grid>

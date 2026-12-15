@@ -21,10 +21,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="..\HardwareDashboard.UI\Assets\Fonts\IBMPlex*.ttf"
-                       Link="Assets\Fonts\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\HardwareDashboard.UI\Assets\Fonts\IBMPlexSans-*.ttf"
+                       Link="Assets\Fonts\Sans\%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\HardwareDashboard.UI\Assets\Fonts\IBMPlexMono-*.ttf"
+                       Link="Assets\Fonts\Mono\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\HardwareDashboard.UI\Assets\Fonts\TuringInsightCJK-*.ttf"
-                       Link="Assets\Fonts\%(Filename)%(Extension)" />
+                       Link="Assets\Fonts\CJK\%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\HardwareDashboard.UI\Assets\turing-insight-logo.ico"
                        Link="Assets\turing-insight-logo.ico" />
   </ItemGroup>

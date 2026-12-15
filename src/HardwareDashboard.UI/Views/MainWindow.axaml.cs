@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using HardwareDashboard.Contracts;
 using HardwareDashboard.UI.Services;
 using HardwareDashboard.UI.ViewModels;
+using HardwareDashboard.UI.Views.Pages;
 
 namespace HardwareDashboard.UI.Views;
 
@@ -18,6 +19,7 @@ public partial class MainWindow : Window
     private bool _initialSizeFitted;
     private bool _placementRestored;
     private MainViewModel? _themeViewModel;
+    private string? _loadedPage;
     private readonly DispatcherTimer _placementSaveTimer;
 
     private static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Themes =
@@ -91,6 +93,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ShowPage("Overview");
         Title = $"图灵洞见 · TuringInsight · {BuildIdentity.Current}";
         _placementSaveTimer = new DispatcherTimer
         {
@@ -301,11 +304,46 @@ public partial class MainWindow : Window
         }
 
         _themeViewModel.PropertyChanged += OnThemeViewModelPropertyChanged;
+        ShowPage(_themeViewModel.SelectedPage);
         ApplyTheme(_themeViewModel.SelectedTheme);
+    }
+
+    /// <summary>Keep only the active page's controls and bindings alive. Data remains in the view model.</summary>
+    public UserControl ShowPage(string page)
+    {
+        var key = page is "Performance" or "Thermal" or "Hardware" or "Sensors" or "Capabilities" or "History" or "Settings"
+            ? page : "Overview";
+        var host = key == "Settings" ? SettingsContentHost : PageContentHost;
+        if (_loadedPage == key && host.Content is UserControl current)
+            return current;
+
+        if (PageContentHost.Content is Control previous) previous.DataContext = null;
+        if (SettingsContentHost.Content is Control settings) settings.DataContext = null;
+        PageContentHost.Content = null;
+        SettingsContentHost.Content = null;
+        UserControl content = key switch
+        {
+            "Performance" => new PerformancePage(),
+            "Thermal" => new ThermalPage(),
+            "Hardware" => new HardwarePage(),
+            "Sensors" => new SensorsPage(),
+            "Capabilities" => new CapabilitiesPage(),
+            "History" => new HistoryAlertsPage(),
+            "Settings" => new SettingsPage(),
+            _ => new OverviewPage(),
+        };
+        host.Content = content;
+        SettingsContentHost.IsVisible = key == "Settings";
+        PageScrollViewer.SetCurrentValue(IsVisibleProperty, key != "Settings");
+        PageScrollViewer.Offset = default;
+        _loadedPage = key;
+        return content;
     }
 
     private void OnThemeViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MainViewModel.SelectedPage) && sender is MainViewModel navigation)
+            ShowPage(navigation.SelectedPage);
         if (e.PropertyName == nameof(MainViewModel.SelectedPage) ||
             e.PropertyName == nameof(MainViewModel.SelectedThermalTab) && sender is MainViewModel { IsThermalPage: true })
         {

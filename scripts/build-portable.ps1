@@ -116,6 +116,9 @@ if ($IncludeReviewEvidence) {
     foreach ($reviewFile in @('ThermalPage-1440x900-zh.png', 'ThermalTrends-1440x900-zh.png', 'ThermalTrends-1080x680-en.png', 'fan-control-report.json', 'fan-control-1440-zh.png', 'fan-control-1080-en.png', 'font-report.json', 'report.json', 'pages-report.json', 'quick-overview-report.json', 'quick-overview-a-zh.png', 'quick-overview-a-en.png', 'quick-overview-b-zh.png', 'quick-overview-b-en.png', 'taskbar-overview-zh.png', 'taskbar-overview-en.png', 'overview-1440x900-zh.png', 'overview-1080x680-en.png', 'SensorsPage-1080x680-en.png', 'SettingsPage-1080x680-en.png', 'PerformancePage-1440x900-en.png')) {
         Copy-Item -LiteralPath (Join-Path $uiReview $reviewFile) -Destination (Join-Path $uiReviewPayload $reviewFile)
     }
+    foreach ($memoryReport in @('font-memory-report.json', 'page-memory-report.json')) {
+        Copy-Item -LiteralPath (Join-Path $uiReview $memoryReport) -Destination (Join-Path $uiReviewPayload $memoryReport)
+    }
     Copy-Item -LiteralPath (Join-Path $repositoryRoot 'docs\ui-layout-verification.md') -Destination (Join-Path $uiReviewPayload 'README.md')
 }
 

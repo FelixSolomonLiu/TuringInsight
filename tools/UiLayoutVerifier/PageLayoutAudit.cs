@@ -35,8 +35,9 @@ internal static class PageLayoutAudit
                 {
                     var caseName = $"{name}-{width}x{height}-{(english ? "en" : "zh")}";
                     var window = new MainWindow { WindowPlacementStore = new WindowPlacementStore(Path.Combine(output, "state", caseName + ".json")) };
-                    var pages = window.GetLogicalDescendants().OfType<UserControl>().Where(control => control.GetType().Namespace == typeof(OverviewPage).Namespace).ToArray();
                     var pageType = name == "ThermalTrends" ? "ThermalPage" : name;
+                    window.ShowPage(pageType == "HistoryAlertsPage" ? "History" : pageType.Replace("Page", ""));
+                    var pages = window.GetLogicalDescendants().OfType<UserControl>().Where(control => control.GetType().Namespace == typeof(OverviewPage).Namespace).ToArray();
                     var page = pages.Single(control => control.GetType().Name == pageType);
                     foreach (var candidate in pages)
                     {

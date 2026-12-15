@@ -4,8 +4,8 @@
              x:CompileBindings="False">
   <UserControl.Resources>
     <ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceInclude Source="avares://TuringInsight.Overlay/Styles/Typography.axaml" /></ResourceDictionary.MergedDictionaries>
-    <FontFamily x:Key="HudUiFont">avares://TuringInsight.Overlay/Assets/Fonts#IBM Plex Sans,avares://TuringInsight.Overlay/Assets/Fonts#TuringInsight CJK,Microsoft YaHei UI,Segoe UI,sans-serif</FontFamily>
-    <FontFamily x:Key="HudMetricFont">avares://TuringInsight.Overlay/Assets/Fonts#IBM Plex Mono,avares://TuringInsight.Overlay/Assets/Fonts#TuringInsight CJK,Microsoft YaHei UI,Consolas,monospace</FontFamily>
+    <FontFamily x:Key="HudUiFont">avares://TuringInsight.Overlay/Assets/Fonts/Sans#IBM Plex Sans,avares://TuringInsight.Overlay/Assets/Fonts/CJK#TuringInsight CJK,Microsoft YaHei UI,Segoe UI,sans-serif</FontFamily>
+    <FontFamily x:Key="HudMetricFont">avares://TuringInsight.Overlay/Assets/Fonts/Mono#IBM Plex Mono,avares://TuringInsight.Overlay/Assets/Fonts/CJK#TuringInsight CJK,Microsoft YaHei UI,Consolas,monospace</FontFamily>
     <SolidColorBrush x:Key="HudText" Color="#F4F7FB" />
     <SolidColorBrush x:Key="HudMuted" Color="#9EB4C0" />
     <SolidColorBrush x:Key="HudLine" Color="#344650" />

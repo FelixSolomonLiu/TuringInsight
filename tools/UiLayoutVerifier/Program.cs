@@ -23,9 +23,19 @@ using Path = System.IO.Path;
 
 // Render the actual product controls, using explicitly labelled layout fixtures.
 // No MainViewModel, hardware providers, Agent, user settings or tray are started.
+if (args.Length > 0 && args[0] == "--font-memory-check")
+{
+    AppBuilder.Configure<ResourceProbeApp>().UseSkia().UseHarfBuzz().WithInterFont()
+        .With(HardwareDashboard.Overlay.TypographyConfiguration.CreateFontOptions())
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+        .SetupWithoutStarting();
+    ResourceMemoryAudit.VerifyFonts(args[1]);
+    return 0;
+}
 var repository = Path.GetFullPath(args.Length > 0 ? args[0] : ".");
 var output = Path.GetFullPath(args.Length > 1 ? args[1] : Path.Combine(repository, "outputs", "ui-layout-review"));
 Directory.CreateDirectory(output);
+ResourceMemoryAudit.VerifyFontLoadingInFreshProcess(output);
 AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().WithInterFont()
     .With(HardwareDashboard.Overlay.TypographyConfiguration.CreateFontOptions())
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
@@ -35,7 +45,7 @@ AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().WithInterFont()
 var fontChecks = new List<object>();
 foreach (var weight in new[] { FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold })
 {
-    var family = new FontFamily("avares://TuringInsight.Overlay/Assets/Fonts#TuringInsight CJK");
+    var family = new FontFamily("avares://TuringInsight.Overlay/Assets/Fonts/CJK#TuringInsight CJK");
     var glyphs = new Typeface(family, FontStyle.Normal, weight, FontStretch.Normal).GlyphTypeface;
     var uiFamily = (FontFamily)Application.Current!.Resources["UiFontFamily"]!;
     var matched = FontManager.Current.TryMatchCharacter('设', FontStyle.Normal, weight,
@@ -50,6 +60,7 @@ foreach (var weight in new[] { FontWeight.Normal, FontWeight.Medium, FontWeight.
 File.WriteAllText(Path.Combine(output, "font-report.json"), JsonSerializer.Serialize(fontChecks));
 
 var results = new List<object>();
+ResourceMemoryAudit.VerifyPageLifetimes(output);
 var failures = new List<string>();
 var sizes = new[] { (1080, 680), (1280, 720), (1440, 900), (1920, 1080), (2560, 1380) };
 foreach (var english in new[] { false, true })

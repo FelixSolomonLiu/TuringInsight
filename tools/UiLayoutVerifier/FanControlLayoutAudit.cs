@@ -29,6 +29,7 @@ internal static class FanControlLayoutAudit
             var name = $"fan-control-{width}-{(english ? "en" : "zh")}";
             var window = new MainWindow { Width = width, Height = 900,
                 WindowPlacementStore = new WindowPlacementStore(Path.Combine(output, "state", name + ".json")) };
+            window.ShowPage("Thermal");
             var pages = window.GetLogicalDescendants().OfType<UserControl>().Where(c => c.GetType().Namespace == typeof(ThermalPage).Namespace).ToArray();
             foreach (var page in pages) page.IsVisible = page is ThermalPage;
             var thermal = pages.OfType<ThermalPage>().Single();

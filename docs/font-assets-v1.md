@@ -37,3 +37,9 @@ UI 和独立 HUD 统一引用 Overlay 程序集中的字体资源。源可变字
 | `TuringInsightCJK-SemiBold.ttf` | 600 | `CA8B2AC5909870BEA9F20FC76D7A7DCCE5268FF40FE0D2506A24280B0D62C315` |
 
 字号资源集中在 `src/HardwareDashboard.Overlay/Styles/Typography.axaml`。`UiLayoutVerifier` 验证三个字重的字形、字体家族、实际字重和中文回退，并写入 `font-report.json`。
+
+## r168 按字体家族加载
+
+Overlay 程序集将资源分别链接到 `Assets/Fonts/Sans`、`Assets/Fonts/Mono`、`Assets/Fonts/CJK`。对应字体 URI 必须指向各自目录；Avalonia 会枚举同一资源目录，混放会导致一个数字字体请求也载入完整中文集合。
+
+字体文件内容、上述哈希、三个字重和字符覆盖均未改变。UI 与 HUD 共用这套分组路径。布局验证额外启动冷进程，仅请求实际数字字体三个字重，记录 `font-memory-report.json`；允许 32 MiB 后端开销，防止原先约 67 MiB 的连带加载回归。此预算仅用于字体探针，不是整款应用的内存承诺。
