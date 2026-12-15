@@ -1,0 +1,21 @@
+{
+  "reference": "docs/design/logo-01.1-approved.png",
+  "reference_viewbox": [
+    320,
+    94,
+    512,
+    512
+  ],
+  "reference_method": "Three cyan connected components in approved hero. Compare alpha >= 128 after rendering at 512 pixels.",
+  "previous_r166": {
+    "intersection_over_union": 0.5039226257936028,
+    "boundary_max_pixels": 42.54409408569336,
+    "boundary_p95_pixels": 29.96664810180664
+  },
+  "corrected": {
+    "intersection_over_union": 0.9942176577198585,
+    "boundary_max_pixels": 2.2360680103302,
+    "boundary_p95_pixels": 1.0
+  },
+  "svg_sha256": "626e5291d56606c1aa070d413bafc8f9ae9094c0da7ef094852752720b601055"
+}
