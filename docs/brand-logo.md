@@ -7,7 +7,7 @@
 | 文件 | 用途 |
 | --- | --- |
 | [SVG 主稿](../src/HardwareDashboard.UI/Assets/turing-insight-logo.svg) | 正式曲线、渐变与圆点 |
-| [单色 SVG](../src/HardwareDashboard.UI/Assets/turing-insight-logo-tray.svg) | 托盘及小尺寸，圆点作光学补偿 |
+| [单色 SVG](../src/HardwareDashboard.UI/Assets/turing-insight-logo-tray.svg) | 托盘及小尺寸，几何与主稿一致 |
 | [白色 SVG](images/logo-white.svg) | 深色背景上的反白标志 |
 | [黑色 SVG](images/logo-black.svg) | 浅色背景上的单色标志 |
 | [透明 PNG](images/logo.png) | 1024 × 1024 像素 |
