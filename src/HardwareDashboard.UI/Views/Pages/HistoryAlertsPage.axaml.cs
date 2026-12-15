@@ -22,6 +22,24 @@ public partial class HistoryAlertsPage : UserControl
         }
     }
 
+    private void OnHistoryRangeKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && DataContext is MainViewModel viewModel)
+        {
+            viewModel.ApplyHistoryIntervalCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    private void OnAlertRuleInputKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && DataContext is MainViewModel viewModel && viewModel.HasAlertRuleTarget)
+        {
+            viewModel.SaveAlertRuleCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
     private async void OnOpenReplayClick(object? sender, RoutedEventArgs args)
     {
         if (DataContext is not MainViewModel viewModel || TopLevel.GetTopLevel(this) is not Window owner ||

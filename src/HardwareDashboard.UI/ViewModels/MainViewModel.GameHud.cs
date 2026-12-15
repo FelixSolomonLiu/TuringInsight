@@ -414,6 +414,70 @@ public partial class MainViewModel
             ? position
             : "TopLeft";
 
+    public bool IsGameHudOpacity55 => GameHudOpacityPercent == 55;
+    public bool IsGameHudOpacity78 => GameHudOpacityPercent == 78;
+    public bool IsGameHudOpacity90 => GameHudOpacityPercent == 90;
+    public bool HasAnyGameHudDevice => ShowGameHudCpu || ShowGameHudGpu || ShowGameHudMemory;
+
+    [RelayCommand]
+    private void ApplyGameHudMetricsPreset(string? preset)
+    {
+        switch (preset)
+        {
+            case "Minimal":
+                ShowGameHudFps = true;
+                ShowGameHudOnePercentLow = true;
+                ShowGameHudFrameTime = false;
+                ShowGameHudClock = false;
+                ShowGameHudCpu = true;
+                ShowGameHudGpu = true;
+                ShowGameHudMemory = false;
+                ShowGameHudUtilization = true;
+                ShowGameHudTemperature = true;
+                ShowGameHudFrequency = false;
+                ShowGameHudPower = false;
+                ShowGameHudFans = false;
+                ShowGameHudVram = false;
+                ShowGameHudMemoryDetails = false;
+                ShowGameHudMemoryDataRate = false;
+                break;
+            case "Full":
+                ShowGameHudFps = true;
+                ShowGameHudOnePercentLow = true;
+                ShowGameHudFrameTime = true;
+                ShowGameHudClock = true;
+                ShowGameHudCpu = true;
+                ShowGameHudGpu = true;
+                ShowGameHudMemory = true;
+                ShowGameHudUtilization = true;
+                ShowGameHudTemperature = true;
+                ShowGameHudFrequency = true;
+                ShowGameHudPower = true;
+                ShowGameHudFans = true;
+                ShowGameHudVram = true;
+                ShowGameHudMemoryDetails = true;
+                ShowGameHudMemoryDataRate = true;
+                break;
+            default: // "Core"
+                ShowGameHudFps = true;
+                ShowGameHudOnePercentLow = true;
+                ShowGameHudFrameTime = true;
+                ShowGameHudClock = false;
+                ShowGameHudCpu = true;
+                ShowGameHudGpu = true;
+                ShowGameHudMemory = true;
+                ShowGameHudUtilization = true;
+                ShowGameHudTemperature = true;
+                ShowGameHudFrequency = true;
+                ShowGameHudPower = true;
+                ShowGameHudFans = false;
+                ShowGameHudVram = true;
+                ShowGameHudMemoryDetails = false;
+                ShowGameHudMemoryDataRate = false;
+                break;
+        }
+    }
+
     [RelayCommand]
     private void SetGameHudOpacity(string? value)
     {
@@ -489,6 +553,9 @@ public partial class MainViewModel
     {
         OnPropertyChanged(nameof(HudOpacity));
         OnPropertyChanged(nameof(HudBackdropOpacity));
+        OnPropertyChanged(nameof(IsGameHudOpacity55));
+        OnPropertyChanged(nameof(IsGameHudOpacity78));
+        OnPropertyChanged(nameof(IsGameHudOpacity90));
         PersistGameHudChange();
     }
 
@@ -509,9 +576,9 @@ public partial class MainViewModel
     partial void OnShowGameHudFpsChanged(bool value) => PersistGameHudSizingChange();
     partial void OnShowGameHudOnePercentLowChanged(bool value) => PersistGameHudSizingChange();
     partial void OnShowGameHudFrameTimeChanged(bool value) => PersistGameHudSizingChange();
-    partial void OnShowGameHudCpuChanged(bool value) => PersistGameHudSizingChange();
-    partial void OnShowGameHudGpuChanged(bool value) => PersistGameHudSizingChange();
-    partial void OnShowGameHudMemoryChanged(bool value) => PersistGameHudSizingChange();
+    partial void OnShowGameHudCpuChanged(bool value) { OnPropertyChanged(nameof(HasAnyGameHudDevice)); PersistGameHudSizingChange(); }
+    partial void OnShowGameHudGpuChanged(bool value) { OnPropertyChanged(nameof(HasAnyGameHudDevice)); PersistGameHudSizingChange(); }
+    partial void OnShowGameHudMemoryChanged(bool value) { OnPropertyChanged(nameof(HasAnyGameHudDevice)); PersistGameHudSizingChange(); }
     partial void OnShowGameHudClockChanged(bool value) => PersistGameHudSizingChange();
     partial void OnGameHudAutoHideUnavailableChanged(bool value) => PersistGameHudChange();
     partial void OnGameHudAutoAdjustChanged(bool value) => PersistGameHudChange();

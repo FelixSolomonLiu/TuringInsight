@@ -2,117 +2,340 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Styles.Resources>
         <SolidColorBrush x:Key="SettingsFieldBrush" Color="#0A1319" />
-        <SolidColorBrush x:Key="SettingsOutlineBrush" Color="#526873" />
-        <SolidColorBrush x:Key="SettingsHoverOutlineBrush" Color="#8AA4B0" />
+        <SolidColorBrush x:Key="SettingsOutlineBrush" Color="#48606C" />
+        <SolidColorBrush x:Key="SettingsHoverOutlineBrush" Color="#88A4B2" />
         <SolidColorBrush x:Key="SettingsForegroundBrush" Color="#E8F4F8" />
-        <SolidColorBrush x:Key="SettingsPlaceholderBrush" Color="#8A9FA9" />
-        <SolidColorBrush x:Key="SettingsFocusBrush" Color="#50DDF8" />
-        <SolidColorBrush x:Key="SettingsSelectionBrush" Color="#15313C" />
+        <SolidColorBrush x:Key="SettingsPlaceholderBrush" Color="#849BA6" />
     </Styles.Resources>
 
-    <Style Selector="TextBox.settings-field, ComboBox.settings-field">
-        <Setter Property="MinHeight" Value="38" />
-        <Setter Property="FontSize" Value="14" />
-        <Setter Property="Foreground" Value="{DynamicResource SettingsForegroundBrush}" />
-        <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
+    <!-- =========================================================================
+         1. Global Pointer Cursors & Disabled Consistency
+         ========================================================================= -->
+    <Style Selector="Button, CheckBox, ToggleSwitch, ComboBox, ComboBoxItem, MenuItem, ListBoxItem">
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button:disabled, CheckBox:disabled, ToggleSwitch:disabled, ComboBox:disabled, TextBox:disabled, NumericUpDown:disabled">
+        <Setter Property="Cursor" Value="Arrow" />
+        <Setter Property="Opacity" Value="0.42" />
+    </Style>
+
+    <!-- =========================================================================
+         2. Global TextBox & TextBox.settings-field (Unified High-Contrast Theme)
+         ========================================================================= -->
+    <Style Selector="TextBox">
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource InputBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="5" />
-        <Setter Property="Padding" Value="10,8" />
+        <Setter Property="Padding" Value="10,7" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="CaretBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource AccentDimBrush}" />
+        <Setter Property="SelectionForegroundBrush" Value="{DynamicResource TextBrush}" />
     </Style>
     <Style Selector="TextBox.settings-field">
-        <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="CaretBrush" Value="{DynamicResource SettingsFocusBrush}" />
-        <Setter Property="SelectionBrush" Value="{DynamicResource SettingsSelectionBrush}" />
-        <Setter Property="SelectionForegroundBrush" Value="{DynamicResource SettingsForegroundBrush}" />
-    </Style>
-    <Style Selector="TextBox.settings-field /template/ TextBlock#PART_Placeholder, ComboBox.settings-field /template/ TextBlock#PlaceholderTextBlock">
-        <Setter Property="Foreground" Value="{DynamicResource SettingsPlaceholderBrush}" />
-    </Style>
-    <Style Selector="TextBox.settings-field:pointerover /template/ Border#PART_BorderElement, ComboBox.settings-field:pointerover /template/ Border#Background">
+        <Setter Property="MinHeight" Value="38" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Padding" Value="10,8" />
         <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
+    </Style>
+    <Style Selector="TextBox /template/ TextBlock#PART_Placeholder">
+        <Setter Property="Foreground" Value="{DynamicResource SettingsPlaceholderBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{DynamicResource InputBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SettingsHoverOutlineBrush}" />
     </Style>
-    <Style Selector="TextBox.settings-field:focus /template/ Border#PART_BorderElement, ComboBox.settings-field:focus-within /template/ Border#HighlightBackground">
+    <Style Selector="TextBox.settings-field:pointerover /template/ Border#PART_BorderElement">
         <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource SettingsFocusBrush}" />
+    </Style>
+    <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
         <Setter Property="BorderThickness" Value="1" />
     </Style>
-    <Style Selector="ComboBox.settings-field /template/ Border#PopupBorder">
+    <Style Selector="TextBox.settings-field:focus /template/ Border#PART_BorderElement">
         <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
+    </Style>
+    <Style Selector="TextBox:error /template/ Border#PART_BorderElement">
+        <Setter Property="BorderBrush" Value="#E27979" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+    <Style Selector="TextBox.clearButton /template/ Button#PART_ClearButton">
+        <Setter Property="Width" Value="24" />
+        <Setter Property="Height" Value="24" />
+        <Setter Property="MinWidth" Value="24" />
+        <Setter Property="Margin" Value="2,0,4,0" />
+        <Setter Property="CornerRadius" Value="4" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="TextBox.clearButton /template/ Button#PART_ClearButton:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource InteractiveBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+
+    <!-- =========================================================================
+         3. Global NumericUpDown (Visible Compact Spinners & Theme Focus)
+         ========================================================================= -->
+    <Style Selector="NumericUpDown">
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="5" />
+    </Style>
+    <Style Selector="NumericUpDown:pointerover">
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsHoverOutlineBrush}" />
+    </Style>
+    <Style Selector="NumericUpDown:focus-within">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+
+    <!-- =========================================================================
+         4. Global ComboBox & Popup Menu (Unified Dark Dropdowns Everywhere)
+         ========================================================================= -->
+    <Style Selector="ComboBox">
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ComboBox.settings-field">
+        <Setter Property="MinHeight" Value="38" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Padding" Value="10,8" />
+        <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
+    </Style>
+    <Style Selector="ComboBox /template/ TextBlock#PlaceholderTextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource SettingsPlaceholderBrush}" />
+    </Style>
+    <Style Selector="ComboBox:pointerover /template/ Border#Background">
+        <Setter Property="Background" Value="{DynamicResource InteractiveBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsHoverOutlineBrush}" />
+    </Style>
+    <Style Selector="ComboBox:pressed /template/ Border#Background">
+        <Setter Property="Background" Value="{DynamicResource PanelDeepBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="ComboBox:focus-visible /template/ Border#Background, ComboBox:dropdownopen /template/ Border#Background">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="ComboBox /template/ Border#PopupBorder">
+        <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="6" />
         <Setter Property="Padding" Value="4" />
     </Style>
-    <Style Selector="ComboBox.settings-field ComboBoxItem">
+    <Style Selector="ComboBoxItem">
         <Setter Property="MinHeight" Value="34" />
         <Setter Property="Padding" Value="10,7" />
-        <Setter Property="Foreground" Value="{DynamicResource SettingsForegroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="CornerRadius" Value="4" />
     </Style>
-    <Style Selector="TextBox.settings-field:error /template/ Border#PART_BorderElement, ComboBox.settings-field:error /template/ Border#Background">
-        <Setter Property="BorderBrush" Value="#E27979" />
-        <Setter Property="BorderThickness" Value="1" />
+    <Style Selector="ComboBoxItem:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource InteractiveBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
-    <Style Selector="TextBox.settings-field:disabled, ComboBox.settings-field:disabled">
-        <Setter Property="Opacity" Value="0.45" />
+    <Style Selector="ComboBoxItem:selected /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentDimBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="ComboBoxItem:selected:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentDimBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
 
-    <Style Selector="CheckBox.settings-check">
+    <!-- =========================================================================
+         5. Global CheckBox (High-Contrast Solid Accent Fill When Checked)
+         ========================================================================= -->
+    <Style Selector="CheckBox">
         <Setter Property="MinHeight" Value="32" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="CornerRadius" Value="4" />
-        <Setter Property="Foreground" Value="{DynamicResource SettingsForegroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
-    <Style Selector="CheckBox.settings-check /template/ Border#NormalRectangle">
+    <Style Selector="CheckBox /template/ Border#NormalRectangle">
         <Setter Property="Width" Value="18" />
         <Setter Property="Height" Value="18" />
-        <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
+        <Setter Property="Background" Value="{DynamicResource InputBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="1.2" />
         <Setter Property="CornerRadius" Value="4" />
     </Style>
-    <Style Selector="CheckBox.settings-check:pointerover /template/ Border#NormalRectangle">
+    <Style Selector="CheckBox:pointerover /template/ Border#NormalRectangle">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource InteractiveBrush}" />
+    </Style>
+    <Style Selector="CheckBox:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+    <Style Selector="CheckBox:checked /template/ Border#NormalRectangle, CheckBox:indeterminate /template/ Border#NormalRectangle">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="CheckBox:checked:pointerover /template/ Border#NormalRectangle, CheckBox:indeterminate:pointerover /template/ Border#NormalRectangle">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TextBrush}" />
+        <Setter Property="Opacity" Value="0.92" />
+    </Style>
+    <Style Selector="CheckBox:checked /template/ Path#CheckGlyph, CheckBox:indeterminate /template/ Path#CheckGlyph">
+        <Setter Property="Fill" Value="{DynamicResource ActiveTextBrush}" />
+    </Style>
+    <Style Selector="CheckBox:focus-visible /template/ Border#NormalRectangle">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="CheckBox /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+
+    <!-- =========================================================================
+         6. Global ToggleSwitch (Industrial Dark Track + Dynamic Accent Active)
+         ========================================================================= -->
+    <Style Selector="ToggleSwitch">
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+    <Style Selector="ToggleSwitch /template/ Border#SwitchKnobBounds">
+        <Setter Property="Width" Value="44" />
+        <Setter Property="Height" Value="22" />
+        <Setter Property="CornerRadius" Value="11" />
+        <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
+        <Setter Property="BorderThickness" Value="1.2" />
+    </Style>
+    <Style Selector="ToggleSwitch:pointerover /template/ Border#SwitchKnobBounds">
         <Setter Property="BorderBrush" Value="{DynamicResource SettingsHoverOutlineBrush}" />
-        <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
+        <Setter Property="Background" Value="{DynamicResource InteractiveBrush}" />
     </Style>
-    <Style Selector="CheckBox.settings-check:checked /template/ Border#NormalRectangle, CheckBox.settings-check:indeterminate /template/ Border#NormalRectangle, CheckBox.settings-check:focus-visible /template/ Border#NormalRectangle">
-        <Setter Property="BorderBrush" Value="{DynamicResource SettingsFocusBrush}" />
-        <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
+    <Style Selector="ToggleSwitch:checked /template/ Border#SwitchKnobBounds">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
     </Style>
-    <Style Selector="CheckBox.settings-check:checked /template/ Path#CheckGlyph, CheckBox.settings-check:indeterminate /template/ Path#CheckGlyph">
-        <Setter Property="Fill" Value="{DynamicResource SettingsFocusBrush}" />
+    <Style Selector="ToggleSwitch:checked:pointerover /template/ Border#SwitchKnobBounds">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TextBrush}" />
+        <Setter Property="Opacity" Value="0.92" />
     </Style>
-    <Style Selector="CheckBox.settings-check /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Foreground" Value="{DynamicResource SettingsForegroundBrush}" />
+    <Style Selector="ToggleSwitch:unchecked /template/ Ellipse#SwitchKnobOff">
+        <Setter Property="Fill" Value="{DynamicResource MutedBrush}" />
     </Style>
-    <Style Selector="CheckBox.settings-check:disabled">
-        <Setter Property="Opacity" Value="0.4" />
+    <Style Selector="ToggleSwitch:pointerover:unchecked /template/ Ellipse#SwitchKnobOff">
+        <Setter Property="Fill" Value="{DynamicResource TextBrush}" />
+    </Style>
+    <Style Selector="ToggleSwitch:checked /template/ Ellipse#SwitchKnobOn">
+        <Setter Property="Fill" Value="{DynamicResource ActiveTextBrush}" />
+    </Style>
+
+    <!-- =========================================================================
+         7. Global Slider (Dynamic Accent Progress & Thumb)
+         ========================================================================= -->
+    <Style Selector="Slider /template/ RepeatButton#PART_DecreaseButton">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Slider /template/ RepeatButton#PART_IncreaseButton">
+        <Setter Property="Background" Value="{DynamicResource HairlineBrush}" />
+    </Style>
+    <Style Selector="Slider /template/ Thumb">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource PanelBrush}" />
+    </Style>
+
+    <!-- =========================================================================
+         8. Global Action Button (Button.profile) & Settings Select Button
+         ========================================================================= -->
+    <Style Selector="Button.profile">
+        <Setter Property="Height" Value="38" />
+        <Setter Property="MinWidth" Value="64" />
+        <Setter Property="Padding" Value="11,0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+        <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+        <Setter Property="BorderBrush" Value="#2D4350" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="Button.profile:pointerover">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.profile:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource InteractiveBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DimBrush}" />
+    </Style>
+    <Style Selector="Button.profile:pressed">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.profile:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource AccentDimBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.profile.active">
+        <Setter Property="Foreground" Value="{DynamicResource ActiveTextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.profile.active /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource ActiveTextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.profile.active:pointerover">
+        <Setter Property="Foreground" Value="{DynamicResource ActiveTextBrush}" />
+    </Style>
+    <Style Selector="Button.profile.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource ActiveTextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TextBrush}" />
+        <Setter Property="Opacity" Value="0.93" />
+    </Style>
+    <Style Selector="Button.profile.compact">
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
     </Style>
 
     <Style Selector="Button.settings-select">
         <Setter Property="Height" Value="38" />
         <Setter Property="Padding" Value="12,0" />
         <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource SettingsForegroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="5" />
     </Style>
-    <Style Selector="Button.settings-select:pointerover">
+    <Style Selector="Button.settings-select:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource InteractiveBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SettingsHoverOutlineBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    </Style>
+    <Style Selector="Button.settings-select:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
     <Style Selector="Button.settings-select:focus-visible">
-        <Setter Property="BorderBrush" Value="{DynamicResource SettingsFocusBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
     </Style>
     <Style Selector="Button.settings-select TextBlock">
-        <Setter Property="Foreground" Value="{DynamicResource SettingsForegroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="FontSize" Value="13" />
     </Style>
 
     <Style Selector="MenuFlyoutPresenter.settings-menu">
-        <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
+        <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="6" />
@@ -126,14 +349,10 @@
         <Setter Property="Margin" Value="8,5" />
     </Style>
     <Style Selector="MenuItem.settings-menu-item">
-        <Style.Resources>
-            <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#0A1319" />
-            <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#526873" />
-        </Style.Resources>
         <Setter Property="MinHeight" Value="36" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="Padding" Value="12,8" />
-        <Setter Property="Foreground" Value="{DynamicResource SettingsForegroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="BorderBrush" Value="Transparent" />
@@ -144,17 +363,36 @@
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="CornerRadius" Value="4" />
     </Style>
-    <Style Selector="MenuItem.settings-menu-item:selected /template/ Border#PART_LayoutRoot">
-        <Setter Property="BorderBrush" Value="{DynamicResource SettingsFocusBrush}" />
-        <Setter Property="Background" Value="{DynamicResource SettingsSelectionBrush}" />
+    <Style Selector="MenuItem.settings-menu-item:selected /template/ Border#PART_LayoutRoot, MenuItem.settings-menu-item:pointerover /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="{DynamicResource InteractiveBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsHoverOutlineBrush}" />
+    </Style>
+    <Style Selector="MenuItem.settings-menu-item.current /template/ Border#PART_LayoutRoot">
+        <Setter Property="Background" Value="{DynamicResource AccentDimBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="MenuItem.settings-menu-item.current /template/ ContentPresenter#PART_HeaderPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="MenuItem.settings-menu-item /template/ ContentPresenter#PART_HeaderPresenter">
-        <Setter Property="Foreground" Value="{DynamicResource SettingsForegroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
     <Style Selector="MenuItem.settings-menu-item.danger /template/ ContentPresenter#PART_HeaderPresenter">
-        <Setter Property="Foreground" Value="#E7A08D" />
+        <Setter Property="Foreground" Value="#FF8D76" />
     </Style>
-    <Style Selector="MenuItem.settings-menu-item:disabled">
-        <Setter Property="Opacity" Value="0.4" />
+
+    <!-- =========================================================================
+         9. Clickable Table Rows (Hover, Pressed & Selected Visual Feedback)
+         ========================================================================= -->
+    <Style Selector="Border.interactive-row">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Border.interactive-row:pointerover">
+        <Setter Property="Background" Value="{DynamicResource InteractiveBrush}" />
+    </Style>
+    <Style Selector="Border.interactive-row.selected">
+        <Setter Property="Background" Value="{DynamicResource AccentDimBrush}" />
     </Style>
 </Styles>

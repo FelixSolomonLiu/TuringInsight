@@ -2,11 +2,11 @@
              xmlns:vm="using:HardwareDashboard.UI.ViewModels" xmlns:controls="using:HardwareDashboard.UI.Controls" x:Class="HardwareDashboard.UI.Views.FanControlPanel" x:DataType="vm:MainViewModel">
     <UserControl.Styles>
         <Style Selector="NumericUpDown">
-            <Setter Property="ShowButtonSpinner" Value="False" />
+            <Setter Property="ShowButtonSpinner" Value="True" />
             <Setter Property="MinHeight" Value="38" />
             <Setter Property="FontSize" Value="14" />
             <Setter Property="Background" Value="{DynamicResource InputBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource HairlineBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
             <Setter Property="Padding" Value="10,7" />
         </Style>
     </UserControl.Styles>
@@ -28,7 +28,12 @@
         <Border Classes="panel" Padding="16">
             <StackPanel Spacing="12">
                 <TextBlock Text="{Binding Text[FanChannels]}" FontWeight="SemiBold" />
-                <ListBox x:Name="FanChannelList" ItemsSource="{Binding FanControlChannels}" SelectedItem="{Binding SelectedFanControlChannel, Mode=TwoWay}" MaxHeight="230" Background="Transparent">
+                <ListBox x:Name="FanChannelList" ItemsSource="{Binding FanControlChannels}" SelectedItem="{Binding SelectedFanControlChannel, Mode=TwoWay}" MaxHeight="230" Background="Transparent" BorderThickness="0">
+                    <ListBox.Styles>
+                        <Style Selector="ListBoxItem"><Setter Property="Padding" Value="6,2"/><Setter Property="CornerRadius" Value="6"/><Setter Property="Margin" Value="0,0,0,4"/></Style>
+                        <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource InteractiveBrush}"/></Style>
+                        <Style Selector="ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource AccentDimBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="6"/></Style>
+                    </ListBox.Styles>
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:FanControlChannelItem">
                             <StackPanel Spacing="4" Margin="4,6">
@@ -47,7 +52,7 @@
                 <TextBlock Text="{Binding Text[FanOutputTitle]}" FontSize="18" FontWeight="SemiBold" />
                 <WrapPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding Text[FanFixedDuty]}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                    <NumericUpDown x:Name="FanDutyInput" Value="{Binding FanFixedDuty}" Minimum="40" Maximum="100" Increment="5" Width="130" />
+                    <NumericUpDown x:Name="FanDutyInput" Value="{Binding FanFixedDuty}" Minimum="40" Maximum="100" Increment="5" Width="148" FormatString="0 '%'" />
                     <CheckBox Classes="settings-check" Content="{Binding Text[FanUseCurve]}" IsChecked="{Binding UseFanCurve}" Margin="18,0,0,0" />
                 </WrapPanel>
                 <StackPanel x:Name="FanCurveEditor" IsVisible="{Binding UseFanCurve}" Spacing="10">
@@ -57,8 +62,8 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:FanCurvePreviewPoint">
                                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,16,8">
-                                    <NumericUpDown Value="{Binding Temperature}" Minimum="20" Maximum="90" Width="100" FormatString="0 °C" />
-                                    <NumericUpDown Value="{Binding Duty}" Minimum="40" Maximum="100" Width="100" FormatString="0 '%'" />
+                                    <NumericUpDown Value="{Binding Temperature}" Minimum="20" Maximum="90" Increment="2" Width="126" FormatString="0 °C" />
+                                    <NumericUpDown Value="{Binding Duty}" Minimum="40" Maximum="100" Increment="5" Width="126" FormatString="0 '%'" />
                                 </StackPanel>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>

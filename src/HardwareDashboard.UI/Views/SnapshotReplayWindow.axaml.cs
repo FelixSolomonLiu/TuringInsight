@@ -143,6 +143,15 @@ public partial class SnapshotReplayWindow : Window
 
     private void OnFilterChanged(object? sender, TextChangedEventArgs args) => RenderFrame(_currentIndex);
 
+    private void OnFilterBoxKeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key == Avalonia.Input.Key.Escape && !string.IsNullOrEmpty(FilterBox.Text))
+        {
+            FilterBox.Text = string.Empty;
+            e.Handled = true;
+        }
+    }
+
     private void OnIssuesOnlyChanged(object? sender, RoutedEventArgs args) => RenderFrame(_currentIndex);
 
     private void OnPlayClick(object? sender, RoutedEventArgs args)

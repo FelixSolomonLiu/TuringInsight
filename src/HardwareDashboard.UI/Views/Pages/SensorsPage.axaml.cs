@@ -33,4 +33,32 @@ public partial class SensorsPage : UserControl
             viewModel.SensorProviderFilter = null;
         }
     }
+
+    private void OnSearchBoxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && DataContext is MainViewModel viewModel && !string.IsNullOrEmpty(viewModel.SensorSearchText))
+        {
+            viewModel.SensorSearchText = string.Empty;
+            e.Handled = true;
+        }
+    }
+
+    private void OnAliasBoxKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Enter && viewModel.HasSensorAliasTarget)
+        {
+            viewModel.SaveSensorAliasCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            viewModel.SensorAliasDraft = string.Empty;
+            e.Handled = true;
+        }
+    }
 }

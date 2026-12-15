@@ -273,9 +273,18 @@ public partial class MainViewModel
             QuickOverviewHoverDelayMilliseconds = milliseconds;
     }
 
+    public bool IsQuickOverviewHoverDelay300 => QuickOverviewHoverDelayMilliseconds == 300;
+    public bool IsQuickOverviewHoverDelay600 => QuickOverviewHoverDelayMilliseconds == 600;
+    public bool IsQuickOverviewHoverDelay1000 => QuickOverviewHoverDelayMilliseconds == 1000;
+    public bool IsQuickOverviewHoverDelay1500 => QuickOverviewHoverDelayMilliseconds == 1500;
+
     partial void OnQuickOverviewHoverDelayMillisecondsChanged(int value)
     {
         OnPropertyChanged(nameof(QuickOverviewHoverDelayText));
+        OnPropertyChanged(nameof(IsQuickOverviewHoverDelay300));
+        OnPropertyChanged(nameof(IsQuickOverviewHoverDelay600));
+        OnPropertyChanged(nameof(IsQuickOverviewHoverDelay1000));
+        OnPropertyChanged(nameof(IsQuickOverviewHoverDelay1500));
         PersistQuickOverviewChange();
     }
 

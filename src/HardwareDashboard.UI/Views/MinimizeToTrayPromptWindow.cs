@@ -37,9 +37,9 @@ public sealed class MinimizeToTrayPromptWindow : Window
         {
             Content = text.Get("MinimizePromptRemember"),
             FontSize = 13,
-            Foreground = new SolidColorBrush(Color.Parse("#E8F4F8")),
             Margin = new Thickness(0, 2, 0, 0),
         };
+        _rememberCheckBox.Classes.Add("settings-check");
 
         var trayButton = new Button
         {
@@ -47,12 +47,9 @@ public sealed class MinimizeToTrayPromptWindow : Window
             MinWidth = 128,
             Height = 36,
             Padding = new Thickness(14, 0),
-            Background = new SolidColorBrush(Color.Parse("#50DDF8")),
-            Foreground = new SolidColorBrush(Color.Parse("#061015")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#50DDF8")),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(4),
         };
+        trayButton.Classes.Add("profile");
+        trayButton.Classes.Add("active");
         trayButton.Click += (_, _) => Complete(new MinimizeToTrayPromptResult(
             MinimizeToTrayPromptAction.MinimizeToTray,
             _rememberCheckBox.IsChecked == true));
@@ -63,12 +60,8 @@ public sealed class MinimizeToTrayPromptWindow : Window
             MinWidth = 128,
             Height = 36,
             Padding = new Thickness(14, 0),
-            Background = Brushes.Transparent,
-            Foreground = new SolidColorBrush(Color.Parse("#B8D0D9")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#1B2A33")),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(4),
         };
+        taskbarButton.Classes.Add("profile");
         taskbarButton.Click += (_, _) => Complete(new MinimizeToTrayPromptResult(
             MinimizeToTrayPromptAction.MinimizeToTaskbar,
             _rememberCheckBox.IsChecked == true));
@@ -79,10 +72,8 @@ public sealed class MinimizeToTrayPromptWindow : Window
             MinWidth = 72,
             Height = 36,
             Padding = new Thickness(12, 0),
-            Background = Brushes.Transparent,
-            Foreground = new SolidColorBrush(Color.Parse("#7695A4")),
-            BorderThickness = new Thickness(0),
         };
+        cancelButton.Classes.Add("profile");
         cancelButton.Click += (_, _) => Complete(new MinimizeToTrayPromptResult(
             MinimizeToTrayPromptAction.Cancel,
             false));

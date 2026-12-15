@@ -76,6 +76,9 @@ public sealed partial class SensorReadingItemViewModel : ObservableObject
     private bool _isFavorite;
 
     [ObservableProperty]
+    private bool _isInspected;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayName))]
     [NotifyPropertyChangedFor(nameof(HasAlias))]
     [NotifyPropertyChangedFor(nameof(SensorSecondaryText))]

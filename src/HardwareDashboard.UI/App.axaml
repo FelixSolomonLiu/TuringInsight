@@ -21,6 +21,22 @@
             <SolidColorBrush x:Key="SharedHealthyBrush" Color="#45E6A8" />
             <SolidColorBrush x:Key="SharedWarningBrush" Color="#FFB020" />
             <SolidColorBrush x:Key="SharedCriticalBrush" Color="#FF3B5C" />
+            <!-- Dynamic theme tokens mirrored across MainWindow, Popups/Flyouts, and auxiliary windows -->
+            <SolidColorBrush x:Key="AppBackgroundBrush" Color="#070B0E" />
+            <SolidColorBrush x:Key="SidebarBrush" Color="#080E12" />
+            <SolidColorBrush x:Key="PanelBrush" Color="#0B1217" />
+            <SolidColorBrush x:Key="PanelDeepBrush" Color="#0A1217" />
+            <SolidColorBrush x:Key="PageAltBrush" Color="#0A151A" />
+            <SolidColorBrush x:Key="TableHeaderBrush" Color="#0A171C" />
+            <SolidColorBrush x:Key="InputBrush" Color="#070D10" />
+            <SolidColorBrush x:Key="InteractiveBrush" Color="#0C171D" />
+            <SolidColorBrush x:Key="HairlineBrush" Color="#1B2A33" />
+            <SolidColorBrush x:Key="TextBrush" Color="#E8F4F8" />
+            <SolidColorBrush x:Key="MutedBrush" Color="#9AB3BF" />
+            <SolidColorBrush x:Key="DimBrush" Color="#A0B9C4" />
+            <SolidColorBrush x:Key="AccentBrush" Color="#50DDF8" />
+            <SolidColorBrush x:Key="AccentDimBrush" Color="#153841" />
+            <SolidColorBrush x:Key="ActiveTextBrush" Color="#061014" />
         </ResourceDictionary>
     </Application.Resources>
 

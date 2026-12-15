@@ -221,10 +221,26 @@
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
             <Setter Property="Background" Value="{StaticResource InteractiveBrush}" />
         </Style>
+        <Style Selector="Button.nav:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Background" Value="{StaticResource InteractiveBrush}" />
+        </Style>
+        <Style Selector="Button.nav:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Background" Value="{StaticResource AccentDimBrush}" />
+        </Style>
         <Style Selector="Button.nav.active">
             <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
         </Style>
+        <Style Selector="Button.nav.active /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
         <Style Selector="Button.nav.active:pointerover">
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.nav.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
             <Setter Property="Background" Value="Transparent" />
         </Style>
@@ -235,25 +251,60 @@
         <Style Selector="Button.profile">
             <Setter Property="Height" Value="38" />
             <Setter Property="MinWidth" Value="64" />
-            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Padding" Value="11,0" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" />
+            <Setter Property="Background" Value="{StaticResource InputBrush}" />
+            <Setter Property="BorderBrush" Value="#2D4350" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="CornerRadius" Value="5" />
             <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
             <Setter Property="FontWeight" Value="Medium" />
         </Style>
         <Style Selector="Button.profile:pointerover">
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="Button.profile:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Background" Value="{StaticResource InteractiveBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource DimBrush}" />
+        </Style>
+        <Style Selector="Button.profile:pressed">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="Button.profile:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Background" Value="{StaticResource AccentDimBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
         </Style>
         <Style Selector="Button.profile.active">
             <Setter Property="Foreground" Value="{StaticResource ActiveTextBrush}" />
             <Setter Property="Background" Value="{StaticResource AccentBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+        </Style>
+        <Style Selector="Button.profile.active /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{StaticResource ActiveTextBrush}" />
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+        </Style>
+        <Style Selector="Button.profile.active:pointerover">
+            <Setter Property="Foreground" Value="{StaticResource ActiveTextBrush}" />
+        </Style>
+        <Style Selector="Button.profile.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{StaticResource ActiveTextBrush}" />
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource TextBrush}" />
+            <Setter Property="Opacity" Value="0.93" />
+        </Style>
+        <Style Selector="Button.profile.active:pressed">
+            <Setter Property="Foreground" Value="{StaticResource ActiveTextBrush}" />
+        </Style>
+        <Style Selector="Button.profile.active:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{StaticResource ActiveTextBrush}" />
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Opacity" Value="0.84" />
         </Style>
         <Style Selector="Button.profile:focus-visible, Button.time-range:focus-visible">
             <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
@@ -261,20 +312,29 @@
         </Style>
         <Style Selector="Button.time-range">
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="Height" Value="26" />
+            <Setter Property="Height" Value="28" />
             <Setter Property="Padding" Value="9,0" />
             <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="{StaticResource HairlineBrush}" />
+            <Setter Property="Background" Value="{StaticResource InputBrush}" />
+            <Setter Property="BorderBrush" Value="#2D4350" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="4" />
             <Setter Property="FontSize" Value="{StaticResource TypeBodySize}" />
         </Style>
         <Style Selector="Button.time-range:pointerover">
             <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        </Style>
+        <Style Selector="Button.time-range:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Background" Value="{StaticResource InteractiveBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource DimBrush}" />
         </Style>
         <Style Selector="Button.time-range.active">
+            <Setter Property="Foreground" Value="{StaticResource ActiveTextBrush}" />
+            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+        </Style>
+        <Style Selector="Button.time-range.active /template/ ContentPresenter#PART_ContentPresenter, Button.time-range.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Foreground" Value="{StaticResource ActiveTextBrush}" />
             <Setter Property="Background" Value="{StaticResource AccentBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />

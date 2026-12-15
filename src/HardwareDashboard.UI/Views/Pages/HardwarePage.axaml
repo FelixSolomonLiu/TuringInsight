@@ -48,7 +48,8 @@
                              SelectedItem="{Binding SelectedHardwareGroup, Mode=TwoWay}"
                              Background="Transparent" BorderThickness="0">
                         <ListBox.Styles>
-                            <Style Selector="ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
+                            <Style Selector="ListBoxItem"><Setter Property="Padding" Value="0"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="CornerRadius" Value="6"/></Style>
+                            <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource InteractiveBrush}"/><Setter Property="CornerRadius" Value="6"/></Style>
                             <Style Selector="ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource AccentDimBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="6"/></Style>
                         </ListBox.Styles>
                         <ListBox.ItemTemplate>

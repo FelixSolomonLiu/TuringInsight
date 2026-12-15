@@ -759,6 +759,11 @@ public sealed class UiTextCatalog : INotifyPropertyChanged
             ["ThermalPowerSummary"] = ("实测热功耗", "Measured Thermal Power"),
             ["PerformanceDiskRwChartTitle"] = ("磁盘读写趋势 (实线读 / 虚线写)", "Disk Read / Write (Solid R / Dashed W)"),
             ["PerformanceNetRwChartTitle"] = ("网络上下行趋势 (实线收 / 虚线发)", "Network Down / Up (Solid Rx / Dashed Tx)"),
+            ["GameHudDevicesGroup"] = ("监控硬件对象", "TARGET HARDWARE"),
+            ["GameHudDimensionsGroup"] = ("硬件指标维度", "METRIC DIMENSIONS"),
+            ["GameHudPresetMinimal"] = ("电竞极简", "Minimal"),
+            ["GameHudPresetCore"] = ("均衡推荐", "Recommended"),
+            ["GameHudPresetFull"] = ("全量展开", "Select All"),
         };
 
     public UiLanguage Language { get; private set; } = UiLanguage.Chinese;

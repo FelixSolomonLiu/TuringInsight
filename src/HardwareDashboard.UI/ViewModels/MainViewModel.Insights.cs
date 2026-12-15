@@ -722,8 +722,14 @@ public partial class MainViewModel
     private void InspectSensor(SensorReadingItemViewModel? sensor)
     {
         InspectedSensor = sensor;
+        foreach (var item in AllSensorReadings)
+        {
+            item.IsInspected = sensor is not null && string.Equals(item.Id, sensor.Id, StringComparison.Ordinal);
+        }
+
         if (sensor is not null)
         {
+            sensor.IsInspected = true;
             BeginSensorAliasEdit(sensor);
         }
 
@@ -1031,6 +1037,7 @@ public partial class MainViewModel
                 string.Equals(s.Id, InspectedSensor.Id, StringComparison.Ordinal));
             if (refreshed is not null)
             {
+                refreshed.IsInspected = true;
                 InspectedSensor = refreshed;
             }
         }

@@ -328,9 +328,15 @@ public partial class MainWindow : Window
 
         foreach (var (resourceKey, colorText) in colors)
         {
+            var parsed = Color.Parse(colorText);
             if (Resources[resourceKey] is SolidColorBrush brush)
             {
-                brush.Color = Color.Parse(colorText);
+                brush.Color = parsed;
+            }
+
+            if (Avalonia.Application.Current?.Resources[resourceKey] is SolidColorBrush appBrush)
+            {
+                appBrush.Color = parsed;
             }
         }
 

@@ -46,14 +46,20 @@
       <Setter Property="Padding" Value="8,5" />
       <Setter Property="FontSize" Value="{StaticResource TypeMetadataSize}" />
     </Style>
-    <Style Selector="Button.quickAction:pointerover">
+    <Style Selector="Button.quickAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="#233A46" />
       <Setter Property="BorderBrush" Value="#57717E" />
+      <Setter Property="Foreground" Value="{StaticResource QuickText}" />
     </Style>
     <Style Selector="Button.quickAction.active">
-      <Setter Property="Background" Value="#50DDF8" />
-      <Setter Property="Foreground" Value="#061117" />
-      <Setter Property="BorderBrush" Value="#50DDF8" />
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource ActiveTextBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.quickAction.active /template/ ContentPresenter#PART_ContentPresenter, Button.quickAction.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource ActiveTextBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
     </Style>
     <Style Selector="Button.quickClose">
       <Setter Property="Width" Value="30" />

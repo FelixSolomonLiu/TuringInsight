@@ -16,9 +16,13 @@ public partial class SettingsPage : UserControl
         SettingsContentScroll.Offset = default;
     }
 
-    private void OnPreferenceMenuClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    private void OnProfileProcessKeyDown(object? sender, Avalonia.Input.KeyEventArgs e)
     {
-        if (sender is Button button) button.Flyout?.ShowAt(button);
+        if (e.Key == Avalonia.Input.Key.Enter && DataContext is MainViewModel viewModel)
+        {
+            viewModel.SaveGameHudProcessProfileCommand.Execute(null);
+            e.Handled = true;
+        }
     }
 
     private async void OnImportConfigurationBackupClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)

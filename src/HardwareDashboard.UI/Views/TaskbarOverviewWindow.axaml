@@ -42,10 +42,23 @@
       <Setter Property="HorizontalAlignment" Value="Stretch" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
+    <Style Selector="Button.flyoutAction:pointerover">
+      <Setter Property="Foreground" Value="{StaticResource FlyoutText}" />
+    </Style>
+    <Style Selector="Button.flyoutAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#20425B" />
+      <Setter Property="BorderBrush" Value="#5587A6" />
+      <Setter Property="Foreground" Value="{StaticResource FlyoutText}" />
+    </Style>
     <Style Selector="Button.flyoutAction.active">
-      <Setter Property="Background" Value="#50DDF8" />
-      <Setter Property="Foreground" Value="#061014" />
-      <Setter Property="BorderBrush" Value="#50DDF8" />
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource ActiveTextBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.flyoutAction.active /template/ ContentPresenter#PART_ContentPresenter, Button.flyoutAction.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource ActiveTextBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
     </Style>
     <Style Selector="Button.flyoutAction TextBlock">
       <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
@@ -141,8 +154,8 @@
       <StackPanel Grid.Row="4" Spacing="8">
         <TextBlock Text="{Binding Text[TaskbarQuickControls]}" Classes="label" FontWeight="SemiBold" />
         <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="8">
-          <Button Classes="flyoutAction" Classes.active="{Binding GameHudEnabled}" Command="{Binding ShowGameHudCommand}"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="flyoutIcon" Data="{StaticResource IconGamepad}" /><TextBlock Text="{Binding Text[TaskbarToggleHud]}" /></StackPanel></Button>
-          <Button Grid.Column="1" Classes="flyoutAction" Command="{Binding ToggleNotificationPauseCommand}"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="flyoutIcon" Data="{StaticResource IconBell}" /><TextBlock Text="{Binding NotificationPauseToggleText}" /></StackPanel></Button>
+          <Button Classes="flyoutAction" Classes.active="{Binding GameHudEnabled}" Command="{Binding ToggleGameHudCommand}"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="flyoutIcon" Data="{StaticResource IconGamepad}" /><TextBlock Text="{Binding Text[TaskbarToggleHud]}" /></StackPanel></Button>
+          <Button Grid.Column="1" Classes="flyoutAction" Classes.active="{Binding DesktopNotificationsPaused}" Command="{Binding ToggleNotificationPauseCommand}"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="flyoutIcon" Data="{StaticResource IconBell}" /><TextBlock Text="{Binding NotificationPauseToggleText}" /></StackPanel></Button>
           <Button Grid.Row="1" Classes="flyoutAction" Command="{Binding AcknowledgeActiveAlertsCommand}"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="flyoutIcon" Data="{StaticResource IconHealthy}" /><TextBlock Text="{Binding Text[AlertAcknowledge]}" /></StackPanel></Button>
           <Button Grid.Row="1" Grid.Column="1" Classes="flyoutAction" Click="OnOpenEdgeClicked"><StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="flyoutIcon" Data="{StaticResource IconDesktop}" /><TextBlock Text="{Binding Text[QuickOverviewOpen]}" /></StackPanel></Button>
         </Grid>
