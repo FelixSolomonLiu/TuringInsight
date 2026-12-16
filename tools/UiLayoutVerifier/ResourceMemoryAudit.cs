@@ -13,7 +13,7 @@ using HardwareDashboard.UI.Views.Pages;
 
 internal static class ResourceMemoryAudit
 {
-    public static void VerifyFontLoadingInFreshProcess(string output)
+    public static void VerifyInFreshProcess(string output, string check)
     {
         var start = new ProcessStartInfo(Environment.ProcessPath!)
         {
@@ -24,19 +24,19 @@ internal static class ResourceMemoryAudit
         };
         if (string.Equals(Path.GetFileNameWithoutExtension(Environment.ProcessPath), "dotnet", StringComparison.OrdinalIgnoreCase))
             start.ArgumentList.Add(typeof(ResourceMemoryAudit).Assembly.Location);
-        start.ArgumentList.Add("--font-memory-check");
+        start.ArgumentList.Add(check);
         start.ArgumentList.Add(output);
-        using var child = Process.Start(start) ?? throw new InvalidOperationException("Could not start the font resource probe.");
+        using var child = Process.Start(start) ?? throw new InvalidOperationException("Could not start the resource probe.");
         var stdout = child.StandardOutput.ReadToEndAsync();
         var stderr = child.StandardError.ReadToEndAsync();
         if (!child.WaitForExit(30000))
         {
             child.Kill(entireProcessTree: true);
-            throw new InvalidOperationException("Font resource probe timed out.");
+            throw new InvalidOperationException($"Resource probe timed out: {check}.");
         }
         Console.Write(stdout.GetAwaiter().GetResult());
         if (child.ExitCode != 0)
-            throw new InvalidOperationException("Font resource probe failed: " + stderr.GetAwaiter().GetResult());
+            throw new InvalidOperationException($"Resource probe failed ({check}): " + stderr.GetAwaiter().GetResult());
     }
     public static void VerifyFonts(string output)
     {

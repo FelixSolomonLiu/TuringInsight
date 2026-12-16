@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Collections.ObjectModel;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Threading;
@@ -1503,35 +1504,39 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         $"{VisibleSensorReadings.Count} / {AllSensorReadings.Count} SENSORS";
 
     private readonly Dictionary<string, SensorDisplayGroup> _sensorDisplayGroups = new(StringComparer.Ordinal);
+    private readonly ObservableCollection<SensorDisplayGroup> _visibleSensorDisplayGroups = new();
+    private readonly Dictionary<string, SensorReadingItemViewModel> _sensorItemsById = new(StringComparer.Ordinal);
 
-    public IReadOnlyList<SensorDisplayGroup> SensorDisplayGroups => VisibleSensorReadings
-        .GroupBy(static sensor => sensor.DeviceKind)
-        .Select(group =>
+    public IReadOnlyList<SensorDisplayGroup> SensorDisplayGroups
+    {
+        get
         {
-            var items = group.ToArray();
-            if (!_sensorDisplayGroups.TryGetValue(group.Key, out var existing))
+            var desired = new List<SensorDisplayGroup>();
+            foreach (var group in VisibleSensorReadings.GroupBy(static sensor => sensor.DeviceKind))
             {
-                existing = new SensorDisplayGroup(group.Key, items);
-                _sensorDisplayGroups.Add(group.Key, existing);
+                if (!_sensorDisplayGroups.TryGetValue(group.Key, out var existing))
+                {
+                    existing = new SensorDisplayGroup(group.Key, group.ToArray());
+                    _sensorDisplayGroups.Add(group.Key, existing);
+                }
+                else existing.Items = group.ToArray();
+                existing.DisplayName = group.Key switch
+                {
+                    "COOLINGDEVICE" or "FANCONTROLLER" => Text.Get("SensorCooling"),
+                    "CPU" => "CPU", "GPU" => "GPU",
+                    "MEMORY" => Text.Get("SensorMemory"), "STORAGE" => Text.Get("SensorStorage"),
+                    "NETWORK" => Text.Get("SensorNetwork"), "MOTHERBOARD" => Text.Get("SensorMotherboard"),
+                    "BATTERY" or "POWERSUPPLY" => Text.Get("SensorBattery"),
+                    _ => group.Key,
+                };
+                desired.Add(existing);
             }
-            else
-            {
-                existing.Items = items;
-            }
-            existing.DisplayName = group.Key switch
-            {
-                "COOLINGDEVICE" or "FANCONTROLLER" => Text.Get("SensorCooling"),
-                "CPU" => "CPU",
-                "GPU" => "GPU",
-                "MEMORY" => Text.Get("SensorMemory"),
-                "STORAGE" => Text.Get("SensorStorage"),
-                "NETWORK" => Text.Get("SensorNetwork"),
-                "MOTHERBOARD" => Text.Get("SensorMotherboard"),
-                "BATTERY" or "POWERSUPPLY" => Text.Get("SensorBattery"),
-                _ => group.Key,
-            };
-            return existing;
-        }).ToArray();
+            foreach (var hidden in _sensorDisplayGroups.Values.Where(group => !desired.Contains(group)))
+                hidden.Items = Array.Empty<SensorReadingItemViewModel>();
+            StableCollection.Update(_visibleSensorDisplayGroups, desired);
+            return _visibleSensorDisplayGroups;
+        }
+    }
 
     public bool HasVisibleSensors => VisibleSensorReadings.Count > 0;
 
@@ -2617,6 +2622,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private void NotifyLanguageChanged()
     {
+        OnPropertyChanged(nameof(SensorDisplayGroups));
         OnPropertyChanged(nameof(GameSessionSummaryText));
         OnPropertyChanged(nameof(Text));
         OnPropertyChanged(nameof(QuickOverviewHotkeyStatusText));
@@ -4103,24 +4109,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         HardwareDevices = snapshot.Devices
             .Select(static device => HardwareDeviceItemViewModel.From(device))
             .ToArray();
-        var devicesById = snapshot.Devices.ToDictionary(static device => device.Id, StringComparer.Ordinal);
-        var readingsById = snapshot.Readings.ToDictionary(
-            static reading => reading.SensorId,
-            StringComparer.Ordinal);
-        AllSensorReadings = snapshot.Sensors
-            .Where(sensor => devicesById.ContainsKey(sensor.DeviceId) && readingsById.ContainsKey(sensor.Id))
-            .Select(sensor => SensorReadingItemViewModel.From(
-                sensor,
-                readingsById[sensor.Id],
-                devicesById[sensor.DeviceId],
-                _favoriteSensorIds.Contains(sensor.Id),
-                _sensorAliases.GetValueOrDefault(sensor.Id)))
-            .OrderByDescending(static sensor => sensor.IsFavorite)
-            .ThenBy(static sensor => sensor.DeviceKind, StringComparer.Ordinal)
-            .ThenBy(static sensor => sensor.DeviceName, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(static sensor => sensor.SensorName, StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-        UpdateSensorFilter();
+        UpdateSensorReadings(snapshot);
         UpdateInsights(snapshot);
         _ = PersistSnapshotHistoryAsync(snapshot);
 
@@ -4621,10 +4610,37 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         _ => category.ToString(),
     };
 
+    private void UpdateSensorReadings(HardwareSnapshot snapshot)
+    {
+        var devices = snapshot.Devices.ToDictionary(static device => device.Id, StringComparer.Ordinal);
+        var readings = snapshot.Readings.ToDictionary(static reading => reading.SensorId, StringComparer.Ordinal);
+        var active = new HashSet<string>(StringComparer.Ordinal);
+        var rows = new List<SensorReadingItemViewModel>(snapshot.Sensors.Count);
+        foreach (var sensor in snapshot.Sensors)
+        {
+            if (!devices.TryGetValue(sensor.DeviceId, out var device) || !readings.TryGetValue(sensor.Id, out var reading)) continue;
+            active.Add(sensor.Id);
+            var favorite = _favoriteSensorIds.Contains(sensor.Id);
+            var alias = _sensorAliases.GetValueOrDefault(sensor.Id);
+            if (!_sensorItemsById.TryGetValue(sensor.Id, out var item) || !item.MatchesMetadata(sensor, device))
+                _sensorItemsById[sensor.Id] = item = SensorReadingItemViewModel.From(sensor, reading, device, favorite, alias);
+            else item.UpdateReading(reading, favorite, alias);
+            rows.Add(item);
+        }
+        foreach (var removed in _sensorItemsById.Keys.Where(id => !active.Contains(id)).ToArray())
+            _sensorItemsById.Remove(removed);
+        var ordered = rows.OrderByDescending(static item => item.IsFavorite)
+            .ThenBy(static item => item.DeviceKind, StringComparer.Ordinal)
+            .ThenBy(static item => item.DeviceName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(static item => item.SensorName, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (!AllSensorReadings.SequenceEqual(ordered)) AllSensorReadings = ordered;
+        UpdateSensorFilter();
+    }
+
     private void UpdateSensorFilter()
     {
         var query = SensorSearchText.Trim();
-        VisibleSensorReadings = AllSensorReadings
+        var visible = AllSensorReadings
             .Where(sensor => !ShowFavoriteSensorsOnly || sensor.IsFavorite)
             .Where(sensor => !ShowSensorIssuesOnly || !sensor.IsGood)
             .Where(sensor => !ShowGoodSensorsOnly || sensor.IsGood)
@@ -4650,6 +4666,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             .ThenBy(static sensor => sensor.DeviceName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(static sensor => sensor.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+        if (!VisibleSensorReadings.SequenceEqual(visible)) VisibleSensorReadings = visible;
     }
 
     private void ApplyAliasToCurrentItems(string sensorId, string alias)
@@ -5675,6 +5692,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private string FormatCustomAlertTransition(SensorAlertTransition transition)
     {
+        if (!double.IsFinite(transition.Value))
+            return IsEnglishLanguage
+                ? $"{transition.DisplayName} reading unavailable; custom alert evaluation paused."
+                : $"{transition.DisplayName} 读数不可用，自定义告警评估已暂停。";
         if (transition.CurrentSeverity == SensorAlertSeverity.None)
         {
             return IsEnglishLanguage
@@ -6018,7 +6039,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private void RaiseDesktopAlertNotification(SensorAlertTransition transition)
     {
-        if (transition.PreviousWasAcknowledged ||
+        if (!double.IsFinite(transition.Value) ||
+            transition.PreviousWasAcknowledged ||
             !DesktopNotificationsEnabled ||
             DesktopNotificationsPaused)
         {

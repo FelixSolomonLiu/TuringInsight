@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private bool _placementRestored;
     private MainViewModel? _themeViewModel;
     private string? _loadedPage;
+    private WindowState _lastNonMinimizedState = WindowState.Normal;
     private readonly DispatcherTimer _placementSaveTimer;
 
     private static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Themes =
@@ -139,8 +140,9 @@ public partial class MainWindow : Window
 
     public void ShowFromTray()
     {
+        var restoreState = _lastNonMinimizedState;
         Show();
-        WindowState = WindowState.Normal;
+        WindowState = restoreState;
         Activate();
     }
 
@@ -239,6 +241,8 @@ public partial class MainWindow : Window
 
     private void OnWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
+        if (args.Property == WindowStateProperty && WindowState != WindowState.Minimized && !_minimizePromptInFlight)
+            _lastNonMinimizedState = WindowState;
         if (args.Property == WidthProperty ||
             args.Property == HeightProperty ||
             args.Property == WindowStateProperty)
@@ -269,6 +273,7 @@ public partial class MainWindow : Window
                         {
                             WindowState = WindowState.Minimized;
                         }
+                        else WindowState = _lastNonMinimizedState;
                     }
                     catch (Exception exception)
                     {

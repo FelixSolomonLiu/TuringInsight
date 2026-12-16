@@ -1030,17 +1030,7 @@ public partial class MainViewModel
         GpuEngineDecodeTrendPoints = ToGapAwareSeriesPoints(_gpuEngineDecodeHistory, 100d);
         GpuEngineEncodeTrendPoints = ToGapAwareSeriesPoints(_gpuEngineEncodeHistory, 100d);
 
-        // Keep inspected sensor fresh
-        if (InspectedSensor is not null)
-        {
-            var refreshed = AllSensorReadings.FirstOrDefault(s =>
-                string.Equals(s.Id, InspectedSensor.Id, StringComparison.Ordinal));
-            if (refreshed is not null)
-            {
-                refreshed.IsInspected = true;
-                InspectedSensor = refreshed;
-            }
-        }
+        RefreshInspectedSensor();
 
         UpdateProviderHealthRows(snapshot);
         UpdateCpuCoreLoads(snapshot);
@@ -1051,6 +1041,20 @@ public partial class MainViewModel
         UpdatePerformanceWindowStats();
         UpdateSelectedHardwareLiveHealth();
         NotifyInsightsProperties();
+    }
+
+    private void RefreshInspectedSensor()
+    {
+        if (InspectedSensor is null) return;
+        var refreshed = AllSensorReadings.FirstOrDefault(sensor => sensor.Id == InspectedSensor.Id);
+        if (refreshed is not null)
+        {
+            refreshed.IsInspected = true;
+            InspectedSensor = refreshed;
+        }
+        else InspectedSensor.MarkUnavailable(IsEnglishLanguage
+            ? $"Sensor disconnected. Last sample: {InspectedSensor.SampledAtText}."
+            : $"传感器已断开。最后采样：{InspectedSensor.SampledAtText}。");
     }
 
     private void UpdateProviderHealthRows(HardwareSnapshot snapshot)
@@ -1448,12 +1452,17 @@ public partial class MainViewModel
                 accentKey: "memory"));
         }
 
-        // Per-drive real temperatures from catalog (shows EVERY SSD independently with real NVMe warning/critical limits!)
+        // Catalog temperatures retain their device semantics; a distance to a limit is not an absolute temperature.
         var driveZonesAdded = 0;
         foreach (var sensor in snapshot.Sensors)
         {
             if (sensor.Kind != SensorKind.Temperature ||
+                sensor.Unit != SensorUnit.Celsius ||
                 !sensor.Id.Contains("/catalog/", StringComparison.OrdinalIgnoreCase) ||
+                sensor.Name.Contains("Distance", StringComparison.OrdinalIgnoreCase) ||
+                sensor.Name.Contains("TjMax", StringComparison.OrdinalIgnoreCase) ||
+                sensor.Name.Contains("Tjunction", StringComparison.OrdinalIgnoreCase) ||
+                sensor.Name.Contains("Thermal Margin", StringComparison.OrdinalIgnoreCase) ||
                 sensor.Name.Contains("Warning", StringComparison.OrdinalIgnoreCase) ||
                 sensor.Name.Contains("Critical", StringComparison.OrdinalIgnoreCase))
             {
@@ -1468,10 +1477,21 @@ public partial class MainViewModel
                 continue;
             }
 
-            var deviceName = devicesById.TryGetValue(sensor.DeviceId, out var dev) ? dev.Name : sensor.Name;
-            var warn = warningThresholds.TryGetValue(sensor.DeviceId, out var w) ? w : 70d;
-            var crit = criticalThresholds.TryGetValue(sensor.DeviceId, out var c) ? c : 80d;
-            var hasHwLimit = warningThresholds.ContainsKey(sensor.DeviceId);
+            if (!devicesById.TryGetValue(sensor.DeviceId, out var dev) || zones.Any(zone => zone.SensorId == sensor.Id)) continue;
+            var deviceName = dev.Name;
+            var (accent, fallbackWarning, fallbackCritical) = dev.Kind switch
+            {
+                HardwareDeviceKind.Cpu => ("cpu", 90d, 100d),
+                HardwareDeviceKind.Gpu => ("gpu", 83d, 93d),
+                HardwareDeviceKind.Memory => ("memory", 70d, 85d),
+                HardwareDeviceKind.Storage => ("storage", 70d, 80d),
+                _ => ("other", 70d, 80d),
+            };
+            var hasWarning = warningThresholds.TryGetValue(sensor.DeviceId, out var w);
+            var hasCritical = criticalThresholds.TryGetValue(sensor.DeviceId, out var c);
+            var hasHwLimit = hasWarning && hasCritical && w > 0 && c > w;
+            var warn = hasHwLimit ? w : fallbackWarning;
+            var crit = hasHwLimit ? c : fallbackCritical;
 
             zones.Add(BuildThermalZone(
                 sensor.Id,
@@ -1481,8 +1501,8 @@ public partial class MainViewModel
                 warn,
                 crit,
                 isHardwareLimit: hasHwLimit,
-                accentKey: "storage"));
-            driveZonesAdded++;
+                accentKey: accent));
+            if (dev.Kind == HardwareDeviceKind.Storage) driveZonesAdded++;
         }
 
         if (driveZonesAdded == 0 && IsStorageTemperatureAvailable)
@@ -1529,7 +1549,7 @@ public partial class MainViewModel
         var margin = Math.Max(0d, warnLimit - temp);
         var limitTag = isHardwareLimit
             ? (IsEnglishLanguage ? $"HW Warn {warnLimit:0}°C / Crit {critLimit:0}°C" : $"硬件告警 {warnLimit:0}°C · 临界 {critLimit:0}°C")
-            : (IsEnglishLanguage ? $"Ref {warnLimit:0}°C" : $"参考线 {warnLimit:0}°C");
+            : (IsEnglishLanguage ? $"Ref warn {warnLimit:0}°C / crit {critLimit:0}°C" : $"参考预警 {warnLimit:0}°C · 临界 {critLimit:0}°C");
         var headroom = IsEnglishLanguage
             ? $"{margin:0}°C headroom"
             : $"余量 {margin:0}°C";
@@ -1542,8 +1562,8 @@ public partial class MainViewModel
             $"{temp:0}°C",
             headroom,
             limitTag,
-            temp >= warnLimit - 8d && temp < warnLimit,
-            temp >= warnLimit,
+            temp >= warnLimit && temp < critLimit,
+            temp >= critLimit,
             accentKey);
     }
 

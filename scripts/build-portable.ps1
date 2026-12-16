@@ -76,6 +76,23 @@ if ($LASTEXITCODE -ne 0) {
     throw "Agent publish failed with exit code $LASTEXITCODE."
 }
 
+# The verifier host and the packaged runtime can differ. Check each self-contained
+# payload's generated runtime configuration, rather than assuming the SDK pin won.
+$runtimeManifest = foreach ($runtime in @(
+    @{ Executable = 'TuringInsight.exe'; Config = 'src\HardwareDashboard.UI\bin\Release\net10.0-windows10.0.17763.0\win-x64\TuringInsight.runtimeconfig.json' },
+    @{ Executable = 'TuringInsight.Overlay.exe'; Config = 'src\HardwareDashboard.Overlay\bin\Release\net10.0-windows10.0.17763.0\win-x64\TuringInsight.Overlay.runtimeconfig.json' },
+    @{ Executable = 'TuringInsight.Agent.exe'; Config = 'src\HardwareDashboard.Agent\bin\Release\net10.0\win-x64\TuringInsight.Agent.runtimeconfig.json' }
+)) {
+    $runtimeOptions = (Get-Content -Raw -LiteralPath (Join-Path $repositoryRoot $runtime.Config) | ConvertFrom-Json).runtimeOptions
+    $frameworks = @($runtimeOptions.includedFrameworks)
+    $core = @($frameworks | Where-Object name -eq 'Microsoft.NETCore.App')
+    if ($core.Count -ne 1 -or [version]$core[0].version -lt [version]'10.0.16') {
+        throw "$($runtime.Executable) does not bundle a runtime containing the COM wrapper fix."
+    }
+    [pscustomobject]@{ Executable = $runtime.Executable; IncludedFrameworks = $frameworks }
+}
+$runtimeManifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $payload 'RUNTIME_MANIFEST.json') -Encoding utf8
+
 $payloadDocuments = @(
     @{ Source = 'src\HardwareDashboard.UI\Assets\turing-insight-logo.svg'; Destination = 'BRAND\logo.svg' },
     @{ Source = 'src\HardwareDashboard.UI\Assets\turing-insight-logo-tray.svg'; Destination = 'BRAND\logo-tray.svg' },
@@ -116,7 +133,7 @@ if ($IncludeReviewEvidence) {
     foreach ($reviewFile in @('ThermalPage-1440x900-zh.png', 'ThermalTrends-1440x900-zh.png', 'ThermalTrends-1080x680-en.png', 'fan-control-report.json', 'fan-control-1440-zh.png', 'fan-control-1080-en.png', 'font-report.json', 'report.json', 'pages-report.json', 'quick-overview-report.json', 'quick-overview-a-zh.png', 'quick-overview-a-en.png', 'quick-overview-b-zh.png', 'quick-overview-b-en.png', 'taskbar-overview-zh.png', 'taskbar-overview-en.png', 'overview-1440x900-zh.png', 'overview-1080x680-en.png', 'SensorsPage-1080x680-en.png', 'SettingsPage-1080x680-en.png', 'PerformancePage-1440x900-en.png')) {
         Copy-Item -LiteralPath (Join-Path $uiReview $reviewFile) -Destination (Join-Path $uiReviewPayload $reviewFile)
     }
-    foreach ($memoryReport in @('font-memory-report.json', 'page-memory-report.json')) {
+    foreach ($memoryReport in @('font-memory-report.json', 'page-memory-report.json', 'sensor-refresh-memory-report.json', 'com-wrapper-memory-report.json')) {
         Copy-Item -LiteralPath (Join-Path $uiReview $memoryReport) -Destination (Join-Path $uiReviewPayload $memoryReport)
     }
     Copy-Item -LiteralPath (Join-Path $repositoryRoot 'docs\ui-layout-verification.md') -Destination (Join-Path $uiReviewPayload 'README.md')

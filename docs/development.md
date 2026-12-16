@@ -4,12 +4,14 @@
 
 ## 环境准备
 
-安装 .NET 10 SDK，然后确认：
+安装 global.json 锁定的 .NET SDK 10.0.405（或同功能带的更新补丁），然后确认：
 
 ```powershell
 dotnet --info
 dotnet --list-sdks
 ```
+
+r169 使用包含 COM 包装对象诊断登记去重修复的 .NET 10.0.16。`TargetLatestRuntimePatch` 启用最新补丁选择；便携构建会逐一验证三份自包含 EXE 的 includedFrameworks，并生成 `RUNTIME_MANIFEST.json`，防止只更新测试宿主却仍分发旧运行时。不要通过禁用调试器或无障碍功能规避这个问题。回归证据见 [r169 执行记录](r169-execution-status.md)。
 
 Windows 可使用 PowerShell 7 或系统 PowerShell；Linux/macOS 可将同样的 `dotnet` 命令放入 shell 执行。仓库的 `NuGet.config` 仅声明 nuget.org。
 

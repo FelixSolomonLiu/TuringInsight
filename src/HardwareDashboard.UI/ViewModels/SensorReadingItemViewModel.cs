@@ -6,7 +6,9 @@ namespace HardwareDashboard.UI.ViewModels;
 
 public sealed partial class SensorReadingItemViewModel : ObservableObject
 {
-    private readonly string _baseSearchIndex;
+    private string _baseSearchIndex;
+    private readonly SensorUnit _unit;
+    private readonly string _deviceId;
 
     private SensorReadingItemViewModel(
         string deviceKind,
@@ -21,42 +23,46 @@ public sealed partial class SensorReadingItemViewModel : ObservableObject
         string id,
         string sourceDetail,
         string searchIndex,
-        bool isGood,
-        bool isProblem,
         bool isFavorite,
-        string aliasText)
+        string aliasText,
+        SensorUnit unit,
+        string deviceId)
     {
         DeviceKind = deviceKind;
         DeviceName = deviceName;
         SensorKind = sensorKind;
         SensorName = sensorName;
-        ValueText = valueText;
+        _valueText = valueText;
         UnitText = unitText;
-        Quality = quality;
+        _quality = quality;
         Provider = provider;
-        SampledAtText = sampledAtText;
+        _sampledAtText = sampledAtText;
         Id = id;
-        SourceDetail = sourceDetail;
+        _sourceDetail = sourceDetail;
         _baseSearchIndex = searchIndex;
-        IsGood = isGood;
-        IsProblem = isProblem;
         _isFavorite = isFavorite;
         _aliasText = aliasText;
+        _unit = unit;
+        _deviceId = deviceId;
     }
 
     public string DeviceKind { get; }
     public string DeviceName { get; }
     public string SensorKind { get; }
     public string SensorName { get; }
-    public string ValueText { get; }
     public string UnitText { get; }
-    public string Quality { get; }
     public string Provider { get; }
-    public string SampledAtText { get; }
     public string Id { get; }
-    public string SourceDetail { get; }
-    public bool IsGood { get; }
-    public bool IsProblem { get; }
+    [ObservableProperty] private string _valueText;
+    [ObservableProperty] private string _sampledAtText;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SearchIndex))]
+    private string _sourceDetail;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsGood), nameof(IsProblem), nameof(IsEstimated), nameof(IsStale), nameof(IsUnavailable), nameof(IsError), nameof(IsWarningQuality), nameof(IsErrorQuality))]
+    private string _quality;
+    public bool IsGood => Quality == "GOOD";
+    public bool IsProblem => IsStale || IsUnavailable || IsError;
     public bool IsEstimated => Quality == "ESTIMATED";
     public bool IsStale => Quality == "STALE";
     public bool IsUnavailable => Quality == "UNAVAILABLE";
@@ -94,6 +100,37 @@ public sealed partial class SensorReadingItemViewModel : ObservableObject
     public string SensorSecondaryText => HasAlias ? SensorName : SensorKind;
 
     public string SearchIndex => string.Concat(_baseSearchIndex, " ", AliasText);
+
+    public bool MatchesMetadata(SensorDescriptor sensor, HardwareDevice device) =>
+        Id == sensor.Id && _deviceId == device.Id && _unit == sensor.Unit && SensorName == sensor.Name &&
+        DeviceName == device.Name && DeviceKind == device.Kind.ToString().ToUpperInvariant() &&
+        SensorKind == sensor.Kind.ToString() && Provider == device.ProviderId.ToUpperInvariant();
+
+    /// <summary>Keep row identity and bindings while updating the current reading.</summary>
+    public void UpdateReading(SensorReading reading, bool favorite, string? alias)
+    {
+        if (reading.SensorId != Id) throw new ArgumentException("The reading belongs to a different sensor.", nameof(reading));
+        ValueText = reading.Value is { } value ? FormatValue(value, _unit) : "--";
+        Quality = reading.Quality.ToString().ToUpperInvariant();
+        SampledAtText = reading.SampledAt.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture);
+        SetSourceDetail(string.IsNullOrWhiteSpace(reading.Diagnostic) ? "Read-only provider reading" : reading.Diagnostic);
+        IsFavorite = favorite;
+        AliasText = alias ?? string.Empty;
+    }
+
+    public void MarkUnavailable(string diagnostic)
+    {
+        ValueText = "--";
+        Quality = "UNAVAILABLE";
+        SetSourceDetail(diagnostic);
+    }
+
+    private void SetSourceDetail(string detail)
+    {
+        if (SourceDetail == detail) return;
+        _baseSearchIndex = string.Join(' ', DeviceKind, DeviceName, SensorName, SensorKind, _unit, Provider, Id, detail);
+        SourceDetail = detail;
+    }
 
     public static SensorReadingItemViewModel From(
         SensorDescriptor sensor,
@@ -137,10 +174,10 @@ public sealed partial class SensorReadingItemViewModel : ObservableObject
             sensor.Id,
             sourceDetail,
             searchIndex,
-            reading.Quality is SensorQuality.Good,
-            reading.Quality is SensorQuality.Stale or SensorQuality.Unavailable or SensorQuality.Error,
             isFavorite,
-            alias ?? string.Empty);
+            alias ?? string.Empty,
+            sensor.Unit,
+            device.Id);
     }
 
     private static string FormatValue(double value, SensorUnit unit) => unit switch

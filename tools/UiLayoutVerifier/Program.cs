@@ -22,7 +22,23 @@ using HardwareDashboard.UI.Views.Pages;
 using Path = System.IO.Path;
 
 // Render the actual product controls, using explicitly labelled layout fixtures.
-// No MainViewModel, hardware providers, Agent, user settings or tray are started.
+// No production MainViewModel constructor, providers, Agent, user settings, or tray are started.
+if (args.Length > 0 && args[0] == "--com-wrapper-memory-check")
+{
+    Directory.CreateDirectory(args[1]);
+    ComWrapperMemoryAudit.Verify(args[1]);
+    return 0;
+}
+if (args.Length > 0 && args[0] == "--sensor-refresh-check")
+{
+    AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().WithInterFont()
+        .With(HardwareDashboard.Overlay.TypographyConfiguration.CreateFontOptions())
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+        .SetupWithoutStarting();
+    Directory.CreateDirectory(args[1]);
+    SensorRefreshMemoryAudit.Verify(args[1], args.Contains("--force-rebuild"));
+    return 0;
+}
 if (args.Length > 0 && args[0] == "--font-memory-check")
 {
     AppBuilder.Configure<ResourceProbeApp>().UseSkia().UseHarfBuzz().WithInterFont()
@@ -35,7 +51,8 @@ if (args.Length > 0 && args[0] == "--font-memory-check")
 var repository = Path.GetFullPath(args.Length > 0 ? args[0] : ".");
 var output = Path.GetFullPath(args.Length > 1 ? args[1] : Path.Combine(repository, "outputs", "ui-layout-review"));
 Directory.CreateDirectory(output);
-ResourceMemoryAudit.VerifyFontLoadingInFreshProcess(output);
+ResourceMemoryAudit.VerifyInFreshProcess(output, "--font-memory-check");
+ResourceMemoryAudit.VerifyInFreshProcess(output, "--com-wrapper-memory-check");
 AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().WithInterFont()
     .With(HardwareDashboard.Overlay.TypographyConfiguration.CreateFontOptions())
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
@@ -61,6 +78,7 @@ File.WriteAllText(Path.Combine(output, "font-report.json"), JsonSerializer.Seria
 
 var results = new List<object>();
 ResourceMemoryAudit.VerifyPageLifetimes(output);
+SensorRefreshMemoryAudit.Verify(output);
 var failures = new List<string>();
 var sizes = new[] { (1080, 680), (1280, 720), (1440, 900), (1920, 1080), (2560, 1380) };
 foreach (var english in new[] { false, true })

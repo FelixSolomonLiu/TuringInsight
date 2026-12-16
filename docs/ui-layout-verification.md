@@ -1,16 +1,20 @@
 # 八页布局渲染验证
 
-## r168 当前检查范围
+## r169 当前检查范围
 
 当前使用项目引用的 Avalonia 12.1.3 渲染。检查共 98 个布局案例：总览 10、其他页面与散热趋势子页面 80、快捷总览 4、风扇控制 4。页面覆盖中英文及 1080×680、1280×720、1440×900、1920×1080、2560×1380 五种尺寸。
 
-散热监控的实时温区与温度趋势/风扇分别渲染、检查和截图。运行 `scripts/verify-ui-layout.ps1 -Revision r168`，输出为 `outputs/r168-ui-review`。便携运行文件夹的 `UI_REVIEW` 包含代表图与报告。以下 r45 记录保留为早期验收说明。
+散热监控的实时温区与温度趋势/风扇分别渲染、检查和截图。运行 `scripts/verify-ui-layout.ps1 -Revision r169`，输出为 `outputs/r169-ui-review`。便携运行文件夹的 `UI_REVIEW` 包含代表图与报告。以下 r45 记录保留为早期验收说明。
 
 r168 另有两个资源回归检查：独立冷进程加载产品数字字体三种字重，防止连带载入中文字体集合；实际 MainWindow 启动仅创建一个页面，遍历八页后检查旧页面弱引用全部释放。分别生成 `font-memory-report.json`、`page-memory-report.json`。布局审查通过 `MainWindow.ShowPage` 进入实际页面，不再依赖预先构建全部隐藏页面。
 
+r169 增加实际传感器页 173 行、120 次更新的控件身份和托管保留内存检查，输出 `sensor-refresh-memory-report.json`。它调用真实 `UpdateSensorReadings` 路径，检查读数更新不会重建行、分组或可视控件。`--sensor-refresh-check <输出目录> --force-rebuild` 是故意重新创建行的负例，必须失败。
+
+另一冷进程执行 100 万次平衡的 COM 接口获取/释放，输出 `com-wrapper-memory-report.json`；旧 .NET 10.0.11 保留约 8 MiB，新 .NET 10.0.16 保留约 152 字节。该检查防止运行时缺陷回归。测试内的 GC 仅用于测量，产品没有增加强制 GC 或清空工作集行为。窗口恢复检查还覆盖普通/最大化状态。
+
 ## 检查对象
 
-验证程序加载产品实际的 MainWindow 和全部八个页面，通过 Avalonia 12.1.1、Skia 和本机字体渲染控件。它不创建 MainViewModel，不启动硬件 Provider、Agent、托盘，也不读写用户配置。窗口位置文件写入本次 outputs 审阅目录的 state 子目录。
+验证程序加载产品实际的 MainWindow 和全部八个页面，通过 Avalonia 12.1.3、Skia 和本机字体渲染控件。传感器资源检查仅初始化 MainViewModel 的展示状态，不运行其生产构造函数；它不启动硬件 Provider、Agent、托盘，也不读写用户配置。窗口位置文件写入本次 outputs 审阅目录的 state 子目录。
 
 截图顶部标明“排版测试样本”。100.0%、999.9 MiB/s、128.0 GiB 等是排版压力样本，不是电脑的实测读数。生产程序仍使用原有遥测绑定。
 
