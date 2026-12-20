@@ -34,14 +34,14 @@ Write-Output "Actual-control UI layout gate passed: $reportPath"
 
 $pagesReportPath = Join-Path $reviewDirectory 'pages-report.json'
 $pagesReport = Get-Content -Raw -LiteralPath $pagesReportPath | ConvertFrom-Json
-if (-not $pagesReport.passed -or @($pagesReport.results).Count -ne 80 -or @($pagesReport.failures).Count -ne 0) {
+if (-not $pagesReport.passed -or @($pagesReport.results).Count -ne 90 -or @($pagesReport.failures).Count -ne 0) {
     throw "Full-page rendering report is incomplete or failed: $pagesReportPath"
 }
 foreach ($result in $pagesReport.results) {
     if (-not $result.detectsClipping -or -not $result.resizeRoundTripPassed -or @($result.errors).Count -ne 0) {
         throw "Full-page rendering case failed: $($result.name)"
     }
-    if ($result.name -match '^(SensorsPage|HardwarePage|HistoryAlertsPage)-' -and $result.templateRows -eq 0) {
+    if ($result.name -match '^(SensorsPage|HardwarePage|HistoryAlertsPage|SettingsEnvironment)-' -and $result.templateRows -eq 0) {
         throw "Data-template page was tested without populated rows: $($result.name)"
     }
 }

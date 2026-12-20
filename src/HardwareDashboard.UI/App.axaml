@@ -21,6 +21,9 @@
             <SolidColorBrush x:Key="SharedHealthyBrush" Color="#45E6A8" />
             <SolidColorBrush x:Key="SharedWarningBrush" Color="#FFB020" />
             <SolidColorBrush x:Key="SharedCriticalBrush" Color="#FF3B5C" />
+            <SolidColorBrush x:Key="SuccessBrush" Color="#45E6A8" />
+            <SolidColorBrush x:Key="WarningBrush" Color="#FFB020" />
+            <SolidColorBrush x:Key="ErrorBrush" Color="#FF3B5C" />
             <!-- Dynamic theme tokens mirrored across MainWindow, Popups/Flyouts, and auxiliary windows -->
             <SolidColorBrush x:Key="AppBackgroundBrush" Color="#070B0E" />
             <SolidColorBrush x:Key="SidebarBrush" Color="#080E12" />

@@ -67,7 +67,10 @@
                 <TextBlock x:Name="ThermalNoZonesFallback" Text="{Binding Text[ThermalNoLiveZones]}" IsVisible="{Binding HasNoLiveThermalZones}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
 
                 <Border IsVisible="{Binding HasThermalUnavailableZones}" Background="{StaticResource PageAltBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,7">
-                    <TextBlock Text="{Binding ThermalUnavailableZonesText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <TextBlock Text="{Binding ThermalUnavailableZonesText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <Button Grid.Column="1" Content="{Binding Text[OpenEnvironmentCheck]}" Classes="profile" Command="{Binding OpenEnvironmentSettingsCommand}" VerticalAlignment="Center" />
+                    </Grid>
                 </Border>
             </StackPanel>
         </Border>

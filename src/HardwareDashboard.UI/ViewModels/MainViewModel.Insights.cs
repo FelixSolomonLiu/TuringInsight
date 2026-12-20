@@ -685,7 +685,7 @@ public partial class MainViewModel
     [RelayCommand]
     private void SelectSettingsTab(string? tab)
     {
-        SelectedSettingsTab = tab is "Sampling" or "QuickOverview" or "GameHud" ? tab : "General";
+        SelectedSettingsTab = tab is "Sampling" or "QuickOverview" or "GameHud" or "Environment" ? tab : "General";
     }
 
     [RelayCommand]
@@ -904,6 +904,11 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(IsSettingsTabSampling));
         OnPropertyChanged(nameof(IsSettingsTabQuickOverview));
         OnPropertyChanged(nameof(IsSettingsTabGameHud));
+        OnPropertyChanged(nameof(IsSettingsTabEnvironment));
+        if (value == "Environment")
+        {
+            EnsureEnvironmentChecksLoadedOnSettingsVisit();
+        }
     }
 
     partial void OnSelectedAlertSeverityFilterChanged(string value)

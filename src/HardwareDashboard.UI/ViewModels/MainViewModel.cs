@@ -2053,6 +2053,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             _ = RefreshPersistentHistoryViewAsync(refreshCatalog: true);
             _ = LoadPersistentAlertEventsAsync();
         }
+        else if (IsSettingsPage)
+        {
+            EnsureEnvironmentChecksLoadedOnSettingsVisit();
+        }
     }
 
     partial void OnCpuUsageChanged(double value)
@@ -2654,6 +2658,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CpuTemperatureAvailabilityText));
         OnPropertyChanged(nameof(LocalSensorAccessStatusText));
         OnPropertyChanged(nameof(LocalSensorAccessDetailText));
+        RefreshEnvironmentLanguage();
         if (_latestSystemInventory is not null)
         {
             RefreshHardwareGroups(_latestSystemInventory);

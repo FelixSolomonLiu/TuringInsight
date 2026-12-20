@@ -103,6 +103,7 @@
                             <WrapPanel Grid.Column="2">
                                 <Button Content="{Binding AgentIpcToggleText}" Classes="profile" IsEnabled="{Binding IsAgentIpcSupported}" Command="{Binding ToggleAgentIpcCommand}" Margin="0,0,7,4" />
                                 <Button Content="{Binding Text[RetryAgentElevation]}" Classes="profile" IsEnabled="{Binding CanRequestElevatedAgent}" Command="{Binding RequestElevatedAgentCommand}" Margin="0,0,7,4" />
+                                <Button Content="{Binding Text[OpenEnvironmentCheck]}" Classes="profile" Command="{Binding OpenEnvironmentSettingsCommand}" Margin="0,0,7,4" />
                             </WrapPanel>
                         </controls:SettingsRowPanel>
                     </StackPanel>

@@ -26,7 +26,7 @@ internal static class PageLayoutAudit
     {
         var results = new List<object>();
         var failures = new List<string>();
-        var names = new[] { "PerformancePage", "ThermalPage", "ThermalTrends", "HardwarePage", "SensorsPage", "CapabilitiesPage", "HistoryAlertsPage", "SettingsPage" };
+        var names = new[] { "PerformancePage", "ThermalPage", "ThermalTrends", "HardwarePage", "SensorsPage", "CapabilitiesPage", "HistoryAlertsPage", "SettingsPage", "SettingsEnvironment" };
         foreach (var name in names)
         {
             foreach (var english in new[] { false, true })
@@ -35,7 +35,7 @@ internal static class PageLayoutAudit
                 {
                     var caseName = $"{name}-{width}x{height}-{(english ? "en" : "zh")}";
                     var window = new MainWindow { WindowPlacementStore = new WindowPlacementStore(Path.Combine(output, "state", caseName + ".json")) };
-                    var pageType = name == "ThermalTrends" ? "ThermalPage" : name;
+                    var pageType = name == "ThermalTrends" ? "ThermalPage" : name == "SettingsEnvironment" ? "SettingsPage" : name;
                     window.ShowPage(pageType == "HistoryAlertsPage" ? "History" : pageType.Replace("Page", ""));
                     var pages = window.GetLogicalDescendants().OfType<UserControl>().Where(control => control.GetType().Namespace == typeof(OverviewPage).Namespace).ToArray();
                     var page = pages.Single(control => control.GetType().Name == pageType);
@@ -54,6 +54,12 @@ internal static class PageLayoutAudit
                         page.FindControl<Button>("ThermalZonesTab")!.Classes.Set("active", name == "ThermalPage");
                         page.FindControl<Button>("ThermalTrendsTab")!.Classes.Set("active", name == "ThermalTrends");
                         page.FindControl<Button>("ThermalControlTab")!.Classes.Set("active", false);
+                    }
+                    else if (page is SettingsPage)
+                    {
+                        var isEnv = name == "SettingsEnvironment";
+                        page.FindControl<Border>("SettingsGeneralPanel")!.IsVisible = !isEnv;
+                        page.FindControl<Border>("SettingsEnvironmentPanel")!.IsVisible = isEnv;
                     }
                     window.Show();
                     window.Width = width;
@@ -89,7 +95,7 @@ internal static class PageLayoutAudit
                         }
                     }
                     var texts = VisibleTexts(page);
-                    if (name is "SettingsPage" or "SensorsPage" or "CapabilitiesPage" or "HardwarePage" or "HistoryAlertsPage" &&
+                    if (name is "SettingsPage" or "SettingsEnvironment" or "SensorsPage" or "CapabilitiesPage" or "HardwarePage" or "HistoryAlertsPage" &&
                         texts.Any(text => text.FontSize < 10))
                     {
                         errors.Add("Dense page contains visible text smaller than 10 px.");
@@ -348,6 +354,9 @@ internal static class PageLayoutAudit
             ["FanControlReadinessText"] = english ? "No verified fan-control provider for this model" : "此机型暂无已验证的风扇控制后端",
             ["FanControlDriverText"] = english ? "PawnIO not detected · firmware remains in control" : "未检测到 PawnIO · 风扇仍由固件控制",
             ["AlertRuleStatusSummaryText"] = english ? "EXISTING RULE  ·  NOT MUTED  ·  1 RULES" : "已加载现有规则  ·  未静音  ·  1 RULES",
+            ["EnvironmentSummaryCountsText"] = english ? "11 Ready  ·  2 Missing / Action Needed  ·  1 Optional" : "11 项已就绪  ·  2 项缺失/受限  ·  1 项可选未开启",
+            ["EnvironmentCausalHeadlineText"] = english ? "[PawnIO Signed Driver (missing/blocked)] -> Affects: CPU package temp, motherboard SuperIO temps/fans" : "检测到以下缺失或权限限制会导致对应数据无法获取：【PawnIO 签名硬件底层访问驱动（未就绪）】→ 影响：CPU 封装温度、主板芯片与风扇",
+            ["EnvironmentLastCheckedText"] = english ? "Checked 12:00:00" : "最近检测 12:00:00",
         };
         string Resolve(string? binding)
         {
@@ -419,7 +428,9 @@ internal static class PageLayoutAudit
                 sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasNoStorageDriveTelemetry}" ||
                 sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasNoLiveThermalZones}" ||
                 sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasNoSavedAlertRules}" ||
-                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasHistoryRangeError}")
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasHistoryRangeError}" ||
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasNoFilteredEnvironmentItems}" ||
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasEnvironmentOperationBanner}")
             {
                 texts[index].IsVisible = false;
             }
@@ -513,6 +524,7 @@ internal static class PageLayoutAudit
             page.FindControl<Border>("SettingsSamplingPanel")!.IsVisible = false;
             page.FindControl<Border>("SettingsQuickOverviewPanel")!.IsVisible = false;
             page.FindControl<Border>("SettingsGameHudPanel")!.IsVisible = false;
+            page.FindControl<Border>("SettingsEnvironmentPanel")!.IsVisible = false;
         }
 
         window.FindControl<TextBlock>("PageTitle")!.Text = catalogue.Get(titleKey);
@@ -596,6 +608,10 @@ internal static class PageLayoutAudit
                 "{Binding PersistentHistorySensors}" => new[] { new PersistentHistorySensorItemViewModel("fixture/temp", "CPU Package Temperature", "CPU Package Temperature", "CPU", SensorUnit.Celsius, "°C", DateTimeOffset.UtcNow) },
                 "{Binding SavedAlertRuleItems}" => new[] { new SavedAlertRuleItemViewModel("fixture/temp", "CPU Package Temperature", english ? "> Warn 80 °C / Crit 90 °C" : "高于 警告 80 °C · 严重 90 °C", english ? "ACTIVE" : "监控中") },
                 "{Binding FanCurvePreview.Points}" => new FanCurvePreviewModel().Points,
+                "{Binding EnvironmentCompanionItems}" => EnvironmentFixtures(english, EnvironmentCheckCategory.Companion),
+                "{Binding EnvironmentDriverItems}" => EnvironmentFixtures(english, EnvironmentCheckCategory.Drivers),
+                "{Binding EnvironmentPermissionItems}" => EnvironmentFixtures(english, EnvironmentCheckCategory.Permissions),
+                "{Binding EnvironmentOptionalItems}" => EnvironmentFixtures(english, EnvironmentCheckCategory.Optional),
                 _ => throw new InvalidOperationException("Unknown fixture collection: " + elements[index].Attribute("ItemsSource")!.Value),
             };
             controls[index].IsVisible = true;
@@ -626,6 +642,40 @@ internal static class PageLayoutAudit
         new(english ? "Bluetooth" : "蓝牙", [new("Bluetooth fixture", "Status: OK", false)], HardwareInventoryCategory.Bluetooth),
         new(english ? "USB controllers" : "USB 控制器", [new("USB controller fixture", "Status: OK", false)], HardwareInventoryCategory.UsbController),
     ];
+
+    private static EnvironmentCheckItemViewModel[] EnvironmentFixtures(bool english, EnvironmentCheckCategory category)
+    {
+        var catalogue = new UiTextCatalog();
+        catalogue.SetLanguage(english ? UiLanguage.English : UiLanguage.Chinese);
+        var entries = category switch
+        {
+            EnvironmentCheckCategory.Companion => new[]
+            {
+                new EnvironmentCheckEntry("companion-presentmon", category, EnvironmentItemHealth.Ready, "Intel PresentMon 2.6.0 逐帧采集器", "Intel PresentMon 2.6.0 ETW Frame Monitor", "已就绪 · SHA-256 官方校验通过", "Ready · Official SHA-256 verified", "DX11/DX12/Vulkan 游戏真实 FPS 与 1% Low", "Real DX11/12/Vulkan game FPS and 1% Low", EnvironmentActionKind.None, "presentmon-2.6.0"),
+            },
+            EnvironmentCheckCategory.Drivers => new[]
+            {
+                new EnvironmentCheckEntry("driver-pawnio", category, EnvironmentItemHealth.ActionRequired, "PawnIO 签名硬件底层访问驱动", "PawnIO Signed Hardware-Access Driver", "未安装 · 未检测到 PawnIO 服务", "Not detected · PawnIO service is absent", "CPU 封装温度、主板 SuperIO 温度/风扇与主板调速", "CPU package temp, motherboard SuperIO temps/fans, and fan control", EnvironmentActionKind.DirectDownload, "pawnio-setup", "https://pawnio.eu/"),
+            },
+            EnvironmentCheckCategory.Permissions => new[]
+            {
+                new EnvironmentCheckEntry("perm-presentmon-etw", category, EnvironmentItemHealth.ActionRequired, "Performance Log Users 帧率采集权限组", "Performance Log Users ETW Frame-Capture Group", "当前账户尚未加入权限组", "Current account is not in Performance Log Users", "非管理员模式下无注入采集游戏真实 FPS", "Non-admin injection-free game FPS capture", EnvironmentActionKind.GrantPresentMonAccess),
+            },
+            _ => new[]
+            {
+                new EnvironmentCheckEntry("optional-lhm-loopback", category, EnvironmentItemHealth.OptionalInactive, "外部 LibreHardwareMonitor 回环源", "External LibreHardwareMonitor Loopback", "未运行（可选后备）", "Inactive (optional fallback)", "免装驱动同步最多 1,024 个只读传感器", "Optional loopback fallback for up to 1,024 sensors", EnvironmentActionKind.DirectDownload, "lhm-0.9.6"),
+            },
+        };
+        return entries.Select(entry => new EnvironmentCheckItemViewModel(
+            entry,
+            catalogue,
+            static _ => Task.CompletedTask,
+            static _ => { },
+            static _ => { },
+            static _ => { },
+            static _ => { },
+            static _ => { })).ToArray();
+    }
 
     private static SensorReadingItemViewModel[] SensorFixtures()
     {

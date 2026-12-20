@@ -52,4 +52,33 @@ public partial class SettingsPage : UserControl
             await viewModel.ImportConfigurationBackupAsync(path);
         }
     }
+
+    private async void OnImportEnvironmentFileClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel ||
+            sender is not Control { DataContext: EnvironmentCheckItemViewModel item } ||
+            item.DownloadSpec is not { } spec ||
+            TopLevel.GetTopLevel(this)?.StorageProvider is not { CanOpen: true } storageProvider)
+        {
+            return;
+        }
+
+        var files = await storageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = item.IsEnglish ? $"Select {spec.FileName}" : $"选择本地文件：{spec.FileName}",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType(spec.FileName)
+                {
+                    Patterns = [spec.FileName, "*.exe", "*.zip"],
+                },
+            ],
+        });
+        var path = files.Count == 1 ? files[0].TryGetLocalPath() : null;
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            await viewModel.ImportEnvironmentDependencyFileAsync(item, path);
+        }
+    }
 }
