@@ -18,21 +18,38 @@ public sealed record PersistentHistorySensorItemViewModel(
 
     public static PersistentHistorySensorItemViewModel From(
         TelemetryHistorySensorInfo sensor,
-        IReadOnlyDictionary<string, string>? aliases = null)
+        IReadOnlyDictionary<string, string>? aliases = null,
+        bool isEnglish = true)
     {
         ArgumentNullException.ThrowIfNull(sensor);
-        var displayName = aliases?.GetValueOrDefault(sensor.SensorId);
+        var alias = aliases?.GetValueOrDefault(sensor.SensorId);
+        var displayName = !string.IsNullOrWhiteSpace(alias)
+            ? alias
+            : (isEnglish ? sensor.SensorName : SensorReadingItemViewModel.LocalizeCommonSensorName(sensor.SensorName));
+        var deviceName = isEnglish
+            ? sensor.DeviceName
+            : LocalizeCommonDeviceName(sensor.DeviceName);
         return new PersistentHistorySensorItemViewModel(
             sensor.SensorId,
-            string.IsNullOrWhiteSpace(displayName) ? sensor.SensorName : displayName,
+            displayName,
             sensor.SensorName,
-            sensor.DeviceName,
+            deviceName,
             sensor.Unit,
-            UnitTextFor(sensor.Unit),
+            UnitTextFor(sensor.Unit, isEnglish),
             sensor.LastSeen);
     }
 
-    private static string UnitTextFor(SensorUnit unit) => unit switch
+    private static string LocalizeCommonDeviceName(string raw) => raw switch
+    {
+        "System CPU" => "系统处理器",
+        "System Memory" => "系统内存",
+        "System Storage" => "系统磁盘",
+        "System Network" => "系统网络",
+        "Local cooling sensors" => "本机散热传感器",
+        _ => raw,
+    };
+
+    private static string UnitTextFor(SensorUnit unit, bool isEnglish = true) => unit switch
     {
         SensorUnit.Celsius => "°C",
         SensorUnit.Percent => "%",
@@ -45,6 +62,6 @@ public sealed record PersistentHistorySensorItemViewModel(
         SensorUnit.Byte => "B",
         SensorUnit.BytePerSecond => "B/s",
         SensorUnit.MegaTransfersPerSecond => "MT/s",
-        _ => "VALUE",
+        _ => isEnglish ? "VALUE" : "数值",
     };
 }

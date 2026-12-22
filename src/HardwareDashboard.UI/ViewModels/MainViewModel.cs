@@ -389,7 +389,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private string _persistentHistorySeriesStatus = "WAITING";
 
     [ObservableProperty]
-    private string _persistentHistoryPointCountText = "0 POINTS";
+    private string _persistentHistoryPointCountText = "采样 0 点";
 
     [ObservableProperty]
     private string _persistentHistoryMinimumText = "--";
@@ -404,7 +404,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private string _persistentHistoryEndText = "NOW";
 
     [ObservableProperty]
-    private string _persistentHistoryExportText = "NOT EXPORTED";
+    private string _persistentHistoryExportText = "";
 
     [ObservableProperty]
     private bool _historyMaintenanceBusy;
@@ -552,11 +552,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         "captured_at,cpu_utilization_percent,gpu_utilization_percent\n";
 
     [ObservableProperty]
-    private string _csvPreviewStatusText = "NOT PREPARED";
+    private string _csvPreviewStatusText = "";
 
     [ObservableProperty]
     private string _settingsPersistenceState = "DEFAULT";
 
+    private long _totalSampleFramesObserved;
+    private int _telemetryGapCount;
+    private string _lastUnavailableReadingSampleNames = string.Empty;
     [ObservableProperty]
     private string _telemetryContinuityState = "WAITING";
 
@@ -946,17 +949,23 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public string CpuCoolingFanRpmText => IsCurrentReading(_activeCpuFanSensorId)
         ? $"{CpuFanRpm:0} RPM"
-        : "-- RPM";
+        : (IsCurrentReading(_activeChassisFanSensorId) && FrontIntakeFanRpm > 0
+            ? (IsEnglishLanguage ? $"MB {FrontIntakeFanRpm:0}" : $"主板 {FrontIntakeFanRpm:0}")
+            : "-- RPM");
 
     public bool IsCpuCoolingFanRpmAvailable => IsCurrentReading(_activeCpuFanSensorId);
 
     public string CpuCoolingFanTooltipText => IsCurrentReading(RuntimeLenovoLegionTelemetryProvider.CpuFanRpmSensorId)
-        ? "LENOVO CPU FAN · FIRMWARE READ ONLY"
+        ? (IsEnglishLanguage ? "LENOVO CPU FAN · FIRMWARE READ ONLY" : "联想固件 CPU 风扇 · 只读")
         : IsCurrentReading(RuntimeLibreHardwareMonitorProvider.CpuFanSensorId)
-        ? "CPU_FAN · LHM DIRECT READ ONLY"
+        ? (IsEnglishLanguage ? "CPU_FAN · LHM DIRECT READ ONLY" : "主板认证 CPU_FAN · 内置只读直采")
         : IsCurrentReading(LibreHardwareMonitorLoopbackProvider.CpuFanSensorId)
-        ? "CPU_FAN · LHM LOOPBACK READ ONLY"
-        : AdvancedCpuSensorUnavailableHint;
+        ? (IsEnglishLanguage ? "CPU_FAN · LHM LOOPBACK READ ONLY" : "主板认证 CPU_FAN · LHM 回环只读")
+        : (IsCurrentReading(_activeChassisFanSensorId) && FrontIntakeFanRpm > 0
+            ? (IsEnglishLanguage
+                ? $"Motherboard SuperIO did not expose a dedicated CPU_FAN label; showing active motherboard fan ({FrontIntakeFanRpm:0} RPM)."
+                : $"主板未单独标记 CPU_FAN 针脚；此处提示已检出的主板转速传感器（{FrontIntakeFanRpm:0} RPM，详见散热监控页）。")
+            : AdvancedCpuSensorUnavailableHint);
 
     public string CpuPowerTooltipText => IsCurrentReading(RuntimeLibreHardwareMonitorProvider.CpuPowerSensorId)
         || IsCurrentReading(RuntimeProcessorClockTelemetryProvider.CpuPackagePowerSensorId)
@@ -1105,8 +1114,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public bool IsGpuFanPercentAvailable => IsCurrentReading(GpuFanPercentSensorId);
 
     public string GpuFanDutyText => IsGpuFanPercentAvailable
-        ? $"DRIVER DUTY / {GpuFanPercent}%"
-        : "RPM ONLY / DUTY --";
+        ? (IsEnglishLanguage ? $"DRIVER DUTY / {GpuFanPercent}%" : $"驱动占空比 {GpuFanPercent}%")
+        : (IsEnglishLanguage ? "RPM ONLY / DUTY --" : "仅转速");
 
     public string GpuMemoryUsageText =>
         IsCurrentReading(GpuDedicatedMemoryUsageSensorId) &&
@@ -1500,8 +1509,44 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public bool IsSettingsPage => SelectedPage == "Settings";
 
-    public string VisibleSensorCountText =>
-        $"{VisibleSensorReadings.Count} / {AllSensorReadings.Count} SENSORS";
+    public IReadOnlyList<string> SensorProviderFilterOptions =>
+        new[] { Text.Get("SensorAll") }.Concat(SensorProviderOptions).ToArray();
+
+    public int SensorProviderFilterIndex
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(SensorProviderFilter))
+            {
+                return 0;
+            }
+
+            for (var i = 0; i < SensorProviderOptions.Count; i++)
+            {
+                if (string.Equals(SensorProviderOptions[i], SensorProviderFilter, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i + 1;
+                }
+            }
+
+            return 0;
+        }
+        set
+        {
+            if (value <= 0 || value - 1 >= SensorProviderOptions.Count)
+            {
+                SensorProviderFilter = null;
+            }
+            else
+            {
+                SensorProviderFilter = SensorProviderOptions[value - 1];
+            }
+        }
+    }
+
+    public string VisibleSensorCountText => IsEnglishLanguage
+        ? $"{VisibleSensorReadings.Count} / {AllSensorReadings.Count} SENSORS"
+        : $"{VisibleSensorReadings.Count} / {AllSensorReadings.Count} 项传感器";
 
     private readonly Dictionary<string, SensorDisplayGroup> _sensorDisplayGroups = new(StringComparer.Ordinal);
     private readonly ObservableCollection<SensorDisplayGroup> _visibleSensorDisplayGroups = new();
@@ -1545,7 +1590,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public string LhmCatalogCountText =>
         $"{AllSensorReadings.Count(sensor => string.Equals(sensor.Provider, "LHM-LOOPBACK", StringComparison.Ordinal))} LHM RAW";
 
-    public string FavoriteSensorCountText => $"{_favoriteSensorIds.Count} FAVORITES";
+    public string FavoriteSensorCountText => IsEnglishLanguage
+        ? $"{_favoriteSensorIds.Count} FAVORITES"
+        : $"已收藏 {_favoriteSensorIds.Count}";
 
     public IReadOnlyList<SensorReadingItemViewModel> FavoriteSensorReadings =>
         AllSensorReadings.Where(static sensor => sensor.IsFavorite).Take(6).ToArray();
@@ -1584,6 +1631,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         _ => IsEnglishLanguage ? "READY · ORIGINAL FILES ARE NEVER DELETED" : "就绪 · 原始文件不会被删除",
     };
 
+    public bool IsPersistentHistoryFifteenMinutes => SelectedPersistentHistoryRange == "15M";
     public bool IsPersistentHistoryOneHour => SelectedPersistentHistoryRange == "1H";
     public bool IsPersistentHistoryOneDay => SelectedPersistentHistoryRange == "24H";
     public bool IsPersistentHistorySevenDays => SelectedPersistentHistoryRange == "7D";
@@ -1596,11 +1644,22 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public bool HasAlertRuleTarget => SelectedPersistentHistorySensor is not null;
     public bool IsAlertRuleAbove => AlertRuleDirection == "Above";
     public bool IsAlertRuleBelow => AlertRuleDirection == "Below";
-    public string AlertRuleCountText => $"{_alertRules.Count} RULES";
+    public string AlertRuleCountText => IsEnglishLanguage
+        ? $"{_alertRules.Count} RULE(S)"
+        : $"{_alertRules.Count} 条规则";
     public string ActiveCustomAlertCountText => $"{_lastCustomActiveAlerts.Count} CUSTOM ACTIVE";
     public string AlertRuleTargetText => SelectedPersistentHistorySensor?.SelectorText ??
         Text.Get("PersistentHistoryNoSensor");
     public string AlertRuleUnitText => SelectedPersistentHistorySensor?.UnitText ?? "--";
+    public string AlertWarningThresholdLabelText => HasAlertRuleTarget && AlertRuleUnitText is not ("--" or "VALUE" or "数值")
+        ? $"{Text.Get("AlertWarningThreshold")} ({AlertRuleUnitText})"
+        : Text.Get("AlertWarningThreshold");
+    public string AlertCriticalThresholdLabelText => HasAlertRuleTarget && AlertRuleUnitText is not ("--" or "VALUE" or "数值")
+        ? $"{Text.Get("AlertCriticalThreshold")} ({AlertRuleUnitText})"
+        : Text.Get("AlertCriticalThreshold");
+    public string AlertHysteresisLabelText => HasAlertRuleTarget && AlertRuleUnitText is not ("--" or "VALUE" or "数值")
+        ? $"{Text.Get("AlertHysteresis")} ({AlertRuleUnitText})"
+        : Text.Get("AlertHysteresis");
     public string AlertRuleMuteText
     {
         get
@@ -1719,21 +1778,51 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public string ConfigurationBackupStatusText => ConfigurationBackupState switch
     {
-        "SAVED" => IsEnglishLanguage ? "BACKUP SAVED LOCALLY" : "备份已保存到本机",
-        "RESTORED" => IsEnglishLanguage ? "LATEST BACKUP RESTORED" : "已恢复最新备份",
-        "IMPORTED" => IsEnglishLanguage ? "SELECTED BACKUP RESTORED" : "已恢复所选备份",
+        "SAVED" => IsEnglishLanguage ? "BACKUP SAVED LOCALLY" : "备份已保存到本机文档目录",
+        "RESTORED" => IsEnglishLanguage ? "LATEST BACKUP RESTORED" : "已恢复最新本机备份",
+        "IMPORTED" => IsEnglishLanguage ? "SELECTED BACKUP RESTORED" : "已恢复所选备份文件",
         "RESET" => IsEnglishLanguage ? "SAFE DEFAULTS APPLIED" : "已应用安全默认设置",
         "WORKING" => IsEnglishLanguage ? "WORKING..." : "正在处理…",
         "ERROR" => IsEnglishLanguage ? "BACKUP OR RESTORE FAILED" : "备份或恢复失败",
-        _ => IsEnglishLanguage ? "LOCAL RECOVERY POINTS" : "本机恢复点",
+        _ => BuildDefaultBackupSummaryText(),
     };
+
+    private string BuildDefaultBackupSummaryText()
+    {
+        try
+        {
+            var dir = _configurationBackupService.DirectoryPath;
+            if (Directory.Exists(dir))
+            {
+                var latest = Directory.EnumerateFiles(dir, "*.json")
+                    .Select(static p => new FileInfo(p))
+                    .OrderByDescending(static f => f.LastWriteTimeUtc)
+                    .FirstOrDefault();
+                if (latest is not null)
+                {
+                    return IsEnglishLanguage
+                        ? $"Latest backup: {latest.LastWriteTime:yyyy-MM-dd HH:mm} · Documents\\TuringInsight\\Backups"
+                        : $"最近备份：{latest.LastWriteTime:yyyy-MM-dd HH:mm} · 文档\\TuringInsight\\Backups";
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        return IsEnglishLanguage
+            ? "No backup created yet · saved locally to Documents\\TuringInsight\\Backups"
+            : "尚未创建备份 · 默认保存至本机「文档\\TuringInsight\\Backups」";
+    }
 
     public string TelemetryContinuityStatusText => TelemetryContinuityState switch
     {
-        "CONTINUOUS" => IsEnglishLanguage ? "CONTINUOUS SAMPLING" : "采样连续",
+        "CONTINUOUS" => IsEnglishLanguage
+            ? $"Continuous · {_totalSampleFramesObserved:N0} frames sampled · {_telemetryGapCount} gap(s)"
+            : $"连续正常 · 本次会话已采集 {_totalSampleFramesObserved:N0} 帧 · 睡眠/跳变间隙 {_telemetryGapCount} 次",
         "RESUMED" => IsEnglishLanguage
-            ? $"RESUMED AFTER {FormatTelemetryGap()} GAP"
-            : $"已从 {FormatTelemetryGap()} 数据间隙恢复",
+            ? $"Resumed after {FormatTelemetryGap()} gap ({_telemetryGapCount} total) · {_totalSampleFramesObserved:N0} frames"
+            : $"已从 {FormatTelemetryGap()} 数据间隙恢复（累计 {_telemetryGapCount} 次）· 已采集 {_totalSampleFramesObserved:N0} 帧",
         "CLOCK RESET" => IsEnglishLanguage ? "SOURCE CLOCK RESET" : "来源时钟已重置",
         _ => IsEnglishLanguage ? "WAITING FOR BASELINE" : "等待采样基线",
     };
@@ -1953,8 +2042,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         ? "ENABLED / DEMO ONLY"
         : "DISABLED / REAL ONLY";
 
-    public string HistoryCapacityRuntimeText =>
-        $"{_runtimeSettings.HistoryCapacity} POINTS";
+    public string HistoryCapacityRuntimeText => IsEnglishLanguage
+        ? $"Live trend buffer {_runtimeSettings.HistoryCapacity} points · SQLite retains 30 days"
+        : $"实时曲线缓存 {_runtimeSettings.HistoryCapacity} 个采样点 · 长期历史由 SQLite 自动保留 30 天";
 
     public string HistoryMaximumClockText =>
         $"{(int)_runtimeSettings.HistoryWindow.TotalMinutes:00}:00";
@@ -2331,6 +2421,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     partial void OnFrontIntakeFanRpmChanged(int value)
     {
         OnPropertyChanged(nameof(FrontIntakeFanText));
+        OnPropertyChanged(nameof(CpuCoolingFanRpmText));
+        OnPropertyChanged(nameof(CpuCoolingFanTooltipText));
     }
 
     partial void OnCpuFanRpmChanged(int value)
@@ -2338,6 +2430,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CpuCoolingFanRpmText));
         OnPropertyChanged(nameof(IsCpuCoolingFanRpmAvailable));
         OnPropertyChanged(nameof(ShowQuickOverviewCpuFan));
+        OnPropertyChanged(nameof(ShowQuickOverviewCpuCoreLoad));
         OnPropertyChanged(nameof(CpuCoolingFanTooltipText));
         NotifyGameHudHardwareValues();
     }
@@ -2357,6 +2450,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsAlertCritical));
         OnPropertyChanged(nameof(QuickOverviewAlertStateText));
         OnPropertyChanged(nameof(IsQuickOverviewAlertActionAvailable));
+        OnPropertyChanged(nameof(TaskbarAcknowledgeAlertsText));
     }
 
     partial void OnSettingsPersistenceStateChanged(string value) =>
@@ -2492,7 +2586,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     partial void OnSensorSearchTextChanged(string value) => UpdateSensorFilter();
     partial void OnSensorQualityFilterIndexChanged(int value) => UpdateSensorFilter();
-    partial void OnSensorProviderFilterChanged(string? value) => UpdateSensorFilter();
+    partial void OnSensorProviderFilterChanged(string? value)
+    {
+        OnPropertyChanged(nameof(SensorProviderFilterIndex));
+        UpdateSensorFilter();
+    }
 
 
     partial void OnSelectedSensorTypeFilterChanged(string value)
@@ -2542,6 +2640,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             _historyInterval = null;
             HistoryRangeError = string.Empty;
         }
+        OnPropertyChanged(nameof(IsPersistentHistoryFifteenMinutes));
         OnPropertyChanged(nameof(IsPersistentHistoryOneHour));
         OnPropertyChanged(nameof(IsPersistentHistoryOneDay));
         OnPropertyChanged(nameof(IsPersistentHistorySevenDays));
@@ -2555,6 +2654,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(HasAlertRuleTarget));
         OnPropertyChanged(nameof(AlertRuleTargetText));
         OnPropertyChanged(nameof(AlertRuleUnitText));
+        OnPropertyChanged(nameof(AlertWarningThresholdLabelText));
+        OnPropertyChanged(nameof(AlertCriticalThresholdLabelText));
+        OnPropertyChanged(nameof(AlertHysteresisLabelText));
         LoadAlertRuleEditor(value);
         _ = RefreshPersistentHistoryViewAsync(refreshCatalog: false, userRequested: true);
     }
@@ -2578,6 +2680,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         if (!SensorProviderOptions.SequenceEqual(providers, StringComparer.OrdinalIgnoreCase))
         {
             SensorProviderOptions = providers;
+            OnPropertyChanged(nameof(SensorProviderFilterOptions));
+            OnPropertyChanged(nameof(SensorProviderFilterIndex));
         }
         OnPropertyChanged(nameof(LhmCatalogCountText));
         OnPropertyChanged(nameof(VisibleSensorCountText));
@@ -2626,6 +2730,18 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private void NotifyLanguageChanged()
     {
+        foreach (var sensor in AllSensorReadings)
+        {
+            sensor.SetLanguage(IsEnglishLanguage);
+        }
+        if (_latestSystemInventory is not null)
+        {
+            ApplySystemInventory(_latestSystemInventory);
+        }
+        OnPropertyChanged(nameof(SensorProviderFilterOptions));
+        OnPropertyChanged(nameof(SensorProviderFilterIndex));
+        OnPropertyChanged(nameof(VisibleSensorCountText));
+        OnPropertyChanged(nameof(FavoriteSensorCountText));
         OnPropertyChanged(nameof(SensorDisplayGroups));
         OnPropertyChanged(nameof(GameSessionSummaryText));
         OnPropertyChanged(nameof(Text));
@@ -2651,6 +2767,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(QuickStorageTemperatureBrush));
         OnPropertyChanged(nameof(QuickOverviewSensorQualityText));
         OnPropertyChanged(nameof(QuickOverviewAlertStateText));
+        OnPropertyChanged(nameof(TaskbarAcknowledgeAlertsText));
+        OnPropertyChanged(nameof(QuickOverviewDiskLegendSeriesText));
         OnPropertyChanged(nameof(QuickOverviewLastSampleText));
         OnPropertyChanged(nameof(SystemUptimeText));
         OnPropertyChanged(nameof(SessionUptimeText));
@@ -3680,7 +3798,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             }
 
             _telemetryContinuityTracker.Reset();
-            _liveLoadStartsSegment = true;
+            _telemetryGapCount++;
+        _liveLoadStartsSegment = true;
             _lastVisualSnapshotAt = DateTimeOffset.MinValue;
             LastTelemetryGap = TimeSpan.Zero;
             TelemetryContinuityState = "RESUMED";
@@ -3905,7 +4024,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         {
             _historySamples.Clear();
             _lastVisualSnapshotAt = DateTimeOffset.MinValue;
-            _liveLoadStartsSegment = true;
+            _telemetryGapCount++;
+        _liveLoadStartsSegment = true;
             DismissLiveLoadHover();
             TelemetryContinuityState = "CLOCK RESET";
             LastTelemetryGap = TimeSpan.Zero;
@@ -3918,6 +4038,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        _telemetryGapCount++;
         _liveLoadStartsSegment = true;
         LastTelemetryGap = observation.Gap;
         TelemetryContinuityState = "RESUMED";
@@ -3944,6 +4065,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private void ApplySnapshot(HardwareSnapshot snapshot)
     {
+        _totalSampleFramesObserved++;
         if (TelemetryContinuityState == "WAITING")
         {
             TelemetryContinuityState = "CONTINUOUS";
@@ -4292,7 +4414,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     .ListSensorsAsync(cancellationToken: _samplingCancellation.Token)
                     .ConfigureAwait(false);
                 sensorItems = catalog
-                    .Select(sensor => PersistentHistorySensorItemViewModel.From(sensor, aliases))
+                    .Select(sensor => PersistentHistorySensorItemViewModel.From(sensor, aliases, IsEnglishLanguage))
                     .OrderByDescending(sensor => _favoriteSensorIds.Contains(sensor.Id))
                     .ThenBy(static sensor => sensor.DeviceName, StringComparer.OrdinalIgnoreCase)
                     .ThenBy(static sensor => sensor.DisplayName, StringComparer.OrdinalIgnoreCase)
@@ -4315,7 +4437,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     PersistentHistorySensors = sensorItems;
                     SelectedPersistentHistorySensor = null;
                     PersistentHistoryTrendPoints = Array.Empty<Point>();
-                    PersistentHistoryPointCountText = "0 POINTS";
+                    PersistentHistoryPointCountText = IsEnglishLanguage ? "0 POINTS" : "采样 0 点";
                     PersistentHistoryMinimumText = "--";
                     PersistentHistoryMaximumText = "--";
                     PersistentHistoryAverageText = "--";
@@ -4341,20 +4463,22 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 PersistentHistorySensors = sensorItems;
                 SelectedPersistentHistorySensor = selected;
                 PersistentHistoryTrendPoints = graph;
-                PersistentHistoryPointCountText = $"{points.Count} POINTS";
+                PersistentHistoryPointCountText = IsEnglishLanguage
+                    ? $"{points.Count} POINTS"
+                    : $"采样 {points.Count} 点";
                 PersistentHistoryMinimumText = minimum is null
-                    ? "MIN --"
-                    : $"MIN {FormatPersistentHistoryValue(minimum.Value, selected.UnitText)}";
+                    ? (IsEnglishLanguage ? "MIN --" : "最低 --")
+                    : $"{(IsEnglishLanguage ? "MIN" : "最低")} {FormatPersistentHistoryValue(minimum.Value, selected.UnitText)}";
                 PersistentHistoryMaximumText = maximum is null
-                    ? "MAX --"
-                    : $"MAX {FormatPersistentHistoryValue(maximum.Value, selected.UnitText)}";
+                    ? (IsEnglishLanguage ? "MAX --" : "最高 --")
+                    : $"{(IsEnglishLanguage ? "MAX" : "最高")} {FormatPersistentHistoryValue(maximum.Value, selected.UnitText)}";
                 var validValues = points
                     .Where(static p => p.Quality is SensorQuality.Good or SensorQuality.Estimated && double.IsFinite(p.Value))
                     .Select(static p => p.Value)
                     .ToArray();
                 PersistentHistoryAverageText = validValues.Length == 0
-                    ? "AVG --"
-                    : $"AVG {FormatPersistentHistoryValue(validValues.Average(), selected.UnitText)}";
+                    ? (IsEnglishLanguage ? "AVG --" : "均值 --")
+                    : $"{(IsEnglishLanguage ? "AVG" : "均值")} {FormatPersistentHistoryValue(validValues.Average(), selected.UnitText)}";
                 PersistentHistoryYAxisMaxText = maximum is null
                     ? "--"
                     : FormatPersistentHistoryValue(maximum.Value, selected.UnitText);
@@ -4366,15 +4490,21 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     : FormatPersistentHistoryValue(minimum.Value, selected.UnitText);
                 PersistentHistoryStartText = from.ToLocalTime().ToString("MM-dd HH:mm", CultureInfo.InvariantCulture);
                 PersistentHistoryEndText = to.ToLocalTime().ToString("MM-dd HH:mm", CultureInfo.InvariantCulture);
+                var sparseStartHint = string.Empty;
+                if (points.Count > 0 && points[0].CapturedAt > from + TimeSpan.FromTicks((to - from).Ticks / 3))
+                {
+                    var firstTime = points[0].CapturedAt.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
+                    sparseStartHint = IsEnglishLanguage ? $" · started {firstTime}" : $" · 有效记录始于 {firstTime}";
+                }
                 PersistentHistorySeriesStatus = points.Count == 0
                     ? IsEnglishLanguage ? "NO DATA IN SELECTED RANGE" : "所选范围暂无数据"
                     : IsEnglishLanguage
                         ? usesHourlyAggregation
-                            ? $"SQLITE HOURLY AVERAGE · {selected.Id}"
-                            : $"SQLITE RAW SERIES · {selected.Id}"
+                            ? $"SQLITE HOURLY AVERAGE · {selected.Id}{sparseStartHint}"
+                            : $"SQLITE RAW SERIES · {selected.Id}{sparseStartHint}"
                         : usesHourlyAggregation
-                            ? $"SQLite 小时均值 · {selected.Id}"
-                            : $"SQLite 原始曲线 · {selected.Id}";
+                            ? $"SQLite 小时均值 · {selected.DisplayName}{sparseStartHint}"
+                            : $"SQLite 原始曲线 · {selected.DisplayName}{sparseStartHint}";
             });
         }
         catch (OperationCanceledException) when (_samplingCancellation.IsCancellationRequested)
@@ -4406,22 +4536,22 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         _latestSystemInventory = inventory;
         LocalOperatingSystemText =
             $"{inventory.OperatingSystem.Description} · {inventory.OperatingSystem.Version}";
-        LocalArchitectureText =
-            $"OS {inventory.OperatingSystem.OperatingSystemArchitecture} · " +
-            $"PROCESS {inventory.OperatingSystem.ProcessArchitecture}";
+        LocalArchitectureText = IsEnglishLanguage
+            ? $"OS {inventory.OperatingSystem.OperatingSystemArchitecture} · PROCESS {inventory.OperatingSystem.ProcessArchitecture}"
+            : $"系统 {inventory.OperatingSystem.OperatingSystemArchitecture} · 进程 {inventory.OperatingSystem.ProcessArchitecture}";
         LocalMachineText = JoinAvailableValues(
             inventory.Machine.Manufacturer,
             inventory.Machine.ManufacturerStatus,
             inventory.Machine.Model,
             inventory.Machine.ModelStatus);
-        LocalProcessorText =
-            $"{FormatInventoryValue(inventory.Processor.Model, inventory.Processor.ModelStatus)} · " +
-            $"{inventory.Processor.LogicalProcessorCount} LOGICAL";
+        LocalProcessorText = IsEnglishLanguage
+            ? $"{FormatInventoryValue(inventory.Processor.Model, inventory.Processor.ModelStatus)} · {inventory.Processor.LogicalProcessorCount} LOGICAL"
+            : $"{FormatInventoryValue(inventory.Processor.Model, inventory.Processor.ModelStatus)} · {inventory.Processor.LogicalProcessorCount} 逻辑线程";
         LocalMemoryText = inventory.Memory.Status.IsAvailable
             ? FormatBytes(inventory.Memory.TotalPhysicalBytes!.Value)
             : inventory.Memory.Status.State.ToString().ToUpperInvariant();
         LocalFixedDrives = inventory.FixedDrives
-            .Select(static drive =>
+            .Select(drive =>
             {
                 var total = Math.Max(1d, drive.TotalBytes);
                 var usedBytes = Math.Max(0L, drive.TotalBytes - drive.AvailableBytes);
@@ -4430,7 +4560,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 return new SystemDriveItemViewModel(
                     drive.Name,
                     FormatBytes((ulong)drive.TotalBytes),
-                    $"{FormatBytes((ulong)drive.AvailableBytes)} FREE",
+                    IsEnglishLanguage
+                        ? $"{FormatBytes((ulong)drive.AvailableBytes)} FREE"
+                        : $"可用 {FormatBytes((ulong)drive.AvailableBytes)}",
                     usedPct,
                     $"{FormatBytes((ulong)usedBytes)} / {FormatBytes((ulong)drive.TotalBytes)} ({usedPct:0.0}%)",
                     freePct < 15d,
@@ -4482,14 +4614,17 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 IsEnglishLanguage ? "Installed physical memory" : "已安装物理内存"));
         }
 
-        foreach (var drive in inventory.FixedDrives)
+        if (!entries.Any(static entry => entry.Category == HardwareInventoryCategory.Storage))
         {
-            entries.Add(new HardwareInventoryEntry(
-                HardwareInventoryCategory.Storage,
-                IsEnglishLanguage ? $"Volume {drive.Name}" : $"卷 {drive.Name}",
-                IsEnglishLanguage
-                    ? $"{FormatBytes((ulong)drive.TotalBytes)} · {FormatBytes((ulong)drive.AvailableBytes)} available"
-                    : $"{FormatBytes((ulong)drive.TotalBytes)} · 可用 {FormatBytes((ulong)drive.AvailableBytes)}"));
+            foreach (var drive in inventory.FixedDrives)
+            {
+                entries.Add(new HardwareInventoryEntry(
+                    HardwareInventoryCategory.Storage,
+                    IsEnglishLanguage ? $"Volume {drive.Name}" : $"卷 {drive.Name}",
+                    IsEnglishLanguage
+                        ? $"{FormatBytes((ulong)drive.TotalBytes)} · {FormatBytes((ulong)drive.AvailableBytes)} available"
+                        : $"{FormatBytes((ulong)drive.TotalBytes)} · 可用 {FormatBytes((ulong)drive.AvailableBytes)}"));
+            }
         }
 
         foreach (var adapter in inventory.ActiveNetworkAdapters)
@@ -4506,31 +4641,67 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 $"{adapter.State.ToString().ToUpperInvariant()} · {FormatLinkSpeed(adapter.SpeedBitsPerSecond)}"));
         }
 
-        return Enum.GetValues<HardwareInventoryCategory>()
-            .Select(category =>
+        // Filter noisy Windows WAN Miniport / Kernel Debug virtual adapters when real network adapters exist
+        var hasRealNetworkAdapters = entries.Any(static entry =>
+            entry.Category == HardwareInventoryCategory.Network &&
+            !IsVirtualNoiseNetworkAdapter(entry.Name));
+
+        var groups = new List<SystemHardwareGroupViewModel>();
+        foreach (var category in Enum.GetValues<HardwareInventoryCategory>())
+        {
+            var items = entries
+                .Where(entry => entry.Category == category)
+                .Where(entry => category != HardwareInventoryCategory.Network || !hasRealNetworkAdapters || !IsVirtualNoiseNetworkAdapter(entry.Name))
+                .Select(entry => new SystemHardwareDetailItemViewModel(
+                    entry.Name,
+                    NormalizeAndLocalizeHardwareDetail(entry.Detail),
+                    false,
+                    IsEnglishLanguage ? "Specification" : "规格"))
+                .ToArray();
+            if (items.Length == 0)
             {
-                var items = entries
-                    .Where(entry => entry.Category == category)
-                    .Select(entry => new SystemHardwareDetailItemViewModel(
-                        entry.Name,
-                        LocalizeHardwareDetail(entry.Detail),
-                        false,
-                        IsEnglishLanguage ? "Specification" : "规格"))
-                    .ToArray();
-                if (items.Length == 0)
+                // Desktops without a battery or Bluetooth need not clutter the primary hardware directory with [0]
+                if (category is HardwareInventoryCategory.Battery or HardwareInventoryCategory.Bluetooth)
                 {
-                    items =
-                    [
-                        new SystemHardwareDetailItemViewModel(
-                            IsEnglishLanguage ? "Not detected or not exposed" : "未检测到或系统未暴露",
-                            null,
-                            true),
-                    ];
+                    continue;
                 }
 
-                return new SystemHardwareGroupViewModel(HardwareCategoryText(category), items, category);
-            })
-            .ToArray();
+                items =
+                [
+                    new SystemHardwareDetailItemViewModel(
+                        IsEnglishLanguage ? "Not detected or not exposed" : "未检测到或系统未暴露",
+                        null,
+                        true),
+                ];
+            }
+
+            groups.Add(new SystemHardwareGroupViewModel(HardwareCategoryText(category), items, category));
+        }
+
+        return groups;
+    }
+
+    private static bool IsVirtualNoiseNetworkAdapter(string name) =>
+        name.Contains("WAN Miniport", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("Kernel Debug", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("RAS Async", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("Teredo", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("6to4", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("IP-HTTPS", StringComparison.OrdinalIgnoreCase);
+
+    private string? NormalizeAndLocalizeHardwareDetail(string? detail)
+    {
+        if (string.IsNullOrWhiteSpace(detail))
+        {
+            return detail;
+        }
+
+        var normalized = detail
+            .Replace("Vendor: GenuineIntel", "Vendor: Intel (GenuineIntel)", StringComparison.Ordinal)
+            .Replace("Vendor: AuthenticAMD", "Vendor: AMD (AuthenticAMD)", StringComparison.Ordinal)
+            .Replace("Socket: U3E1", "Socket: LGA1200 (U3E1)", StringComparison.Ordinal);
+
+        return LocalizeHardwareDetail(normalized);
     }
 
     private string? LocalizeHardwareDetail(string? detail)
@@ -4630,6 +4801,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             if (!_sensorItemsById.TryGetValue(sensor.Id, out var item) || !item.MatchesMetadata(sensor, device))
                 _sensorItemsById[sensor.Id] = item = SensorReadingItemViewModel.From(sensor, reading, device, favorite, alias);
             else item.UpdateReading(reading, favorite, alias);
+            item.SetLanguage(IsEnglishLanguage);
             rows.Add(item);
         }
         foreach (var removed in _sensorItemsById.Keys.Where(id => !active.Contains(id)).ToArray())
@@ -4785,6 +4957,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CpuCoolingFanRpmText));
         OnPropertyChanged(nameof(IsCpuCoolingFanRpmAvailable));
         OnPropertyChanged(nameof(ShowQuickOverviewCpuFan));
+        OnPropertyChanged(nameof(ShowQuickOverviewCpuCoreLoad));
         OnPropertyChanged(nameof(CpuCoolingFanTooltipText));
         OnPropertyChanged(nameof(CpuTemperatureSourceText));
         OnPropertyChanged(nameof(CpuTemperatureSourceValueText));
@@ -4873,6 +5046,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(StorageThroughputMeterMaximum));
         OnPropertyChanged(nameof(NetworkReceiveText));
         OnPropertyChanged(nameof(NetworkTransmitText));
+        OnPropertyChanged(nameof(TaskbarNetworkCompactText));
         OnPropertyChanged(nameof(SystemDriveFreeSpaceText));
         OnPropertyChanged(nameof(SystemDriveFreeSpaceValueText));
         OnPropertyChanged(nameof(SystemDriveGaugeNumberText));
@@ -5355,6 +5529,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     private static TimeSpan PersistentHistoryRange(string range) => range switch
     {
+        "15M" => TimeSpan.FromMinutes(15),
         "24H" => TimeSpan.FromHours(24),
         "7D" => TimeSpan.FromDays(7),
         "30D" => TimeSpan.FromDays(30),
@@ -5423,9 +5598,27 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         var aggregateProviderHealth = AggregateProviderHealth(snapshot.Providers);
-        var unavailableReadingCount = snapshot.Readings.Count(
-            reading => !IsOptionalSupplementalReading(reading.SensorId) &&
-                       reading.Quality is SensorQuality.Stale or SensorQuality.Unavailable or SensorQuality.Error);
+        var unavailableReadings = snapshot.Readings
+            .Where(static reading => !IsOptionalSupplementalReading(reading.SensorId) &&
+                                     reading.Quality is SensorQuality.Stale or SensorQuality.Unavailable or SensorQuality.Error)
+            .ToArray();
+        var unavailableReadingCount = unavailableReadings.Length;
+        if (unavailableReadingCount > 0)
+        {
+            var sensorNamesById = snapshot.Sensors.ToDictionary(static s => s.Id, static s => s.Name, StringComparer.Ordinal);
+            var sampleNames = unavailableReadings
+                .Select(r => sensorNamesById.TryGetValue(r.SensorId, out var n)
+                    ? (IsEnglishLanguage ? n : SensorReadingItemViewModel.LocalizeCommonSensorName(n))
+                    : r.SensorId)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(2)
+                .ToArray();
+            _lastUnavailableReadingSampleNames = string.Join(IsEnglishLanguage ? ", " : "、", sampleNames);
+        }
+        else
+        {
+            _lastUnavailableReadingSampleNames = string.Empty;
+        }
         _lastUnavailableReadingCount = unavailableReadingCount;
         var builtInAlerts = new List<BuiltInAlert>();
         if (snapshot.Providers.Count == 0 || aggregateProviderHealth == ProviderHealth.Unavailable)
@@ -5581,9 +5774,19 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         _ => DesktopAlertNotificationSeverity.Information,
     };
 
-    private string FormatUnavailableReadingSummary(int count) => IsEnglishLanguage
-        ? $"{count} sensor readings are not current."
-        : $"{count} 个传感器读数不是当前值。";
+    private string FormatUnavailableReadingSummary(int count)
+    {
+        if (string.IsNullOrWhiteSpace(_lastUnavailableReadingSampleNames))
+        {
+            return IsEnglishLanguage
+                ? $"{count} sensor readings are not current."
+                : $"{count} 个传感器读数不是当前值。";
+        }
+
+        return IsEnglishLanguage
+            ? $"{count} sensor readings are not current (including {_lastUnavailableReadingSampleNames})."
+            : $"{count} 个传感器读数不是当前值（含 {_lastUnavailableReadingSampleNames} 等）。";
+    }
 
     private void RelocalizeAlerts()
     {
@@ -5616,7 +5819,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 };
 
         var localized = _recentAlertEvents
-            .Select(item => item with { Message = LocalizeKnownAlertMessage(item.Message) })
+            .Select(item => item with { Message = LocalizeKnownAlertMessage(item.Message), IsEnglish = IsEnglishLanguage })
             .ToArray();
         _recentAlertEvents.Clear();
         foreach (var item in localized)
@@ -5745,7 +5948,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 severity,
                 message,
                 capturedAt,
-                sensorId),
+                sensorId,
+                IsEnglish: IsEnglishLanguage),
             RecentEventCapacity);
         RecentAlertEventsView = _recentAlertEvents.Reverse().ToArray();
         _ = PersistAlertEventAsync(new TelemetryAlertEvent(
@@ -5795,7 +5999,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     alertEvent.Severity,
                     LocalizeKnownAlertMessage(alertEvent.Message),
                     alertEvent.CapturedAt,
-                    alertEvent.SensorId));
+                    alertEvent.SensorId,
+                    IsEnglish: IsEnglishLanguage));
                 var newest = AlertEventItemViewModel.MergeRecent(
                     _recentAlertEvents.Reverse(), loaded, RecentEventCapacity);
                 _recentAlertEvents.Clear();
@@ -6152,6 +6357,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(AlertRuleMuteText));
         OnPropertyChanged(nameof(AlertRuleTargetText));
         OnPropertyChanged(nameof(AlertRuleUnitText));
+        OnPropertyChanged(nameof(AlertWarningThresholdLabelText));
+        OnPropertyChanged(nameof(AlertCriticalThresholdLabelText));
+        OnPropertyChanged(nameof(AlertHysteresisLabelText));
         OnPropertyChanged(nameof(AlertRuleEditorStatusText));
         OnPropertyChanged(nameof(AlertRulesPersistenceText));
         NotifySavedAlertRulesChanged();

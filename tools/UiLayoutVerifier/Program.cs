@@ -311,6 +311,10 @@ static void ApplyLayoutFixture(MainWindow window, OverviewPage page, string repo
         ["OverviewOsScaleText"] = english ? "214 proc · 3,420 thr · 98K hdl" : "214 进程 · 3,420 线程 · 98K 句柄",
         ["OverviewActiveNetworkLinkText"] = "2.5 Gbps",
         ["OverviewTelemetryAgentBadgeText"] = english ? "Local Read-Only" : "本机只读采集",
+        ["StorageTrendScaleText"] = english ? "PEAK 1.0 GiB/s" : "峰值 1.0 GiB/s",
+        ["NetworkTrendScaleText"] = english ? "PEAK 1.0 GiB/s" : "峰值 1.0 GiB/s",
+        ["OverviewSamplingFooterText"] = english ? "1.0 s · 240 frames · 0 gaps" : "采样周期 1.0 s · 累计 240 帧 · 0 次中断",
+        ["OverviewPersistenceBadgeText"] = english ? "SQLite · 240 frames" : "SQLite 在线 · 240 帧",
         ["SystemUptimeText"] = english ? "999d 23h 59m" : "999天 23小时 59分钟",
         ["SessionUptimeText"] = english ? "Session 02h 15m" : "本次 02小时 15分钟",
     };

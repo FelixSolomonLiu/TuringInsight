@@ -56,5 +56,24 @@ public sealed class GameHudLayoutSizingTests
         Assert.True(detailed > compact + 250);
         Assert.InRange(compact, 650, 730);
         Assert.InRange(detailed, compact, 1320);
+
+        var withVram = GameHudLayoutSizing.CalculateHorizontalWidth(
+            showClock: true,
+            showFps: true,
+            showOnePercentLow: true,
+            showFrameTime: true,
+            showCpu: true,
+            showGpu: true,
+            showMemory: true,
+            showUtilization: true,
+            showTemperature: true,
+            showFrequency: true,
+            showPower: true,
+            showFans: true,
+            showMemoryDetails: true,
+            showMemoryDataRate: true,
+            showVram: true);
+        Assert.True(withVram >= detailed + 120);
+        Assert.InRange(withVram, detailed, 1560);
     }
 }

@@ -8,13 +8,26 @@ public sealed record AlertEventItemViewModel(
     string Severity,
     string Message,
     DateTimeOffset? CapturedAt = null,
-    string? SensorId = null)
+    string? SensorId = null,
+    bool IsEnglish = false)
 {
     public bool IsNormal => Severity is "INFO" or "NORMAL";
 
     public bool IsWarning => Severity == "WARNING";
 
     public bool IsCritical => Severity is "CRITICAL" or "ERROR";
+
+    public string SeverityDisplayText => IsEnglish
+        ? Severity
+        : Severity switch
+        {
+            "NORMAL" => "恢复正常",
+            "INFO" => "提示",
+            "WARNING" => "警告",
+            "CRITICAL" => "严重",
+            "ERROR" => "错误",
+            _ => Severity,
+        };
 
     public Geometry SeverityIconGeometry => UiIconCatalog.ForAlertSeverity(IsCritical, IsWarning);
 

@@ -89,9 +89,9 @@
                             <TextBlock Text="{Binding Text[TemperatureHistory]}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="13" VerticalAlignment="Center">
-                            <TextBlock Text="— CPU" Foreground="{StaticResource CpuBrush}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" />
-                            <TextBlock Text="— GPU" Foreground="{StaticResource GpuBrush}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" />
-                            <TextBlock Text="{Binding Text[ThermalSsdSeries]}" Foreground="{StaticResource DiskActivityBrush}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" />
+                            <TextBlock Text="{Binding ThermalLegendCpuText}" Foreground="{StaticResource CpuBrush}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" />
+                            <TextBlock Text="{Binding ThermalLegendGpuText}" Foreground="{StaticResource GpuBrush}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" />
+                            <TextBlock Text="{Binding ThermalLegendStorageText}" Foreground="{StaticResource DiskActivityBrush}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" />
                         </StackPanel>
                     </Grid>
                     <Grid Grid.Row="1" Margin="10,16,10,10" ColumnDefinitions="48,*">
@@ -138,7 +138,7 @@
                             <ItemsControl ItemsSource="{Binding ThermalFanChannels}" IsVisible="{Binding HasThermalFanChannels}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:FanChannelItemViewModel">
-                                        <Border Classes="panel" Background="{StaticResource PanelDeepBrush}" Padding="12" Margin="0,0,0,8">
+                                        <Border Classes="panel" Background="{StaticResource PanelDeepBrush}" Padding="12" Margin="0,0,0,8" Opacity="{Binding CardOpacity}">
                                             <StackPanel Spacing="6">
                                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
                                                     <Path Width="16" Height="16" Stretch="Uniform" Fill="{StaticResource FanBrush}" Data="{StaticResource IconFan}" VerticalAlignment="Center" />

@@ -357,6 +357,25 @@ internal static class PageLayoutAudit
             ["EnvironmentSummaryCountsText"] = english ? "11 Ready  ·  2 Missing / Action Needed  ·  1 Optional" : "11 项已就绪  ·  2 项缺失/受限  ·  1 项可选未开启",
             ["EnvironmentCausalHeadlineText"] = english ? "[PawnIO Signed Driver (missing/blocked)] -> Affects: CPU package temp, motherboard SuperIO temps/fans" : "检测到以下缺失或权限限制会导致对应数据无法获取：【PawnIO 签名硬件底层访问驱动（未就绪）】→ 影响：CPU 封装温度、主板芯片与风扇",
             ["EnvironmentLastCheckedText"] = english ? "Checked 12:00:00" : "最近检测 12:00:00",
+            ["TelemetryModeShortDisplayText"] = english ? "REAL SOURCES ONLY / READ ONLY" : "仅真实数据源 · 严格只读",
+            ["ProviderHealthDisplayText"] = english ? "DEGRADED" : "部分降级",
+            ["LocalInventoryStatusDisplayText"] = english ? "READY · 99 DEVICES" : "已采集 · 99 项硬件",
+            ["PerformancePercentChartScaleText"] = "0% – 100%",
+            ["StorageTrendScaleText"] = english ? "PEAK 64.0 MiB/s" : "峰值 64.0 MiB/s",
+            ["NetworkTrendScaleText"] = english ? "PEAK 12.0 MiB/s" : "峰值 12.0 MiB/s",
+            ["CpuPeakThreadClockText"] = "5.80 GHz",
+            ["CpuCoreLoadText"] = "84.0% / 42.0%",
+            ["MemoryCommittedWithPercentText"] = "144.0 / 192.0 GiB (75.0%)",
+            ["MemoryKernelPoolCombinedText"] = english ? "1.7 GiB (Paged 1.2 GiB · Non-paged 512 MiB)" : "1.7 GiB（分页 1.2 GiB · 非分页 512 MiB）",
+            ["ThermalLegendCpuText"] = "— CPU 64°C",
+            ["ThermalLegendGpuText"] = "— GPU 49°C",
+            ["ThermalLegendStorageText"] = english ? "— Storage 41°C" : "— 存储 41°C",
+            ["InspectedSensorValueWithUnitText"] = "74.0 °C",
+            ["AlertWarningThresholdLabelText"] = english ? "Warning (°C)" : "警告阈值 (°C)",
+            ["AlertCriticalThresholdLabelText"] = english ? "Critical (°C)" : "严重阈值 (°C)",
+            ["AlertHysteresisLabelText"] = english ? "Hysteresis (°C)" : "恢复回差 (°C)",
+            ["AboutVersionSummaryText"] = english ? "TuringInsight 1.3.3+r171 · Local %LOCALAPPDATA%\\TuringInsight" : "图灵洞见 1.3.3+r171 · 数据仅存于本机 %LOCALAPPDATA%\\TuringInsight",
+            ["SelectedGameHudLayoutDescriptionText"] = english ? "Single-row top telemetry bar with dynamic width for ultrawide and 16:9 displays." : "顶部单行紧凑遥测条，自动按勾选项动态适配宽度。",
         };
         string Resolve(string? binding)
         {
@@ -538,7 +557,7 @@ internal static class PageLayoutAudit
 
     private static void PopulateRows(UserControl page, XDocument source, bool english)
     {
-        var fixtures = SensorFixtures();
+        var fixtures = SensorFixtures(english);
         var elements = source.Descendants().Where(element => element.Attribute("ItemsSource") != null && !element.Ancestors().Any(parent => parent.Name.LocalName == "DataTemplate")).ToArray();
         // Logical descendants include controls hosted in collapsed expanders, while
         // visual descendants do not. Source mapping must remain stable regardless of
@@ -594,6 +613,12 @@ internal static class PageLayoutAudit
                 "{Binding SensorDeviceOptions}" => new[] { "All", "CPU", "GPU", "Memory", "Storage", "Network", "Motherboard", "Cooling" },
                 "{Binding SensorQualityOptions}" => new[] { "All", "Good", "Estimated", "Stale", "Unavailable", "Error" },
                 "{Binding SensorProviderOptions}" => new[] { "LHM-RUNTIME", "RUNTIME-SYSTEM" },
+                "{Binding SensorProviderFilterOptions}" => new[] { english ? "All Sources" : "全部来源", "LHM-RUNTIME", "RUNTIME-SYSTEM" },
+                "{Binding HardwareStorageDriveOptions}" => new[]
+                {
+                    new HardwarePhysicalDriveOptionViewModel(0, english ? "Disk 1 · Samsung SSD 990 PRO" : "盘 1 · Samsung SSD 990 PRO", true, new RelayCommand(static () => { })),
+                    new HardwarePhysicalDriveOptionViewModel(1, english ? "Disk 2 · TOSHIBA DT01ACA100" : "盘 2 · TOSHIBA DT01ACA100", false, new RelayCommand(static () => { })),
+                },
                 "{Binding VisibleSensorReadings}" => fixtures,
                 "{Binding SensorDisplayGroups}" => fixtures.GroupBy(sensor => sensor.DeviceKind).Select(group => new SensorDisplayGroup(group.Key, group.ToArray())).ToArray(),
                 "{Binding FavoriteSensorReadings}" => fixtures.Take(3).ToArray(),
@@ -677,7 +702,7 @@ internal static class PageLayoutAudit
             static _ => { })).ToArray();
     }
 
-    private static SensorReadingItemViewModel[] SensorFixtures()
+    private static SensorReadingItemViewModel[] SensorFixtures(bool english)
     {
         var device = new HardwareDevice("fixture/cpu", "librehardwaremonitor", "Intel Core i9-14900K / long device name layout fixture", HardwareDeviceKind.Cpu, HardwareCapability.Telemetry);
         var types = new[] { SensorUnit.Celsius, SensorUnit.Byte, SensorUnit.BytePerSecond, SensorUnit.RevolutionsPerMinute, SensorUnit.Watt, SensorUnit.Percent };
@@ -687,7 +712,9 @@ internal static class PageLayoutAudit
             var kind = unit switch { SensorUnit.Byte => SensorKind.DataSize, SensorUnit.BytePerSecond => SensorKind.DataRate, SensorUnit.RevolutionsPerMinute => SensorKind.FanSpeed, SensorUnit.Watt => SensorKind.Power, SensorUnit.Percent => SensorKind.Utilization, _ => SensorKind.Temperature };
             var descriptor = new SensorDescriptor($"fixture/cpu/sensor/{index}/long-source-identifier", device.Id, "CPU Package / long original sensor name", kind, unit);
             var reading = new SensorReading(descriptor.Id, quality == SensorQuality.Unavailable ? null : index is 1 or 2 ? 999_999_999_999 : 999.9, quality, DateTimeOffset.UtcNow);
-            return SensorReadingItemViewModel.From(descriptor, reading, device, index < 3, "排版样本 / Long sensor alias fixture");
+            var item = SensorReadingItemViewModel.From(descriptor, reading, device, index < 3, "排版样本 / Long sensor alias fixture");
+            item.SetLanguage(english);
+            return item;
         }).ToArray();
     }
 

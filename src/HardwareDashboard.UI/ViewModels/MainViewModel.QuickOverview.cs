@@ -71,8 +71,15 @@ public partial class MainViewModel
         : ReadoutMemoryUsage >= 75d ? GameHudSemanticPalette.Warning
         : QuickOverviewNormalMemoryBrush;
     public bool ShowQuickOverviewCpuFan => QuickOverviewShowExtraMetrics && IsCpuCoolingFanRpmAvailable;
+    public bool ShowQuickOverviewCpuCoreLoad => !ShowQuickOverviewCpuFan && IsCpuCoreLoadAvailable;
     public bool ShowQuickOverviewGpuPower => QuickOverviewShowExtraMetrics && IsGpuPowerAvailable;
     public bool ShowQuickOverviewGpuFan => QuickOverviewShowExtraMetrics && IsGpuFanRpmAvailable;
+    public string QuickOverviewDiskLegendSeriesText => $"━ {Text.Get("QuickOverviewDiskLegend")}";
+    public string TaskbarNetworkCompactText =>
+        $"↓ {NetworkReceiveText.Replace(".0 ", " ", StringComparison.Ordinal)} · ↑ {NetworkTransmitText.Replace(".0 ", " ", StringComparison.Ordinal)}";
+    public string TaskbarAcknowledgeAlertsText => IsQuickOverviewAlertActionAvailable
+        ? Text.Get("AlertAcknowledge")
+        : Text.Get("AlertNoActive");
 
     public double QuickOverviewTrendUncollectedWidth
     {
@@ -299,6 +306,19 @@ public partial class MainViewModel
     private void SelectQuickOverviewShortcut(string? shortcut) =>
         QuickOverviewShortcut = shortcut == "CtrlAltSpace" ? shortcut : "CtrlShiftSpace";
 
+    public event EventHandler? QuickOverviewExpandRequested;
+
+    [RelayCommand]
+    private void ExpandQuickOverviewNow()
+    {
+        if (!QuickOverviewEnabled)
+        {
+            QuickOverviewEnabled = true;
+        }
+
+        QuickOverviewExpandRequested?.Invoke(this, EventArgs.Empty);
+    }
+
     [RelayCommand]
     private void SelectQuickOverviewLayout(string? layout) =>
         QuickOverviewLayout = layout == "TrendFirst" ? "TrendFirst" : "Compact";
@@ -323,6 +343,7 @@ public partial class MainViewModel
     partial void OnQuickOverviewShowExtraMetricsChanged(bool value)
     {
         OnPropertyChanged(nameof(ShowQuickOverviewCpuFan));
+        OnPropertyChanged(nameof(ShowQuickOverviewCpuCoreLoad));
         OnPropertyChanged(nameof(ShowQuickOverviewGpuPower));
         OnPropertyChanged(nameof(ShowQuickOverviewGpuFan));
         PersistQuickOverviewChange();

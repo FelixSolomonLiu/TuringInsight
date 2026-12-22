@@ -27,7 +27,23 @@ public partial class MainViewModel
     [ObservableProperty] private decimal? _fanFixedDuty = 60;
     [ObservableProperty] private bool _useFanCurve;
     public ObservableCollection<FanControlChannelItem> FanControlChannels { get; } = [];
-    public string FanControlSelectionText => SelectedFanControlChannel is { } channel ? channel.Detail : "请选择检测到的通道";
+    public string FanControlSelectionText => SelectedFanControlChannel is { } channel
+        ? $"{channel.Title}  ·  {channel.Detail}"
+        : (IsEnglishLanguage ? "Select a detected fan channel on the left to inspect protocol and safety bounds." : "请在左侧选择一个检测到的风扇通道以查看控制协议与安全边界。");
+    public IList<Avalonia.Point> FanEffectivePlotPoints
+    {
+        get
+        {
+            if (UseFanCurve)
+            {
+                return FanCurvePreview.Plot;
+            }
+
+            var duty = (double)Math.Clamp(FanFixedDuty ?? 60m, 0m, 100m);
+            var y = Math.Clamp(100d - duty, 2d, 98d);
+            return [new Avalonia.Point(0, y), new Avalonia.Point(1000, y)];
+        }
+    }
     public bool CanValidateFanChannel => !IsFanControlBusy && SelectedFanControlChannel is { Channel: { HasWriteInterface: true, Verified: false, Rpm: > 0, Mode: "Automatic" } };
     public bool CanApplyFanControl => !IsFanControlBusy && SelectedFanControlChannel is { Channel: { Verified: true, HasWriteInterface: true, Rpm: > 0, Temperature: > 0 and < 85 } };
     public bool CanRestoreFanControl => !IsFanControlBusy && FanControlChannels.Any(c => c.Channel.Owned);
@@ -69,14 +85,35 @@ public partial class MainViewModel
         }
         NotifyFanControls();
     }
+    partial void OnFanFixedDutyChanged(decimal? value) => OnPropertyChanged(nameof(FanEffectivePlotPoints));
+    partial void OnUseFanCurveChanged(bool value) => OnPropertyChanged(nameof(FanEffectivePlotPoints));
     partial void OnIsFanControlBusyChanged(bool value) => NotifyFanControls();
     private void NotifyFanControls()
     {
         OnPropertyChanged(nameof(FanControlSelectionText));
+        OnPropertyChanged(nameof(FanEffectivePlotPoints));
         OnPropertyChanged(nameof(CanValidateFanChannel));
         OnPropertyChanged(nameof(CanApplyFanControl));
         OnPropertyChanged(nameof(CanRestoreFanControl));
         OnPropertyChanged(nameof(IsFanControlIdle));
+    }
+
+    [RelayCommand]
+    private void ApplyFanCurvePreset(string? preset)
+    {
+        var minDuty = SelectedFanControlChannel is { } sel ? (decimal)Math.Clamp(sel.Channel.Minimum, 20, 100) : 40m;
+        (decimal T, decimal D)[] nodes = preset switch
+        {
+            "Quiet" => [(35m, Math.Max(minDuty, 40m)), (55m, Math.Max(minDuty, 50m)), (70m, Math.Max(minDuty, 70m)), (80m, 100m)],
+            "Performance" => [(35m, Math.Max(minDuty, 55m)), (50m, Math.Max(minDuty, 75m)), (65m, Math.Max(minDuty, 90m)), (75m, 100m)],
+            _ => [(38m, Math.Max(minDuty, 45m)), (55m, Math.Max(minDuty, 60m)), (68m, Math.Max(minDuty, 80m)), (78m, 100m)],
+        };
+        for (var i = 0; i < Math.Min(nodes.Length, FanCurvePreview.Points.Count); i++)
+        {
+            FanCurvePreview.Points[i].Temperature = nodes[i].T;
+            FanCurvePreview.Points[i].Duty = nodes[i].D;
+        }
+        OnPropertyChanged(nameof(FanEffectivePlotPoints));
     }
     [RelayCommand]
     private Task DetectFanChannels() => RunFanRequestAsync(new("probe"));
@@ -136,7 +173,26 @@ public partial class MainViewModel
         finally { IsFanControlBusy = false; }
     }
     private readonly FanControlReadiness _fanControlReadiness = FanControlReadinessProbe.Probe();
-    public FanCurvePreviewModel FanCurvePreview { get; } = new();
+    private FanCurvePreviewModel? _fanCurvePreview;
+    public FanCurvePreviewModel FanCurvePreview
+    {
+        get
+        {
+            if (_fanCurvePreview is null)
+            {
+                _fanCurvePreview = new FanCurvePreviewModel();
+                _fanCurvePreview.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(FanCurvePreviewModel.Plot))
+                    {
+                        OnPropertyChanged(nameof(FanEffectivePlotPoints));
+                    }
+                };
+            }
+
+            return _fanCurvePreview;
+        }
+    }
 
     public string FanControlDeviceText =>
         $"{_fanControlReadiness.MachineType} / BIOS {_fanControlReadiness.BiosVersion}";
@@ -158,9 +214,24 @@ public partial class MainViewModel
 
 public sealed record FanControlChannelItem(FanChannel Channel, bool English = false)
 {
-    public string Title => $"{Channel.Name} · {Channel.Device}";
+    public string Title => $"{(English ? Channel.Name : SensorReadingItemViewModel.LocalizeCommonSensorName(Channel.Name))} · {Channel.Device}";
     public string State => Channel.Verified ? (English ? "Validated" : "已验证") : Channel.HasWriteInterface ? (English ? "Validation required" : "待验证") : (English ? "Read only" : "仅可读取");
-    public string Detail => $"{Channel.Backend} · {Channel.Mode} · {Channel.Minimum:0}–{Channel.Maximum:0}%\n{Channel.Reason}";
+    public string Detail
+    {
+        get
+        {
+            var mode = English
+                ? Channel.Mode
+                : Channel.Mode switch
+                {
+                    "Automatic" => "固件自动",
+                    "Fixed" => "固定占空比",
+                    "Curve" => "温控曲线",
+                    _ => Channel.Mode,
+                };
+            return $"{Channel.Backend} · {mode} · {Channel.Minimum:0}–{Channel.Maximum:0}%\n{Channel.Reason}";
+        }
+    }
     public string Readings => $"{Format(Channel.Temperature, "°C")}  /  {Format(Channel.Rpm, " RPM")}  /  {Format(Channel.Duty, "%")}";
     private static string Format(double? value, string unit) => value is { } v ? v.ToString("0", CultureInfo.CurrentCulture) + unit : "--";
 }

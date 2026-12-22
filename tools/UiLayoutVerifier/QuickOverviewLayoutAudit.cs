@@ -65,7 +65,9 @@ internal static class QuickOverviewLayoutAudit
                 ["NetworkReceiveText"] = "985.0 MB/s",
                 ["NetworkTransmitText"] = "840.0 MB/s",
                 ["CpuCoolingFanRpmText"] = "3800 RPM",
+                ["CpuCoreLoadText"] = "98.0% / 92.0%",
                 ["GpuFanRpmOnlyText"] = "3700 RPM",
+                ["QuickOverviewDiskLegendSeriesText"] = english ? "━ Disk" : "━ 磁盘",
                 ["CurrentAlertSummary"] = english ? "One warning requires attention" : "1 项提醒需要处理",
                 ["SystemUptimeText"] = english ? "2d 06h 23m" : "2天 06小时 23分钟",
                 ["QuickOverviewSensorQualityText"] = english ? "100 good / 10 other" : "100 正常 / 10 其他",
@@ -185,6 +187,14 @@ internal static class QuickOverviewLayoutAudit
 
             var chart = window.FindControl<Canvas>("QuickTrendChart")!;
             chart.Children.OfType<Rectangle>().First().Width = 0;
+            if (window.FindControl<Border>("QuickTrendStartDivider") is { } startDivider)
+            {
+                startDivider.IsVisible = false;
+            }
+            if (window.FindControl<Grid>("CpuCoreLoadFallbackRow") is { } coreFallback)
+            {
+                coreFallback.IsVisible = false;
+            }
             window.FindControl<TextBlock>("QuickTrendCoverage")!.IsVisible = false;
             var hoverLines = chart.Children.OfType<Line>().Skip(3).ToArray();
             foreach (var line in hoverLines)
@@ -339,7 +349,9 @@ internal static class QuickOverviewLayoutAudit
                 ["GpuTemperatureText"] = "98°C",
                 ["CpuClockText"] = "5.90 GHz",
                 ["GpuClockText"] = "2.49 GHz",
+                ["GpuPowerText"] = "83 W",
                 ["MemoryUsageText"] = "95%",
+                ["MemoryCapacityUsageText"] = "30.4 / 32.0 GiB",
                 ["QuickOverviewMemoryCapacityFullText"] = "30.4/32.0 GiB",
                 ["QuickOverviewMemoryTemperatureText"] = english ? "N/A" : "未暴露",
                 ["StorageActiveText"] = "82%",
@@ -347,6 +359,12 @@ internal static class QuickOverviewLayoutAudit
                 ["QuickOverviewStorageWriteText"] = "830 MB/s",
                 ["NetworkReceiveText"] = "985.0 MB/s",
                 ["NetworkTransmitText"] = "840.0 MB/s",
+                ["TaskbarNetworkCompactText"] = "↓ 985 MB/s · ↑ 840 MB/s",
+                ["OverviewThermalHotspotText"] = english ? "GPU 78°C · 12°C headroom" : "GPU 78°C · 余量 12°C",
+                ["OverviewSystemDriveSummaryText"] = "14.7 GiB (6%)",
+                ["NotificationPauseToggleText"] = english ? "Alert Popups" : "告警通知",
+                ["TaskbarAcknowledgeAlertsText"] = english ? "Acknowledge Alerts" : "确认活动告警",
+                ["OverviewOsScaleText"] = english ? "214 proc · 3,420 thr" : "214 进程 · 3,420 线程",
                 ["QuickOverviewSensorQualityText"] = english ? "100 / 110 GOOD" : "100 / 110 正常",
                 ["QuickOverviewAlertStateText"] = english ? "1 WARNING" : "1 项提醒",
                 ["SystemUptimeText"] = english ? "3d 13h 33m" : "3天 13小时 33分钟",
@@ -619,7 +637,18 @@ internal static class QuickOverviewLayoutAudit
             ["SystemUptimeText"] = "2天 06小时",
             ["QuickOverviewSensorQualityText"] = "79 / 79 正常",
             ["QuickOverviewAlertStateText"] = "无告警",
+            ["CpuCoreLoadText"] = "48.0% / 42.0%",
+            ["QuickOverviewDiskLegendSeriesText"] = "━ 磁盘",
         };
+        if (window.FindControl<Grid>("CpuCoreLoadFallbackRow") is { } morphCoreFallback)
+        {
+            morphCoreFallback.IsVisible = false;
+        }
+        if (window.FindControl<Border>("QuickTrendStartDivider") is { } morphStartDivider)
+        {
+            morphStartDivider.IsVisible = false;
+        }
+        window.FindControl<TextBlock>("QuickTrendCoverage")!.IsVisible = false;
         for (var index = 0; index < Math.Min(blocks.Length, sourceTexts.Length); index++)
         {
             var binding = sourceTexts[index].Attribute("Text")?.Value ?? string.Empty;

@@ -77,6 +77,36 @@ public partial class MainViewModel
     public bool IsGameHudHorizontal => SelectedGameHudLayout == "Horizontal";
     public bool IsGameHudVertical => SelectedGameHudLayout == "Vertical";
     public bool IsGameHudDiagnostic => SelectedGameHudLayout == "Diagnostic";
+    public string SelectedGameHudLayoutDescriptionText => SelectedGameHudLayout switch
+    {
+        "Vertical" => IsEnglishLanguage
+            ? "Two-column vertical card · suited for secondary monitors or 4:3 corners"
+            : "双列紧凑竖卡 · 适合副屏或屏幕边角常驻",
+        "Diagnostic" => IsEnglishLanguage
+            ? "Full frame-pacing diagnostic card · includes 0.1% Low, P99 frame time & VRAM"
+            : "完整逐帧诊断面板 · 额外展示 0.1% Low、P99 帧时间与显存",
+        _ => IsEnglishLanguage
+            ? "Single-row esports bar · suited for 16:9 / 21:9 top display edge"
+            : "单行紧凑电竞横条 · 适合 16:9 / 21:9 显示器顶部边缘",
+    };
+    public bool IsGameHudPresetMinimal =>
+        ShowGameHudFps && ShowGameHudOnePercentLow && !ShowGameHudFrameTime && !ShowGameHudClock &&
+        ShowGameHudCpu && ShowGameHudGpu && !ShowGameHudMemory &&
+        ShowGameHudUtilization && ShowGameHudTemperature && !ShowGameHudFrequency &&
+        !ShowGameHudPower && !ShowGameHudFans && !ShowGameHudVram &&
+        !ShowGameHudMemoryDetails && !ShowGameHudMemoryDataRate;
+    public bool IsGameHudPresetCore =>
+        ShowGameHudFps && ShowGameHudOnePercentLow && ShowGameHudFrameTime && !ShowGameHudClock &&
+        ShowGameHudCpu && ShowGameHudGpu && ShowGameHudMemory &&
+        ShowGameHudUtilization && ShowGameHudTemperature && ShowGameHudFrequency &&
+        ShowGameHudPower && !ShowGameHudFans && ShowGameHudVram &&
+        !ShowGameHudMemoryDetails && !ShowGameHudMemoryDataRate;
+    public bool IsGameHudPresetFull =>
+        ShowGameHudFps && ShowGameHudOnePercentLow && ShowGameHudFrameTime && ShowGameHudClock &&
+        ShowGameHudCpu && ShowGameHudGpu && ShowGameHudMemory &&
+        ShowGameHudUtilization && ShowGameHudTemperature && ShowGameHudFrequency &&
+        ShowGameHudPower && ShowGameHudFans && ShowGameHudVram &&
+        ShowGameHudMemoryDetails && ShowGameHudMemoryDataRate;
     public bool IsGameHudSmall => SelectedGameHudSize == "Small";
     public bool IsGameHudStandard => SelectedGameHudSize == "Standard";
     public bool IsGameHudLarge => SelectedGameHudSize == "Large";
@@ -104,7 +134,8 @@ public partial class MainViewModel
             ShowGameHudPower,
             ShowGameHudFans,
             ShowGameHudMemoryDetails,
-            ShowGameHudMemoryDataRate),
+            ShowGameHudMemoryDataRate,
+            ShowGameHudVram),
     };
     public double HudPreviewDesignHeight => SelectedGameHudLayout switch
     {
@@ -529,6 +560,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(IsGameHudHorizontal));
         OnPropertyChanged(nameof(IsGameHudVertical));
         OnPropertyChanged(nameof(IsGameHudDiagnostic));
+        OnPropertyChanged(nameof(SelectedGameHudLayoutDescriptionText));
         NotifyGameHudSizing();
         PersistGameHudChange();
     }
@@ -562,6 +594,7 @@ public partial class MainViewModel
     partial void OnShowGameHudPowerChanged(bool value)
     {
         NotifyGameHudHardwareValues();
+        NotifyGameHudPresetStates();
         NotifyGameHudSizing();
         PersistGameHudChange();
     }
@@ -569,6 +602,7 @@ public partial class MainViewModel
     partial void OnShowGameHudFansChanged(bool value)
     {
         NotifyGameHudHardwareValues();
+        NotifyGameHudPresetStates();
         NotifyGameHudSizing();
         PersistGameHudChange();
     }
@@ -585,30 +619,35 @@ public partial class MainViewModel
     partial void OnShowGameHudUtilizationChanged(bool value)
     {
         NotifyGameHudHardwareValues();
+        NotifyGameHudPresetStates();
         NotifyGameHudSizing();
         PersistGameHudChange();
     }
     partial void OnShowGameHudTemperatureChanged(bool value)
     {
         NotifyGameHudHardwareValues();
+        NotifyGameHudPresetStates();
         NotifyGameHudSizing();
         PersistGameHudChange();
     }
     partial void OnShowGameHudFrequencyChanged(bool value)
     {
         NotifyGameHudHardwareValues();
+        NotifyGameHudPresetStates();
         NotifyGameHudSizing();
         PersistGameHudChange();
     }
     partial void OnShowGameHudMemoryDetailsChanged(bool value)
     {
         NotifyGameHudHardwareValues();
+        NotifyGameHudPresetStates();
         NotifyGameHudSizing();
         PersistGameHudChange();
     }
     partial void OnShowGameHudMemoryDataRateChanged(bool value)
     {
         NotifyGameHudHardwareValues();
+        NotifyGameHudPresetStates();
         NotifyGameHudSizing();
         PersistGameHudChange();
     }
@@ -687,7 +726,7 @@ public partial class MainViewModel
     }
 
     private static string HudPart(bool enabled, string value, bool hasPrevious) =>
-        enabled ? $"{(hasPrevious ? "\u00A0/\u00A0" : string.Empty)}{value}" : string.Empty;
+        enabled ? $"{(hasPrevious ? "/" : string.Empty)}{value}" : string.Empty;
 
     private void NotifyGameHudPresentation()
     {
@@ -698,10 +737,20 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(HudProcessText));
         OnPropertyChanged(nameof(HudRuntimeStateText));
         OnPropertyChanged(nameof(GameHudRuntimeStatusText));
+        OnPropertyChanged(nameof(SelectedGameHudLayoutDescriptionText));
+        NotifyGameHudPresetStates();
+    }
+
+    private void NotifyGameHudPresetStates()
+    {
+        OnPropertyChanged(nameof(IsGameHudPresetMinimal));
+        OnPropertyChanged(nameof(IsGameHudPresetCore));
+        OnPropertyChanged(nameof(IsGameHudPresetFull));
     }
 
     private void PersistGameHudSizingChange()
     {
+        NotifyGameHudPresetStates();
         NotifyGameHudSizing();
         PersistGameHudChange();
     }

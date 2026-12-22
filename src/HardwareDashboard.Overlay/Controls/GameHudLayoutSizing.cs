@@ -44,7 +44,8 @@ public static class GameHudLayoutSizing
             snapshot.ShowPower,
             snapshot.ShowFans,
             snapshot.ShowMemoryDetails,
-            snapshot.ShowMemoryDataRate), 40),
+            snapshot.ShowMemoryDataRate,
+            snapshot.ShowVram), 40),
     };
 
     public static double CalculateHorizontalWidth(
@@ -61,34 +62,37 @@ public static class GameHudLayoutSizing
         bool showPower,
         bool showFans,
         bool showMemoryDetails,
-        bool showMemoryDataRate)
+        bool showMemoryDataRate,
+        bool showVram = false)
     {
         const double outerPadding = 20d;
         const double segmentGap = 18d;
         var width = outerPadding;
         var segments = 0;
-        AddSegment(showClock, 42d, ref width, ref segments);
-        AddSegment(showFps, 55d, ref width, ref segments);
-        AddSegment(showOnePercentLow, 55d, ref width, ref segments);
-        AddSegment(showFrameTime, 66d, ref width, ref segments);
+        AddSegment(showClock, 46d, ref width, ref segments);
+        AddSegment(showFps, 58d, ref width, ref segments);
+        AddSegment(showOnePercentLow, 58d, ref width, ref segments);
+        AddSegment(showFrameTime, 74d, ref width, ref segments);
         AddSegment(showCpu, CalculateProcessorSegmentWidth(
             showUtilization,
             showTemperature,
             showFrequency,
             showPower,
-            showFans), ref width, ref segments);
+            showFans,
+            vram: false), ref width, ref segments);
         AddSegment(showGpu, CalculateProcessorSegmentWidth(
             showUtilization,
             showTemperature,
             showFrequency,
             showPower,
-            showFans), ref width, ref segments);
+            showFans,
+            showVram), ref width, ref segments);
         AddSegment(showMemory, CalculateMemorySegmentWidth(
             showUtilization,
             showMemoryDetails,
             showMemoryDataRate), ref width, ref segments);
         width += Math.Max(0, segments - 1) * segmentGap;
-        return Math.Clamp(Math.Ceiling(width), 320, 1320);
+        return Math.Clamp(Math.Ceiling(width), 320, 1560);
     }
 
     private static double CalculateProcessorSegmentWidth(
@@ -96,7 +100,8 @@ public static class GameHudLayoutSizing
         bool temperature,
         bool frequency,
         bool power,
-        bool fans)
+        bool fans,
+        bool vram = false)
     {
         var characters = 0;
         var fields = 0;
@@ -105,8 +110,9 @@ public static class GameHudLayoutSizing
         AddField(frequency, 7, ref characters, ref fields); // 4.00GHz
         AddField(power, 5, ref characters, ref fields); // 150W
         AddField(fans, 7, ref characters, ref fields); // 9999RPM
+        AddField(vram, 15, ref characters, ref fields); // 11.9GB/16.0GB
         characters += Math.Max(0, fields - 1); // "/"
-        return 28 + (characters * 7.8);
+        return 31 + (characters * 8.7);
     }
 
     private static double CalculateMemorySegmentWidth(
@@ -120,7 +126,7 @@ public static class GameHudLayoutSizing
         AddField(details, 15, ref characters, ref fields); // 13.9GB/15.9GB
         AddField(dataRate, 7, ref characters, ref fields); // 3.2GT/s
         characters += Math.Max(0, fields - 1);
-        return 30 + (characters * 7.8);
+        return 32 + (characters * 8.7);
     }
 
     private static void AddSegment(bool enabled, double segmentWidth, ref double width, ref int segments)

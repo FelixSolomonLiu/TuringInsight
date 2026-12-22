@@ -170,6 +170,12 @@
         <Style Selector="Path.provider-status.error">
             <Setter Property="Fill" Value="{StaticResource ErrorBrush}" />
         </Style>
+        <Style Selector="Path.provider-status.neutral">
+            <Setter Property="Fill" Value="{StaticResource MutedBrush}" />
+        </Style>
+        <Style Selector="Path.provider-status.optional">
+            <Setter Property="Fill" Value="{StaticResource AccentBrush}" />
+        </Style>
         <Style Selector="Path.alert-state">
             <Setter Property="Fill" Value="{StaticResource WarningBrush}" />
         </Style>
@@ -399,6 +405,12 @@
         </Style>
         <Style Selector="TextBlock.provider-status.error">
             <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
+        </Style>
+        <Style Selector="TextBlock.provider-status.neutral">
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+        </Style>
+        <Style Selector="TextBlock.provider-status.optional">
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
         </Style>
         <Style Selector="TextBlock.alert-state">
             <Setter Property="Foreground" Value="{StaticResource WarningBrush}" />

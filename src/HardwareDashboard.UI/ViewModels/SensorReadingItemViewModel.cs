@@ -9,6 +9,7 @@ public sealed partial class SensorReadingItemViewModel : ObservableObject
     private string _baseSearchIndex;
     private readonly SensorUnit _unit;
     private readonly string _deviceId;
+    private bool _isEnglish;
 
     private SensorReadingItemViewModel(
         string deviceKind,
@@ -53,13 +54,15 @@ public sealed partial class SensorReadingItemViewModel : ObservableObject
     public string UnitText { get; }
     public string Provider { get; }
     public string Id { get; }
-    [ObservableProperty] private string _valueText;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ValueWithUnitText))]
+    private string _valueText;
     [ObservableProperty] private string _sampledAtText;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SearchIndex))]
+    [NotifyPropertyChangedFor(nameof(SearchIndex), nameof(LocalizedSourceDetail))]
     private string _sourceDetail;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsGood), nameof(IsProblem), nameof(IsEstimated), nameof(IsStale), nameof(IsUnavailable), nameof(IsError), nameof(IsWarningQuality), nameof(IsErrorQuality))]
+    [NotifyPropertyChangedFor(nameof(IsGood), nameof(IsProblem), nameof(IsEstimated), nameof(IsStale), nameof(IsUnavailable), nameof(IsError), nameof(IsWarningQuality), nameof(IsErrorQuality), nameof(QualityDisplayText))]
     private string _quality;
     public bool IsGood => Quality == "GOOD";
     public bool IsProblem => IsStale || IsUnavailable || IsError;
@@ -86,18 +89,79 @@ public sealed partial class SensorReadingItemViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayName))]
+    [NotifyPropertyChangedFor(nameof(LocalizedDisplayName))]
     [NotifyPropertyChangedFor(nameof(HasAlias))]
     [NotifyPropertyChangedFor(nameof(SensorSecondaryText))]
+    [NotifyPropertyChangedFor(nameof(SensorSecondaryDisplayText))]
     [NotifyPropertyChangedFor(nameof(SearchIndex))]
     private string _aliasText;
 
     public string DisplayName => string.IsNullOrWhiteSpace(AliasText) ? SensorName : AliasText;
+
+    public string LocalizedDisplayName => HasAlias
+        ? AliasText
+        : (_isEnglish ? SensorName : LocalizeCommonSensorName(SensorName));
+
+    public string ValueWithUnitText =>
+        ValueText == "--" || string.IsNullOrWhiteSpace(UnitText)
+            ? ValueText
+            : $"{ValueText} {UnitText}";
 
     public bool HasAlias => !string.IsNullOrWhiteSpace(AliasText);
 
     // Avoid repeating the same sensor name twice in the dense table. The original
     // sensor name stays visible under a user alias; otherwise show its type.
     public string SensorSecondaryText => HasAlias ? SensorName : SensorKind;
+
+    public string SensorSecondaryDisplayText => HasAlias
+        ? SensorName
+        : LocalizeSensorKindLabel(SensorKind, SensorName, _isEnglish);
+
+    public string LocalizedSourceDetail => _isEnglish
+        ? SourceDetail
+        : LocalizeDiagnosticDetail(SourceDetail);
+
+    public string QualityDisplayText => _isEnglish
+        ? Quality
+        : Quality switch
+        {
+            "GOOD" => "正常",
+            "ESTIMATED" => "估算",
+            "STALE" => "已过期",
+            "UNAVAILABLE" => "未就绪",
+            "ERROR" => "错误",
+            _ => Quality,
+        };
+
+    public string DeviceKindDisplayText => _isEnglish
+        ? DeviceKind
+        : DeviceKind switch
+        {
+            "CPU" => "处理器",
+            "GPU" => "显卡",
+            "MEMORY" => "内存",
+            "STORAGE" => "存储",
+            "NETWORK" => "网络",
+            "MOTHERBOARD" => "主板",
+            "COOLINGDEVICE" or "FANCONTROLLER" => "散热",
+            "BATTERY" or "POWERSUPPLY" => "电源",
+            _ => DeviceKind,
+        };
+
+    public void SetLanguage(bool isEnglish)
+    {
+        if (_isEnglish == isEnglish)
+        {
+            return;
+        }
+
+        _isEnglish = isEnglish;
+        OnPropertyChanged(nameof(DeviceKindDisplayText));
+        OnPropertyChanged(nameof(LocalizedDisplayName));
+        OnPropertyChanged(nameof(SensorSecondaryDisplayText));
+        OnPropertyChanged(nameof(LocalizedSourceDetail));
+        OnPropertyChanged(nameof(QualityDisplayText));
+    }
 
     public string SearchIndex => string.Concat(_baseSearchIndex, " ", AliasText);
 
@@ -235,5 +299,142 @@ public sealed partial class SensorReadingItemViewModel : ObservableObject
         }
 
         return $"{bytes:0} B";
+    }
+
+    internal static string LocalizeCommonSensorName(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return raw;
+        }
+
+        return raw switch
+        {
+            "CPU Total" => "CPU 总利用率",
+            "CPU Max Core" or "Max Core" => "CPU 最高核心负载",
+            "CPU Package" => "CPU 封装",
+            "Core Average" => "CPU 核心平均",
+            "Core Max" => "CPU 核心最高",
+            "CPU Cores" => "CPU 核心功耗",
+            "GPU Core" => "GPU 核心",
+            "GPU Temperature" => "GPU 核心温度",
+            "GPU Hot Spot" => "GPU 热点温度",
+            "GPU Power" => "GPU 功耗",
+            "GPU Fan Speed" => "GPU 风扇转速",
+            "GPU Fan Duty" => "GPU 风扇占空比",
+            "GPU Core Clock" => "GPU 核心频率",
+            "GPU Memory Clock" => "GPU 显存频率",
+            "GPU Core Voltage" => "GPU 核心电压",
+            "GPU Memory Controller" => "GPU 显存控制器",
+            "GPU Bus Interface" => "PCIe 总线接口",
+            "Dedicated GPU Memory" => "专用显存已用",
+            "Shared GPU Memory" => "共享显存已用",
+            "Fastest Non-GPU Fan" => "最快主板/机箱风扇",
+            "Memory Used" => "物理已用内存",
+            "Memory Available" => "物理可用内存",
+            "Committed Memory" => "系统已提交内存",
+            "Cached Memory" => "系统缓存内存",
+            "Composite Temperature" => "主控复合温度",
+            "Warning Temperature" => "硬件告警温度阈值",
+            "Critical Temperature" => "硬件临界温度阈值",
+            "Storage Maximum Temperature" or "Storage Maximum Current Temperature" => "存储最高实时温度",
+            "Total Activity" => "磁盘总活动率",
+            "Read Activity" => "磁盘读取活动率",
+            "Write Activity" => "磁盘写入活动率",
+            "Read Rate" => "磁盘读取速率",
+            "Write Rate" => "磁盘写入速率",
+            "Life" => "剩余健康寿命",
+            "Percentage Used" => "寿命已用百分比",
+            "Data Written" => "累计写入数据量",
+            "Data Read" => "累计读取数据量",
+            "Power On Hours" => "累计通电时长 (h)",
+            "Power On Count" => "通电启动次数",
+            "System Drive Free" => "系统盘可用空间占比",
+            _ => LocalizeIndexedSensorName(raw),
+        };
+    }
+
+    private static string LocalizeIndexedSensorName(string raw)
+    {
+        if (raw.StartsWith("CPU Core #", StringComparison.OrdinalIgnoreCase))
+        {
+            return raw
+                .Replace("CPU Core #", "CPU 核心 #", StringComparison.OrdinalIgnoreCase)
+                .Replace(" Thread #", " 线程 #", StringComparison.OrdinalIgnoreCase);
+        }
+
+        if (raw.StartsWith("Temperature #", StringComparison.OrdinalIgnoreCase))
+        {
+            return "主板温区 #" + raw["Temperature #".Length..];
+        }
+
+        if (raw.StartsWith("Fan #", StringComparison.OrdinalIgnoreCase))
+        {
+            return "主板风扇 #" + raw["Fan #".Length..];
+        }
+
+        if (raw.StartsWith("Voltage #", StringComparison.OrdinalIgnoreCase))
+        {
+            return "电压通道 #" + raw["Voltage #".Length..];
+        }
+
+        return raw;
+    }
+
+    internal static string LocalizeSensorKindLabel(string kind, string sensorName, bool isEnglish)
+    {
+        if (isEnglish)
+        {
+            if (kind == "Unknown")
+            {
+                if (sensorName.Contains("Hours", StringComparison.OrdinalIgnoreCase)) return "Hours (h)";
+                if (sensorName.Contains("Count", StringComparison.OrdinalIgnoreCase)) return "Counter";
+            }
+
+            if (kind == "Utilization" && sensorName.Contains("Free", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Free Space %";
+            }
+
+            return kind;
+        }
+
+        if (kind == "Unknown")
+        {
+            if (sensorName.Contains("Hours", StringComparison.OrdinalIgnoreCase)) return "通电时长 (h)";
+            if (sensorName.Contains("Count", StringComparison.OrdinalIgnoreCase)) return "计数";
+            return "状态/计数";
+        }
+
+        if (kind == "Utilization" && sensorName.Contains("Free", StringComparison.OrdinalIgnoreCase))
+        {
+            return "可用空间占比";
+        }
+
+        return kind switch
+        {
+            "Temperature" => "温度",
+            "Utilization" => "负载/占用",
+            "FanSpeed" => "风扇转速",
+            "Power" => "功耗",
+            "Clock" => "频率",
+            "Voltage" => "电压",
+            "Current" => "电流",
+            "DataSize" => "容量",
+            "DataRate" => "吞吐率",
+            _ => kind,
+        };
+    }
+
+    private static string LocalizeDiagnosticDetail(string detail)
+    {
+        if (string.IsNullOrWhiteSpace(detail) || detail == "Read-only provider reading")
+        {
+            return "只读探针实时读数";
+        }
+
+        return detail
+            .Replace("LibreHardwareMonitor raw sensor ", "LHM 原始传感器 ", StringComparison.Ordinal)
+            .Replace("Not exposed.", "当前硬件或固件未暴露。", StringComparison.Ordinal);
     }
 }

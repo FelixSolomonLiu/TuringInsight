@@ -20,10 +20,18 @@ public sealed record ProviderHealthItemViewModel(
     bool IsDegraded,
     bool IsUnavailable,
     string SensorCoverageText,
-    string DiagnosticText)
+    string DiagnosticText,
+    bool IsNeutral = false,
+    bool IsOptional = false)
 {
     public Avalonia.Media.Geometry StatusIconGeometry =>
-        IsHealthy ? UiIconCatalog.Healthy : IsDegraded ? UiIconCatalog.Warning : UiIconCatalog.Critical;
+        IsHealthy
+            ? UiIconCatalog.Healthy
+            : IsDegraded
+                ? UiIconCatalog.Warning
+                : (IsNeutral || IsOptional)
+                    ? UiIconCatalog.Info
+                    : UiIconCatalog.Critical;
 }
 
 public sealed record FanChannelItemViewModel(
@@ -32,7 +40,11 @@ public sealed record FanChannelItemViewModel(
     string SourceText,
     string RpmText,
     string PeakRpmText,
-    string DutyText);
+    string DutyText,
+    bool IsZeroRpm = false)
+{
+    public double CardOpacity => IsZeroRpm ? 0.62d : 1.0d;
+}
 
 public sealed record WindowStatItemViewModel(
     string Label,
@@ -54,6 +66,12 @@ public sealed record LiveHardwareHealthItemViewModel(
     string Label,
     string Value,
     string Detail);
+
+public sealed record HardwarePhysicalDriveOptionViewModel(
+    int Index,
+    string Title,
+    bool IsSelected,
+    IRelayCommand SelectCommand);
 
 public sealed record CpuThreadLoadItemViewModel(
     string Label,
@@ -237,6 +255,20 @@ public partial class MainViewModel
     [ObservableProperty] private double _gpuMemCtrlLoadPercent;
     [ObservableProperty] private double _gpuBusLoadPercent;
     [ObservableProperty] private double _cpuCoresPowerWatts;
+    private sealed record PerDriveSmartSnapshot(
+        string DeviceName,
+        string TemperatureText,
+        string LifeText,
+        string WearText,
+        string TbwText,
+        string PowerOnHoursText,
+        string PowerCyclesText,
+        string ThroughputText,
+        bool IsSolidState);
+
+    private IReadOnlyList<PerDriveSmartSnapshot> _perDriveSmartSnapshots = Array.Empty<PerDriveSmartSnapshot>();
+    [ObservableProperty] private int _selectedHardwareStorageDriveIndex;
+    [ObservableProperty] private IReadOnlyList<HardwarePhysicalDriveOptionViewModel> _hardwareStorageDriveOptions = Array.Empty<HardwarePhysicalDriveOptionViewModel>();
     private double? _lhmStorageMaxWearPercent;
     private double? _lhmStorageMinLifePercent;
     private double? _lhmStorageMaxPowerOnHours;
@@ -280,8 +312,42 @@ public partial class MainViewModel
         : $"{(IsEnglishLanguage ? "LIVE" : "实时")} · {SamplingIntervalRuntimeText}";
 
     public string HeaderProbeSummaryText => IsEnglishLanguage
-        ? $"{_healthyProviderCount} OK · {_degradedProviderCount} DEG · {_unavailableProviderCount} N/A"
-        : $"{_healthyProviderCount} 正常 · {_degradedProviderCount} 降级 · {_unavailableProviderCount} 未就绪";
+        ? (_unavailableProviderCount > 0
+            ? $"{_healthyProviderCount} OK · {_degradedProviderCount} DEG · {_unavailableProviderCount} N/A"
+            : _degradedProviderCount > 0
+                ? $"{_healthyProviderCount} OK · {_degradedProviderCount} DEG"
+                : $"{_healthyProviderCount} OK · ALL READY")
+        : (_unavailableProviderCount > 0
+            ? $"{_healthyProviderCount} 正常 · {_degradedProviderCount} 降级 · {_unavailableProviderCount} 未就绪"
+            : _degradedProviderCount > 0
+                ? $"{_healthyProviderCount} 正常 · {_degradedProviderCount} 受限"
+                : $"{_healthyProviderCount} 正常 · 全部就绪");
+
+    public string TelemetryModeShortDisplayText => IsSimulationFallbackEnabled
+        ? (IsEnglishLanguage ? "MIXED SOURCES / SIM LABELED" : "混合来源 · 模拟项已标记")
+        : (IsEnglishLanguage ? "REAL SOURCES ONLY / READ ONLY" : "仅真实数据源 · 严格只读");
+
+    public string ProviderHealthDisplayText => IsEnglishLanguage
+        ? ProviderHealthText
+        : ProviderHealthText switch
+        {
+            "HEALTHY" => "健康",
+            "DEGRADED" => "部分受限",
+            "CONNECTING" => "正在连接",
+            "UNAVAILABLE" => "未就绪",
+            "STREAM ERROR" => "数据流异常",
+            _ => ProviderHealthText,
+        };
+
+    public string LocalInventoryStatusDisplayText => IsEnglishLanguage
+        ? LocalInventoryStatusText
+        : LocalInventoryStatusText switch
+        {
+            "AVAILABLE" => "清单已就绪",
+            "LOADING" => "正在扫描",
+            "FAILED" => "扫描失败",
+            _ => LocalInventoryStatusText,
+        };
 
     public string DiagnosticsPipelineSummaryText => IsEnglishLanguage
         ? $"{HeaderProbeSummaryText}  |  {_goodSensorCount}/{_totalSensorCount} good sensors  |  {SamplingIntervalRuntimeText}"
@@ -456,9 +522,72 @@ public partial class MainViewModel
         ? $"{MemoryCommitPercent:0}%"
         : MemoryUsageText;
 
+    public string OverviewSamplingFooterText => IsEnglishLanguage
+        ? $"{TelemetryContinuityStatusText} · {_historySamples.Count} live frames"
+        : $"{TelemetryContinuityStatusText} · 已缓存 {_historySamples.Count} 帧实时快照";
+
+    public string OverviewPersistenceBadgeText => PersistentHistoryState switch
+    {
+        "ACTIVE" or "SKIPPED" => IsEnglishLanguage ? "SQLite · 30d bounded" : "SQLite 持久化 · 保留 30 天",
+        "ERROR" => IsEnglishLanguage ? "In-memory only" : "仅内存实时缓存",
+        _ => IsEnglishLanguage ? "SQLite ready" : "本机 SQLite 就绪",
+    };
+
+    public string PerformancePercentChartScaleText => $"0% – 100% · {LiveLoadRangeText}";
+
+    public string CpuPeakThreadClockText
+    {
+        get
+        {
+            var clocks = CpuCoreLoads
+                .Where(static c => c.HasClock)
+                .Select(static c => c.ClockText)
+                .ToArray();
+            if (clocks.Length == 0)
+            {
+                return CpuClockText;
+            }
+
+            var maxGhz = 0d;
+            foreach (var c in clocks)
+            {
+                var numPart = c.Replace(" GHz", string.Empty, StringComparison.Ordinal);
+                if (double.TryParse(numPart, NumberStyles.Float, CultureInfo.InvariantCulture, out var ghz) && ghz > maxGhz)
+                {
+                    maxGhz = ghz;
+                }
+            }
+
+            return maxGhz > 0d ? $"{maxGhz:0.00} GHz" : CpuClockText;
+        }
+    }
+
+    public string MemoryCommittedWithPercentText =>
+        MemoryCommitPercent > 0
+            ? $"{MemoryCommittedText} ({MemoryCommitPercent:0.0}%)"
+            : MemoryCommittedText;
+
+    public string MemoryKernelPoolCombinedText
+    {
+        get
+        {
+            if (!IsCurrentReading(MemoryKernelPagedSensorId) && !IsCurrentReading(MemoryKernelNonpagedSensorId))
+            {
+                return "--";
+            }
+
+            var total = MemoryKernelPagedBytes + MemoryKernelNonpagedBytes;
+            return IsEnglishLanguage
+                ? $"{FormatBytes(ToByteCount(total))} (P {MemoryKernelPagedText} · NP {MemoryKernelNonpagedText})"
+                : $"{FormatBytes(ToByteCount(total))} (分页 {MemoryKernelPagedText} · 非分页 {MemoryKernelNonpagedText})";
+        }
+    }
+
     public string PerformanceTabMemorySubText =>
         IsCurrentReading(MemoryKernelPagedSensorId) || IsCurrentReading(MemoryKernelNonpagedSensorId)
-            ? $"{Text.Get("PerformanceKernelPaged")} {MemoryKernelPagedText} · {MemoryKernelNonpagedText}"
+            ? (IsEnglishLanguage
+                ? $"Paged {MemoryKernelPagedText} · Non-paged {MemoryKernelNonpagedText}"
+                : $"分页池 {MemoryKernelPagedText} · 非分页 {MemoryKernelNonpagedText}")
             : MemoryCapacityUsageText;
 
     public string PerformanceTabIoKpiText => IsStorageResponseTimeAvailable ? StorageResponseTimeText : StorageActiveText;
@@ -502,8 +631,16 @@ public partial class MainViewModel
         get
         {
             var memGroup = LocalHardwareGroups.FirstOrDefault(static g => g.Category == HardwareInventoryCategory.Memory);
-            var item = memGroup?.Items.FirstOrDefault(static i => !i.IsUnavailable);
-            return item?.Name ?? LocalMemoryText;
+            var validItems = memGroup?.Items.Where(static i => !i.IsUnavailable).ToArray() ?? Array.Empty<SystemHardwareDetailItemViewModel>();
+            if (validItems.Length == 0)
+            {
+                return LocalMemoryText;
+            }
+
+            var first = validItems[0];
+            var countPrefix = validItems.Length > 1 ? $"{validItems.Length} × " : "1 × ";
+            var ratePart = IsMemoryDataRateMeterAvailable ? $" · {MemoryConfiguredDataRateText}" : string.Empty;
+            return $"{countPrefix}{LocalMemoryText}{ratePart} · {first.Name}";
         }
     }
     public string MemoryKernelPagedText => IsCurrentReading(MemoryKernelPagedSensorId)
@@ -584,6 +721,18 @@ public partial class MainViewModel
     public bool HasNoLiveThermalZones => LiveThermalZones.Count == 0;
     public bool HasThermalUnavailableZones => !string.IsNullOrWhiteSpace(ThermalUnavailableZonesText);
 
+    public string ThermalLegendCpuText => IsCpuTemperatureAvailable
+        ? $"— CPU {CpuTemperatureText}"
+        : "— CPU";
+
+    public string ThermalLegendGpuText => IsGpuTemperatureAvailable
+        ? $"— GPU {GpuTemperatureText}"
+        : "— GPU";
+
+    public string ThermalLegendStorageText => IsStorageTemperatureAvailable
+        ? $"{Text.Get("ThermalSsdSeries")} {StorageTemperatureText}"
+        : Text.Get("ThermalSsdSeries");
+
     public string ThermalBalanceDetailText
     {
         get
@@ -600,6 +749,7 @@ public partial class MainViewModel
     public bool HasHardwareSpecCopyStatus => !string.IsNullOrWhiteSpace(HardwareSpecCopyStatusText);
     public bool HasSelectedHardwareLiveHealth => SelectedHardwareLiveHealthItems.Count > 0;
     public bool ShowHardwareVolumeUsage => SelectedHardwareGroup?.Category == HardwareInventoryCategory.Storage && LocalFixedDrives.Count > 0;
+    public bool ShowHardwareStorageDriveSelector => SelectedHardwareGroup?.Category == HardwareInventoryCategory.Storage && HardwareStorageDriveOptions.Count > 1;
 
     // QuickOverview smart Memory fallback (replaces dead "未暴露" row with Available RAM)
     public string QuickOverviewMemoryThirdLabelText => IsMemoryTemperatureAvailable
@@ -622,7 +772,8 @@ public partial class MainViewModel
         ? string.Empty
         : $"{InspectedSensor.DeviceName} · {InspectedSensor.Provider}";
     public string InspectedSensorValueText => InspectedSensor?.ValueText ?? "--";
-    public string InspectedSensorDiagnosticText => InspectedSensor?.SourceDetail ?? "--";
+    public string InspectedSensorValueWithUnitText => InspectedSensor?.ValueWithUnitText ?? "--";
+    public string InspectedSensorDiagnosticText => InspectedSensor?.LocalizedSourceDetail ?? "--";
 
     public string InspectedSensorMinText => FormatInspectedStat(static stat => stat.Min);
     public string InspectedSensorAvgText => FormatInspectedStat(static stat => stat.Count > 0 ? stat.Sum / stat.Count : double.NaN);
@@ -656,10 +807,27 @@ public partial class MainViewModel
     }
 
     // History unified export status + game session structured recap
-    public string UnifiedHistoryExportStatusText =>
-        !string.IsNullOrWhiteSpace(PersistentHistoryExportText) && PersistentHistoryExportText != "--"
-            ? PersistentHistoryExportText
-            : CsvPreviewStatusText;
+    public string UnifiedHistoryExportStatusText
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(PersistentHistoryExportText) &&
+                PersistentHistoryExportText is not ("--" or "NOT EXPORTED"))
+            {
+                return PersistentHistoryExportText;
+            }
+
+            if (!string.IsNullOrWhiteSpace(CsvPreviewStatusText) &&
+                CsvPreviewStatusText is not ("--" or "NOT PREPARED"))
+            {
+                return CsvPreviewStatusText;
+            }
+
+            return IsEnglishLanguage
+                ? "Ready · exports save locally to Documents\\TuringInsight\\Exports"
+                : "尚未导出 · 导出文件将保存至本机「文档\\TuringInsight\\Exports」";
+        }
+    }
 
     public string GameSessionRecapHeadlineText => LastGameSession is { } session
         ? $"{session.ProcessName} · {Math.Max(1, (int)(session.EndedAt - session.StartedAt).TotalMinutes)} min"
@@ -670,7 +838,68 @@ public partial class MainViewModel
           $"1%L {session.LowestRollingOnePercentLow?.ToString("0.0", CultureInfo.InvariantCulture) ?? "--"} · " +
           $"CPU {session.PeakCpuUtilizationPercent?.ToString("0", CultureInfo.InvariantCulture) ?? "--"}%/{session.PeakCpuTemperatureCelsius?.ToString("0", CultureInfo.InvariantCulture) ?? "--"}°C · " +
           $"GPU {session.PeakGpuUtilizationPercent?.ToString("0", CultureInfo.InvariantCulture) ?? "--"}%/{session.PeakGpuTemperatureCelsius?.ToString("0", CultureInfo.InvariantCulture) ?? "--"}°C"
-        : "--";
+        : (IsEnglishLanguage
+            ? "Launch and exit any foreground game to auto-generate mean FPS, 1% Low, and peak thermal recap here."
+            : "运行全屏或前台游戏并退出后，此处将自动生成平均 FPS、1% Low 与最高温度复盘摘要。");
+
+    public string AboutVersionSummaryText => IsEnglishLanguage
+        ? $"TuringInsight {BuildIdentity.Current}  ·  Windows 10/11 x64 Read-Only Safety Architecture"
+        : $"图灵洞见 TuringInsight {BuildIdentity.Current}  ·  Windows 10/11 x64 只读安全遥测架构";
+
+    [RelayCommand]
+    private void OpenProductDataFolder()
+    {
+        try
+        {
+            var dataDir = Path.GetDirectoryName(ProductDataPaths.LocalFile("preferences.json"));
+            if (!string.IsNullOrWhiteSpace(dataDir))
+            {
+                Directory.CreateDirectory(dataDir);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = dataDir,
+                    UseShellExecute = true,
+                });
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+        }
+    }
+
+    [RelayCommand]
+    private void OpenConfigurationBackupFolder()
+    {
+        try
+        {
+            var dir = _configurationBackupService.DirectoryPath;
+            Directory.CreateDirectory(dir);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = dir,
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+        }
+    }
+
+    [RelayCommand]
+    private void OpenProjectRepository()
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "https://github.com/FelixSolomonLiu/TuringInsight",
+                UseShellExecute = true,
+            });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+        }
+    }
 
     // Settings Game HUD live examples
     public string GameHudLiveExamplesText =>
@@ -927,6 +1156,9 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(HasThermalFanChannels));
         OnPropertyChanged(nameof(HasNoThermalFanChannels));
         OnPropertyChanged(nameof(ThermalBalanceDetailText));
+        OnPropertyChanged(nameof(ThermalLegendCpuText));
+        OnPropertyChanged(nameof(ThermalLegendGpuText));
+        OnPropertyChanged(nameof(ThermalLegendStorageText));
     }
 
     public int CpuCoreMatrixColumns => CpuCoreLoads.Count switch
@@ -950,6 +1182,9 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(HasNoLiveThermalZones));
         OnPropertyChanged(nameof(ThermalZoneColumns));
         OnPropertyChanged(nameof(ThermalBalanceDetailText));
+        OnPropertyChanged(nameof(ThermalLegendCpuText));
+        OnPropertyChanged(nameof(ThermalLegendGpuText));
+        OnPropertyChanged(nameof(ThermalLegendStorageText));
         OnPropertyChanged(nameof(OverviewThermalHotspotText));
     }
 
@@ -975,6 +1210,7 @@ public partial class MainViewModel
     {
         OnPropertyChanged(nameof(HasSelectedHardwareLiveHealth));
         OnPropertyChanged(nameof(ShowHardwareVolumeUsage));
+        OnPropertyChanged(nameof(ShowHardwareStorageDriveSelector));
     }
 
     private void UpdateInsights(HardwareSnapshot snapshot)
@@ -1076,6 +1312,10 @@ public partial class MainViewModel
         var degraded = 0;
         var unavailable = 0;
 
+        var hasActiveDirectLhm = snapshot.Providers.Any(static p =>
+            string.Equals(p.ProviderId, RuntimeLibreHardwareMonitorProvider.ProviderId, StringComparison.Ordinal) &&
+            p.Health != ProviderHealth.Unavailable);
+
         foreach (var provider in snapshot.Providers)
         {
             if (!IsSimulationFallbackEnabled &&
@@ -1084,9 +1324,15 @@ public partial class MainViewModel
                 continue;
             }
 
+            var isNotApplicable = CollectionStatus.IsNotApplicable(provider);
+            var isOptionalLoopback =
+                string.Equals(provider.ProviderId, LibreHardwareMonitorLoopbackProvider.ProviderId, StringComparison.Ordinal) &&
+                provider.Health == ProviderHealth.Unavailable &&
+                hasActiveDirectLhm;
+
             if (provider.Health == ProviderHealth.Healthy) healthy++;
             else if (provider.Health == ProviderHealth.Degraded) degraded++;
-            else unavailable++;
+            else if (!isNotApplicable && !isOptionalLoopback) unavailable++;
 
             var providerDeviceIds = devicesByProvider.GetValueOrDefault(provider.ProviderId);
             var providerSensors = providerDeviceIds is null
@@ -1102,21 +1348,34 @@ public partial class MainViewModel
                 _ => IsEnglishLanguage ? "UNAVAILABLE" : "未就绪",
             };
             var diagnostic = FriendlyProviderDiagnostic(provider);
-            if (CollectionStatus.IsNotApplicable(provider))
+            if (isNotApplicable)
             {
-                healthText = IsEnglishLanguage ? "NOT APPLICABLE" : "不适用";
-                diagnostic = IsEnglishLanguage ? "This firmware provider does not apply to this PC." : "本机不适用此专用固件采集模块。";
+                healthText = IsEnglishLanguage ? "N/A" : "不适用";
+                diagnostic = IsEnglishLanguage ? "This firmware provider does not apply to this PC." : "非联想拯救者固件机型，本机不适用此模块。";
             }
+            else if (isOptionalLoopback)
+            {
+                healthText = IsEnglishLanguage ? "OPTIONAL" : "可选后备";
+                diagnostic = IsEnglishLanguage
+                    ? "Optional external LibreHardwareMonitor web endpoint is off; built-in direct sensor read is active."
+                    : "可选外部 LHM Web 回环未开启（内置直采已正常工作）。";
+            }
+
+            var isHealthy = provider.Health == ProviderHealth.Healthy;
+            var isDegraded = provider.Health == ProviderHealth.Degraded;
+            var isUnavailable = provider.Health == ProviderHealth.Unavailable && !isNotApplicable && !isOptionalLoopback;
 
             rows.Add(new ProviderHealthItemViewModel(
                 provider.ProviderId,
-                provider.DisplayName,
+                FriendlyProviderDisplayName(provider),
                 healthText,
-                provider.Health == ProviderHealth.Healthy,
-                provider.Health == ProviderHealth.Degraded,
-                provider.Health == ProviderHealth.Unavailable,
+                isHealthy,
+                isDegraded,
+                isUnavailable,
                 $"{good} / {providerSensors.Length}",
-                diagnostic));
+                diagnostic,
+                IsNeutral: isNotApplicable,
+                IsOptional: isOptionalLoopback));
         }
 
         _healthyProviderCount = healthy;
@@ -1125,12 +1384,35 @@ public partial class MainViewModel
         ProviderHealthRows = rows;
     }
 
+    private string FriendlyProviderDisplayName(ProviderStatus provider)
+    {
+        if (IsEnglishLanguage)
+        {
+            return provider.DisplayName;
+        }
+
+        return provider.ProviderId switch
+        {
+            RuntimeSystemTelemetryProvider.ProviderId => "Windows 系统核心与内存遥测",
+            RuntimeLibreHardwareMonitorProvider.ProviderId => "LibreHardwareMonitor 内置硬件直采",
+            RuntimeProcessorClockTelemetryProvider.ProviderId => "Windows 处理器频率与睿频遥测",
+            RuntimeGpuTelemetryProvider.ProviderId => "Windows GPU 引擎与显卡驱动遥测",
+            RuntimeStorageTelemetryProvider.ProviderId => "Windows 物理磁盘吞吐与延迟遥测",
+            RuntimeStorageHealthTelemetryProvider.ProviderId => "Windows 存储可靠性与 SMART 遥测",
+            RuntimeMemoryModuleTelemetryProvider.ProviderId => "SMBIOS 物理内存模组规格探针",
+            LibreHardwareMonitorLoopbackProvider.ProviderId => "LibreHardwareMonitor 外部回环（可选）",
+            RuntimeLenovoLegionTelemetryProvider.ProviderId => "联想拯救者专属固件遥测",
+            SimulatedHardwareProvider.ProviderId => "演示模拟传感器源 (SIM)",
+            _ => provider.DisplayName,
+        };
+    }
+
     private string FriendlyProviderDiagnostic(ProviderStatus provider)
     {
         var raw = provider.Diagnostic ?? string.Empty;
         if (string.IsNullOrWhiteSpace(raw))
         {
-            return IsEnglishLanguage ? "Read-only polling active." : "只读采集正常。";
+            return IsEnglishLanguage ? "Read-only polling active." : "只读轮询采集中。";
         }
 
         if (IsEnglishLanguage)
@@ -1156,7 +1438,53 @@ public partial class MainViewModel
 
         if (raw.Contains("no storage reliability", StringComparison.OrdinalIgnoreCase))
         {
-            return "Windows 存储可靠性计数未暴露（SMART 磨损/通电时长不可读）。";
+            return "Windows 存储可靠性计数未暴露（已由内置直采补齐 SMART 数据）。";
+        }
+
+        var metricsMatch = Regex.Match(raw, @"^(?<ok>\d+)/(?<all>\d+)\s+dashboard\s+metrics", RegexOptions.IgnoreCase);
+        if (metricsMatch.Success)
+        {
+            return $"已就绪 {metricsMatch.Groups["ok"].Value}/{metricsMatch.Groups["all"].Value} 项核心看板指标，只读采集中。";
+        }
+
+        var driveMatch = Regex.Match(raw, @"(?<ok>\d+)\s+of\s+(?<all>\d+)\s+drive\(s\)", RegexOptions.IgnoreCase);
+        if (driveMatch.Success)
+        {
+            return $"已识别 {driveMatch.Groups["ok"].Value}/{driveMatch.Groups["all"].Value} 块物理磁盘健康与温度信息。";
+        }
+
+        var moduleMatch = Regex.Match(raw, @"(?<count>\d+)\s+DIMM", RegexOptions.IgnoreCase);
+        if (moduleMatch.Success)
+        {
+            return $"已读取 {moduleMatch.Groups["count"].Value} 条物理内存 SMBIOS 速率与规格。";
+        }
+
+        if (raw.Contains("NVML", StringComparison.OrdinalIgnoreCase) || raw.Contains("WDDM", StringComparison.OrdinalIgnoreCase))
+        {
+            var boostOrDetail = ExtractBoostSummary(raw);
+            if (boostOrDetail != "--")
+            {
+                return boostOrDetail;
+            }
+            return raw.Contains("NVML", StringComparison.OrdinalIgnoreCase)
+                ? "WDDM 分引擎负载与 NVIDIA NVML 温度/功耗/风扇只读采集中。"
+                : "Windows WDDM 图形引擎与显存计数器只读采集中。";
+        }
+
+        var boost = ExtractBoostSummary(raw);
+        if (boost != "--")
+        {
+            return $"处理器性能计数器正常（{boost}）。";
+        }
+
+        if (raw.Contains("PhysicalDisk", StringComparison.OrdinalIgnoreCase) || raw.Contains("disk", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Windows 物理磁盘读写吞吐、活动率与响应队列只读采集中。";
+        }
+
+        if (raw.Contains("LibreHardwareMonitor", StringComparison.OrdinalIgnoreCase) || raw.Contains("direct", StringComparison.OrdinalIgnoreCase))
+        {
+            return "内置只读硬件传感器目录运行正常（Control 写入节点已隔离）。";
         }
 
         return raw;
@@ -1244,6 +1572,7 @@ public partial class MainViewModel
         var hasWritten = false;
 
         var items = new List<DriveTelemetryItemViewModel>();
+        var smartSnapshots = new List<PerDriveSmartSnapshot>();
         foreach (var device in storageDevices)
         {
             var sensors = snapshot.Sensors.Where(s => string.Equals(s.DeviceId, device.Id, StringComparison.Ordinal)).ToArray();
@@ -1330,12 +1659,18 @@ public partial class MainViewModel
                 ? $"↓ {FormatDataRate(readRateBps ?? 0d)} · ↑ {FormatDataRate(writeRateBps ?? 0d)}"
                 : string.Empty;
             var tempText = temp.HasValue ? $"{temp.Value:0}°C" : "--";
+            var isSolidState = lifePct.HasValue || usedPct.HasValue || writtenBytes is > 0 ||
+                device.Name.Contains("NVMe", StringComparison.OrdinalIgnoreCase) ||
+                device.Name.Contains("SSD", StringComparison.OrdinalIgnoreCase);
+            var refLimit = isSolidState ? 70d : 55d;
             var headroom = temp.HasValue && warnTemp.HasValue
                 ? (IsEnglishLanguage
                     ? $"Limit {warnTemp.Value:0}°C ({Math.Max(0, warnTemp.Value - temp.Value):0}°C left)"
                     : $"告警 {warnTemp.Value:0}°C · 余量 {Math.Max(0, warnTemp.Value - temp.Value):0}°C")
                 : (temp.HasValue
-                    ? (IsEnglishLanguage ? "S.M.A.R.T. live" : "实时温度")
+                    ? (IsEnglishLanguage
+                        ? $"Ref {refLimit:0}°C ({Math.Max(0, refLimit - temp.Value):0}°C left)"
+                        : $"参考上限 {refLimit:0}°C · 余量 {Math.Max(0, refLimit - temp.Value):0}°C")
                     : string.Empty);
 
             var smartParts = new List<string>(3);
@@ -1357,6 +1692,32 @@ public partial class MainViewModel
                     : (powerCycles is > 0 ? $"通电 {hours.Value:N0} 小时 ({powerCycles.Value:N0} 次)" : $"通电 {hours.Value:N0} 小时"));
             }
 
+            var smartLifeText = (lifePct.HasValue || usedPct.HasValue)
+                ? $"{(lifePct ?? Math.Clamp(100d - (usedPct ?? 0d), 0d, 100d)):0}%"
+                : (isSolidState ? "--" : (IsEnglishLanguage ? "HDD (mechanical)" : "机械硬盘"));
+            var smartWearText = (usedPct.HasValue || lifePct.HasValue)
+                ? $"{(usedPct ?? Math.Clamp(100d - (lifePct ?? 100d), 0d, 100d)):0}%"
+                : "--";
+            var smartTbwText = writtenBytes is > 0
+                ? FormatBytes(ToByteCount(writtenBytes.Value))
+                : (throughputText.Length > 0 ? throughputText : "--");
+            var smartHoursText = hours is > 0
+                ? (IsEnglishLanguage ? $"{hours.Value:N0} h" : $"{hours.Value:N0} 小时")
+                : "--";
+            var smartCyclesText = powerCycles is > 0
+                ? (IsEnglishLanguage ? $"{powerCycles.Value:N0} power cycles" : $"通电 {powerCycles.Value:N0} 次")
+                : (IsEnglishLanguage ? "S.M.A.R.T. read-only" : "S.M.A.R.T. 只读");
+            smartSnapshots.Add(new PerDriveSmartSnapshot(
+                device.Name,
+                tempText,
+                smartLifeText,
+                smartWearText,
+                smartTbwText,
+                smartHoursText,
+                smartCyclesText,
+                throughputText,
+                isSolidState));
+
             items.Add(new DriveTelemetryItemViewModel(
                 device.Name,
                 $"{actPct:0.0}%",
@@ -1368,6 +1729,12 @@ public partial class MainViewModel
                 string.Join(" · ", smartParts)));
         }
 
+        _perDriveSmartSnapshots = smartSnapshots;
+        if (SelectedHardwareStorageDriveIndex >= smartSnapshots.Count)
+        {
+            SelectedHardwareStorageDriveIndex = 0;
+        }
+        RebuildHardwareStorageDriveOptions();
         _lhmStorageMaxWearPercent = maxWear;
         _lhmStorageMinLifePercent = minLife;
         _lhmStorageMaxPowerOnHours = maxHours;
@@ -1404,13 +1771,15 @@ public partial class MainViewModel
         }
 
         var zones = new List<ThermalZoneItemViewModel>();
+        var cpuDeviceName = snapshot.Devices.FirstOrDefault(static d => d.Kind == HardwareDeviceKind.Cpu)?.Name;
+        var gpuDeviceName = snapshot.Devices.FirstOrDefault(static d => d.Kind == HardwareDeviceKind.Gpu)?.Name;
 
         if (IsCpuTemperatureAvailable)
         {
             zones.Add(BuildThermalZone(
                 _activeCpuTemperatureSensorId,
                 Text.Get("CpuPackage"),
-                CpuTemperatureAvailabilityText,
+                !string.IsNullOrWhiteSpace(cpuDeviceName) ? cpuDeviceName : CpuTemperatureAvailabilityText,
                 ReadoutCpuTemperature,
                 90d,
                 100d,
@@ -1423,7 +1792,7 @@ public partial class MainViewModel
             zones.Add(BuildThermalZone(
                 GpuTemperatureSensorId,
                 Text.Get("GpuCore"),
-                GpuPowerLimitText,
+                !string.IsNullOrWhiteSpace(gpuDeviceName) ? $"{gpuDeviceName} · {GpuPowerLimitText}" : GpuPowerLimitText,
                 ReadoutGpuTemperature,
                 83d,
                 93d,
@@ -1433,10 +1802,13 @@ public partial class MainViewModel
 
         if (IsCurrentReading(GpuHotSpotSensorId) && GpuHotSpotTemperature > 0)
         {
+            var hsSource = !string.IsNullOrWhiteSpace(gpuDeviceName)
+                ? (GpuCoreVoltageText != "--" ? $"{gpuDeviceName} · {GpuCoreVoltageText}" : gpuDeviceName)
+                : (GpuCoreVoltageText != "--" ? $"NvAPI · {GpuCoreVoltageText}" : "NVIDIA NvAPI");
             zones.Add(BuildThermalZone(
                 GpuHotSpotSensorId,
                 Text.Get("PerformanceGpuHotSpot"),
-                GpuCoreVoltageText != "--" ? $"NvAPI · {GpuCoreVoltageText}" : "NVIDIA NvAPI",
+                hsSource,
                 GpuHotSpotTemperature,
                 95d,
                 105d,
@@ -1456,6 +1828,11 @@ public partial class MainViewModel
                 isHardwareLimit: false,
                 accentKey: "memory"));
         }
+
+        // Pre-detect rotational HDDs (expose Power On Count/Hours without SSD Life/Wear/TBW sensors)
+        var sensorsByDevice = snapshot.Sensors
+            .GroupBy(static s => s.DeviceId, StringComparer.Ordinal)
+            .ToDictionary(static g => g.Key, static g => g.ToArray(), StringComparer.Ordinal);
 
         // Catalog temperatures retain their device semantics; a distance to a limit is not an absolute temperature.
         var driveZonesAdded = 0;
@@ -1483,13 +1860,45 @@ public partial class MainViewModel
             }
 
             if (!devicesById.TryGetValue(sensor.DeviceId, out var dev) || zones.Any(zone => zone.SensorId == sensor.Id)) continue;
+
+            // Avoid duplicate cards when primary CPU Package / GPU Core / GPU Hot Spot cards are already present
+            if (dev.Kind == HardwareDeviceKind.Cpu && IsCpuTemperatureAvailable &&
+                sensor.Name.Equals("CPU Package", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (dev.Kind == HardwareDeviceKind.Gpu && IsGpuTemperatureAvailable &&
+                (sensor.Name.Equals("GPU Core", StringComparison.OrdinalIgnoreCase) ||
+                 sensor.Name.Equals("GPU Temperature", StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            if (dev.Kind == HardwareDeviceKind.Gpu && IsCurrentReading(GpuHotSpotSensorId) && GpuHotSpotTemperature > 0 &&
+                sensor.Name.Contains("Hot Spot", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             var deviceName = dev.Name;
+            var devSensors = sensorsByDevice.GetValueOrDefault(dev.Id) ?? Array.Empty<SensorDescriptor>();
+            var isRotationalHdd = dev.Kind == HardwareDeviceKind.Storage &&
+                !deviceName.Contains("SSD", StringComparison.OrdinalIgnoreCase) &&
+                !deviceName.Contains("NVMe", StringComparison.OrdinalIgnoreCase) &&
+                devSensors.Any(static s => s.Name.Equals("Power On Count", StringComparison.OrdinalIgnoreCase)) &&
+                !devSensors.Any(static s =>
+                    s.Name.Equals("Life", StringComparison.OrdinalIgnoreCase) ||
+                    s.Name.Equals("Percentage Used", StringComparison.OrdinalIgnoreCase) ||
+                    s.Name.Equals("Data Written", StringComparison.OrdinalIgnoreCase) ||
+                    s.Name.Contains("Warning Temperature", StringComparison.OrdinalIgnoreCase));
+
             var (accent, fallbackWarning, fallbackCritical) = dev.Kind switch
             {
                 HardwareDeviceKind.Cpu => ("cpu", 90d, 100d),
                 HardwareDeviceKind.Gpu => ("gpu", 83d, 93d),
                 HardwareDeviceKind.Memory => ("memory", 70d, 85d),
-                HardwareDeviceKind.Storage => ("storage", 70d, 80d),
+                HardwareDeviceKind.Storage => ("storage", isRotationalHdd ? 55d : 70d, isRotationalHdd ? 60d : 80d),
                 _ => ("other", 70d, 80d),
             };
             var hasWarning = warningThresholds.TryGetValue(sensor.DeviceId, out var w);
@@ -1498,10 +1907,30 @@ public partial class MainViewModel
             var warn = hasHwLimit ? w : fallbackWarning;
             var crit = hasHwLimit ? c : fallbackCritical;
 
+            // Show the specific zone measurement point as the bold primary Title, and hardware chip/model as SourceText!
+            string zoneTitle;
+            string zoneSource;
+            if (dev.Kind == HardwareDeviceKind.Storage &&
+                (sensor.Name.Equals("Temperature", StringComparison.OrdinalIgnoreCase) ||
+                 sensor.Name.Equals("Composite Temperature", StringComparison.OrdinalIgnoreCase)))
+            {
+                zoneTitle = deviceName;
+                zoneSource = IsEnglishLanguage
+                    ? sensor.Name
+                    : (isRotationalHdd ? "机械硬盘盘体温度 · S.M.A.R.T." : SensorReadingItemViewModel.LocalizeCommonSensorName(sensor.Name));
+            }
+            else
+            {
+                zoneTitle = IsEnglishLanguage
+                    ? sensor.Name
+                    : SensorReadingItemViewModel.LocalizeCommonSensorName(sensor.Name);
+                zoneSource = deviceName;
+            }
+
             zones.Add(BuildThermalZone(
                 sensor.Id,
-                deviceName,
-                sensor.Name,
+                zoneTitle,
+                zoneSource,
                 temp,
                 warn,
                 crit,
@@ -1524,7 +1953,9 @@ public partial class MainViewModel
         }
 
         LiveThermalZones = zones
-            .OrderByDescending(static z => z.TemperatureCelsius)
+            .OrderBy(static z => ThermalSubsystemSortOrder(z.AccentKey))
+            .ThenBy(static z => ThermalZoneNaturalOrderKey(z.Title))
+            .ThenBy(static z => z.Title, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
         // Compact honest note for unavailable zones
@@ -1572,6 +2003,30 @@ public partial class MainViewModel
             accentKey);
     }
 
+    private static int ThermalSubsystemSortOrder(string accentKey) => accentKey switch
+    {
+        "cpu" => 0,
+        "gpu" => 1,
+        "storage" => 2,
+        "memory" => 3,
+        _ => 4,
+    };
+
+    private static int ThermalZoneNaturalOrderKey(string title)
+    {
+        if (title.Contains("封装", StringComparison.OrdinalIgnoreCase) || title.Contains("Package", StringComparison.OrdinalIgnoreCase)) return 0;
+        if (title.Contains("最高", StringComparison.OrdinalIgnoreCase) || title.Contains("Max", StringComparison.OrdinalIgnoreCase)) return 1;
+        if (title.Contains("平均", StringComparison.OrdinalIgnoreCase) || title.Contains("Average", StringComparison.OrdinalIgnoreCase)) return 2;
+        if (title.Contains("热点", StringComparison.OrdinalIgnoreCase) || title.Contains("Hot Spot", StringComparison.OrdinalIgnoreCase)) return 4;
+        var hashIdx = title.LastIndexOf('#');
+        if (hashIdx >= 0 && int.TryParse(title[(hashIdx + 1)..].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var num))
+        {
+            return 10 + num;
+        }
+
+        return 100;
+    }
+
     private void UpdateThermalFanChannels(HardwareSnapshot snapshot)
     {
         var devicesById = snapshot.Devices.ToDictionary(static d => d.Id, StringComparer.Ordinal);
@@ -1579,10 +2034,27 @@ public partial class MainViewModel
         var channels = new List<FanChannelItemViewModel>();
         var coveredDevices = new HashSet<string>(StringComparer.Ordinal);
 
+        // If real individual motherboard/catalog non-GPU fan channels exist, hide the cloned aggregate "Fastest Non-GPU Fan"
+        var hasCatalogNonGpuFan = snapshot.Sensors.Any(s =>
+            s.Kind == SensorKind.FanSpeed &&
+            s.Unit == SensorUnit.RevolutionsPerMinute &&
+            s.Id.Contains("/catalog/", StringComparison.OrdinalIgnoreCase) &&
+            devicesById.TryGetValue(s.DeviceId, out var d) &&
+            d.Kind != HardwareDeviceKind.Gpu &&
+            readingsById.TryGetValue(s.Id, out var r) &&
+            r.Quality == SensorQuality.Good);
+
         // 1. All live RPM fan channels
         foreach (var sensor in snapshot.Sensors)
         {
             if (sensor.Kind != SensorKind.FanSpeed || sensor.Unit != SensorUnit.RevolutionsPerMinute)
+            {
+                continue;
+            }
+
+            if (hasCatalogNonGpuFan &&
+                (string.Equals(sensor.Id, RuntimeLibreHardwareMonitorProvider.ChassisFanSensorId, StringComparison.Ordinal) ||
+                 string.Equals(sensor.Id, LibreHardwareMonitorLoopbackProvider.ChassisFanSensorId, StringComparison.Ordinal)))
             {
                 continue;
             }
@@ -1600,21 +2072,30 @@ public partial class MainViewModel
             }
 
             coveredDevices.Add(sensor.DeviceId);
-            var deviceName = devicesById.TryGetValue(sensor.DeviceId, out var dev) ? dev.Name : sensor.DeviceId;
-            var peak = _sensorSessionStats.TryGetValue(sensor.Id, out var stat) && stat.Count > 0
-                ? $"{Math.Round(stat.Max):0} RPM"
-                : "--";
-            var dutyText = string.Equals(sensor.Id, GpuFanRpmSensorId, StringComparison.Ordinal)
-                ? GpuFanDutyText
-                : (IsEnglishLanguage ? "RPM ONLY" : "仅转速");
+            var rawDeviceName = devicesById.TryGetValue(sensor.DeviceId, out var dev) ? dev.Name : sensor.DeviceId;
+            var deviceName = !IsEnglishLanguage && rawDeviceName.Equals("Local cooling sensors", StringComparison.OrdinalIgnoreCase)
+                ? "本机散热传感器"
+                : rawDeviceName;
+            var peakRpmVal = _sensorSessionStats.TryGetValue(sensor.Id, out var stat) && stat.Count > 0 ? Math.Round(stat.Max) : Math.Round(rpm);
+            var peak = stat is { Count: > 0 } ? $"{peakRpmVal:0} RPM" : "--";
+            var isZeroIdle = Math.Round(rpm) <= 0 && peakRpmVal <= 0;
+            var dutyText = isZeroIdle
+                ? (IsEnglishLanguage ? "0 RPM (unpopulated or zero-RPM stop)" : "停转或针脚未接风扇")
+                : string.Equals(sensor.Id, GpuFanRpmSensorId, StringComparison.Ordinal)
+                    ? GpuFanDutyText
+                    : (IsEnglishLanguage ? "RPM ONLY" : "仅转速监测");
+            var displayName = IsEnglishLanguage
+                ? sensor.Name
+                : SensorReadingItemViewModel.LocalizeCommonSensorName(sensor.Name);
 
             channels.Add(new FanChannelItemViewModel(
                 sensor.Id,
-                sensor.Name,
+                displayName,
                 deviceName,
                 $"{Math.Round(rpm):0} RPM",
                 IsEnglishLanguage ? $"Peak {peak}" : $"峰值 {peak}",
-                dutyText));
+                dutyText,
+                IsZeroRpm: isZeroIdle));
         }
 
         // 2. Live Fan Duty % channels (e.g., NVIDIA NVML GPU Fan Duty 35% when driver does not expose RPM)
@@ -1646,10 +2127,13 @@ public partial class MainViewModel
             var peak = _sensorSessionStats.TryGetValue(sensor.Id, out var stat) && stat.Count > 0
                 ? $"{Math.Round(stat.Max):0}%"
                 : "--";
+            var displayName = IsEnglishLanguage
+                ? sensor.Name
+                : SensorReadingItemViewModel.LocalizeCommonSensorName(sensor.Name);
 
             channels.Add(new FanChannelItemViewModel(
                 sensor.Id,
-                sensor.Name,
+                displayName,
                 deviceName,
                 $"{Math.Round(duty):0}%",
                 IsEnglishLanguage ? $"Peak {peak}" : $"峰值 {peak}",
@@ -1657,7 +2141,8 @@ public partial class MainViewModel
         }
 
         ThermalFanChannels = channels
-            .OrderByDescending(static c => c.SensorId.Contains("cpu", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(static c => c.IsZeroRpm ? 1 : 0)
+            .ThenByDescending(static c => c.SensorId.Contains("cpu", StringComparison.OrdinalIgnoreCase))
             .ThenByDescending(static c => c.SensorId.Contains("gpu", StringComparison.OrdinalIgnoreCase))
             .ThenBy(static c => c.Name, StringComparer.OrdinalIgnoreCase)
             .Take(12)
@@ -1692,28 +2177,46 @@ public partial class MainViewModel
             LiveThermalZones.Any(static z => z.IsElevated),
             LiveThermalZones.Any(static z => z.IsCritical)));
 
-        // 3. Single deduplicated Measured Power / GPU Fan row
+        // 3. Single deduplicated Measured Power / Top Fan row
         if (IsCpuPowerAvailable || IsGpuPowerAvailable)
         {
+            var topFan = ThermalFanChannels.FirstOrDefault();
+            var fanDetail = topFan is not null
+                ? $"{(IsEnglishLanguage ? topFan.Name : SensorReadingItemViewModel.LocalizeCommonSensorName(topFan.Name))} {topFan.RpmText}"
+                : Text.Get("ReadOnly");
             items.Add(new OverviewFocusItemViewModel(
                 Text.Get("OverviewMeasuredPower"),
                 OverviewMeasuredPowerBreakdownText,
-                ThermalFanChannels.Count > 0
-                    ? $"{ThermalFanChannels[0].Name} {ThermalFanChannels[0].RpmText}"
-                    : Text.Get("ReadOnly"),
+                fanDetail,
                 false,
                 false));
         }
 
-        // 4. Memory Commit Pressure if significant
-        if (MemoryCommitPercent > 0)
+        // 4. Session Peak Summary (replaces 100% duplicate Committed/Cached row)
+        var peakParts = new List<string>(2);
+        if (_sensorSessionStats.TryGetValue(_activeCpuTemperatureSensorId, out var cpuTempStat) && cpuTempStat.Count > 0)
         {
+            peakParts.Add($"CPU {cpuTempStat.Max:0}°C");
+        }
+        if (_sensorSessionStats.TryGetValue(_activeGpuTemperatureSensorId, out var gpuTempStat) && gpuTempStat.Count > 0)
+        {
+            peakParts.Add($"GPU {gpuTempStat.Max:0}°C");
+        }
+
+        if (peakParts.Count > 0)
+        {
+            var peakCpuW = _sensorSessionStats.TryGetValue(_activeCpuPowerSensorId, out var cpw) && cpw.Count > 0 ? cpw.Max : 0d;
+            var peakGpuW = _sensorSessionStats.TryGetValue(_activeGpuPowerSensorId, out var gpw) && gpw.Count > 0 ? gpw.Max : 0d;
+            var peakPowerSum = peakCpuW + peakGpuW;
+            var powerDetail = peakPowerSum > 0.5d
+                ? (IsEnglishLanguage ? $"Session peak power {peakPowerSum:0} W" : $"本次会话峰值功耗 {peakPowerSum:0} W")
+                : (IsEnglishLanguage ? "Session peak temperatures" : "本次会话最高温度记录");
             items.Add(new OverviewFocusItemViewModel(
-                Text.Get("MetricCommitted"),
-                $"{MemoryCommittedText} ({MemoryCommitPercent:0}%)",
-                $"{Text.Get("MetricCached")} {MemoryCachedText}",
-                MemoryCommitPercent >= 80d && MemoryCommitPercent < 92d,
-                MemoryCommitPercent >= 92d));
+                Text.Get("OverviewSessionPeaks"),
+                string.Join(" · ", peakParts),
+                powerDetail,
+                false,
+                false));
         }
 
         OverviewDynamicFocusItems = items.Take(4).ToArray();
@@ -1733,7 +2236,7 @@ public partial class MainViewModel
         var rows = new List<WindowStatItemViewModel>
         {
             BuildWindowStat("CPU", CpuUsageText, samples.Select(static s => s.CpuUtilization), "%", "cpu"),
-            BuildSessionStat(Text.Get("MetricFrequency"), CpuClockText, _activeCpuClockSensorId, " MHz", 1d, "cpu"),
+            BuildSessionStat(Text.Get("MetricFrequency"), CpuClockText, _activeCpuClockSensorId, " GHz", 0.001d, "cpu"),
             BuildWindowStat("GPU", GpuUsageText, samples.Select(static s => s.GpuUtilization), "%", "gpu"),
             BuildSessionStat(Text.Get("GpuCore"), GpuTemperatureText, _activeGpuTemperatureSensorId, "°C", 1d, "gpu"),
             BuildWindowStat(Text.Get("Memory"), MemoryUsageText, samples.Select(static s => s.MemoryUtilization), "%", "memory"),
@@ -1757,7 +2260,7 @@ public partial class MainViewModel
 
         var valid = stat.Recent.Select(v => v * scale).OrderBy(static v => v).ToArray();
         var p95Index = Math.Clamp((int)Math.Ceiling(valid.Length * 0.95d) - 1, 0, valid.Length - 1);
-        var fmt = unit == "°C" ? "0" : "0.0";
+        var fmt = unit == "°C" ? "0" : unit == " GHz" ? "0.00" : "0.0";
         return new WindowStatItemViewModel(
             label,
             current,
@@ -1805,7 +2308,10 @@ public partial class MainViewModel
                 items.Add(new(Text.Get("MetricFrequency"), CpuClockText, CpuBoostRatioText));
                 items.Add(new(Text.Get("MetricPower"), CpuPowerText, $"{Text.Get("PerformanceCpuCorePower")}: {CpuCoresPowerText}"));
                 items.Add(new(Text.Get("PerformanceCpuCoreMatrix"), CpuCoreLoadSummaryText, OverviewOsScaleText));
-                items.Add(new(Text.Get("HardwareAccessDriver"), CpuTemperatureAvailabilityText, CpuCoolingFanRpmText));
+                items.Add(new(
+                    Text.Get("HardwareThermalAndCooling"),
+                    IsCpuTemperatureAvailable ? CpuTemperatureText : Text.Get("QuickOverviewNotRead"),
+                    $"{CpuTemperatureAvailabilityText} · {CpuCoolingFanRpmText}"));
                 break;
             case HardwareInventoryCategory.Graphics:
                 items.Add(new(Text.Get("PerformanceGpuDedicatedVram"), GpuMemoryCompactText, $"{Text.Get("PerformanceGpuSharedVram")}: {GpuSharedMemoryText}"));
@@ -1819,10 +2325,30 @@ public partial class MainViewModel
                 items.Add(new(Text.Get("PerformanceKernelPaged"), MemoryKernelPagedText, $"{Text.Get("PerformanceKernelNonpaged")}: {MemoryKernelNonpagedText}"));
                 break;
             case HardwareInventoryCategory.Storage:
-                items.Add(new(Text.Get("OverviewSystemDrive"), OverviewSystemDriveSummaryText, $"{LocalFixedDrives.Count} {(IsEnglishLanguage ? "volumes" : "个分区")}"));
-                items.Add(new(Text.Get("HardwareSsdLife"), StorageLifeText, $"{Text.Get("HardwareSsdWear")}: {StorageWearText}"));
-                items.Add(new(Text.Get("HardwareSsdTbw"), StorageTbwText, $"{Text.Get("MetricTemperature")}: {StorageTemperatureText}"));
-                items.Add(new(Text.Get("HardwareSsdPowerOnHours"), StoragePowerOnHoursText, StorageResponseTimeText));
+                items.Add(new(Text.Get("OverviewSystemDrive"), OverviewSystemDriveSummaryText, $"{LocalFixedDrives.Count} {(IsEnglishLanguage ? "volumes" : "个逻辑分区")}"));
+                if (_perDriveSmartSnapshots.Count > 0)
+                {
+                    var idx = Math.Clamp(SelectedHardwareStorageDriveIndex, 0, _perDriveSmartSnapshots.Count - 1);
+                    var driveSnap = _perDriveSmartSnapshots[idx];
+                    items.Add(new(
+                        Text.Get("HardwareSsdLife"),
+                        driveSnap.LifeText,
+                        driveSnap.WearText != "--" ? $"{Text.Get("HardwareSsdWear")}: {driveSnap.WearText}" : driveSnap.DeviceName));
+                    items.Add(new(
+                        driveSnap.IsSolidState ? Text.Get("HardwareSsdTbw") : (IsEnglishLanguage ? "Live Throughput" : "当前盘吞吐"),
+                        driveSnap.TbwText,
+                        $"{Text.Get("MetricTemperature")}: {driveSnap.TemperatureText}"));
+                    items.Add(new(
+                        Text.Get("HardwareSsdPowerOnHours"),
+                        driveSnap.PowerOnHoursText,
+                        driveSnap.PowerCyclesText));
+                }
+                else
+                {
+                    items.Add(new(Text.Get("HardwareSsdLife"), StorageLifeText, $"{Text.Get("HardwareSsdWear")}: {StorageWearText}"));
+                    items.Add(new(Text.Get("HardwareSsdTbw"), StorageTbwText, $"{Text.Get("MetricTemperature")}: {StorageTemperatureText}"));
+                    items.Add(new(Text.Get("HardwareSsdPowerOnHours"), StoragePowerOnHoursText, IsEnglishLanguage ? "S.M.A.R.T. read-only" : "S.M.A.R.T. 只读"));
+                }
                 break;
             case HardwareInventoryCategory.Network:
                 items.Add(new(Text.Get("OverviewNetworkLink"), OverviewActiveNetworkLinkText, LocalNetworkAdapters.FirstOrDefault()?.StateText ?? "--"));
@@ -1844,6 +2370,9 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(HeaderRuntimePillText));
         OnPropertyChanged(nameof(HeaderProbeSummaryText));
         OnPropertyChanged(nameof(DiagnosticsPipelineSummaryText));
+        OnPropertyChanged(nameof(TelemetryModeShortDisplayText));
+        OnPropertyChanged(nameof(ProviderHealthDisplayText));
+        OnPropertyChanged(nameof(LocalInventoryStatusDisplayText));
         OnPropertyChanged(nameof(OverviewMeasuredPowerBreakdownText));
         OnPropertyChanged(nameof(OverviewDiskChartHeaderDetailText));
         OnPropertyChanged(nameof(OverviewThermalHotspotText));
@@ -1852,6 +2381,12 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(OverviewOsScaleText));
         OnPropertyChanged(nameof(OverviewActiveNetworkLinkText));
         OnPropertyChanged(nameof(OverviewTelemetryAgentBadgeText));
+        OnPropertyChanged(nameof(OverviewSamplingFooterText));
+        OnPropertyChanged(nameof(OverviewPersistenceBadgeText));
+        OnPropertyChanged(nameof(PerformancePercentChartScaleText));
+        OnPropertyChanged(nameof(CpuPeakThreadClockText));
+        OnPropertyChanged(nameof(MemoryCommittedWithPercentText));
+        OnPropertyChanged(nameof(MemoryKernelPoolCombinedText));
         OnPropertyChanged(nameof(PinnedFavoriteSensors));
         OnPropertyChanged(nameof(OverviewFocusSensorsHeadingText));
         OnPropertyChanged(nameof(HasPinnedFavorites));
@@ -1897,6 +2432,9 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(PerformanceMemoryDetailText));
         OnPropertyChanged(nameof(PerformanceStorageDetailText));
         OnPropertyChanged(nameof(ThermalBalanceDetailText));
+        OnPropertyChanged(nameof(ThermalLegendCpuText));
+        OnPropertyChanged(nameof(ThermalLegendGpuText));
+        OnPropertyChanged(nameof(ThermalLegendStorageText));
         OnPropertyChanged(nameof(ShowHardwareVolumeUsage));
         OnPropertyChanged(nameof(QuickOverviewMemoryThirdLabelText));
         OnPropertyChanged(nameof(QuickOverviewMemoryThirdValueText));
@@ -1905,7 +2443,47 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(GameSessionRecapHeadlineText));
         OnPropertyChanged(nameof(GameSessionRecapMetricsText));
         OnPropertyChanged(nameof(GameHudLiveExamplesText));
+        OnPropertyChanged(nameof(TelemetryContinuityStatusText));
+        OnPropertyChanged(nameof(AboutVersionSummaryText));
         NotifyInspectedSensorChanged();
+    }
+
+    private void RebuildHardwareStorageDriveOptions()
+    {
+        if (_perDriveSmartSnapshots.Count <= 1)
+        {
+            HardwareStorageDriveOptions = Array.Empty<HardwarePhysicalDriveOptionViewModel>();
+            OnPropertyChanged(nameof(ShowHardwareStorageDriveSelector));
+            return;
+        }
+
+        var options = new HardwarePhysicalDriveOptionViewModel[_perDriveSmartSnapshots.Count];
+        for (var i = 0; i < _perDriveSmartSnapshots.Count; i++)
+        {
+            var index = i;
+            var snap = _perDriveSmartSnapshots[i];
+            var prefix = IsEnglishLanguage ? $"Disk {i + 1}" : $"盘 {i + 1}";
+            options[i] = new HardwarePhysicalDriveOptionViewModel(
+                index,
+                $"{prefix} · {snap.DeviceName}",
+                index == SelectedHardwareStorageDriveIndex,
+                new RelayCommand(() => SelectHardwareStorageDrive(index)));
+        }
+
+        HardwareStorageDriveOptions = options;
+        OnPropertyChanged(nameof(ShowHardwareStorageDriveSelector));
+    }
+
+    private void SelectHardwareStorageDrive(int index)
+    {
+        if (index < 0 || index >= _perDriveSmartSnapshots.Count)
+        {
+            return;
+        }
+
+        SelectedHardwareStorageDriveIndex = index;
+        RebuildHardwareStorageDriveOptions();
+        UpdateSelectedHardwareLiveHealth();
     }
 
     private void NotifyInspectedSensorChanged()
@@ -1917,6 +2495,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(InspectedSensorTitleText));
         OnPropertyChanged(nameof(InspectedSensorSubtitleText));
         OnPropertyChanged(nameof(InspectedSensorValueText));
+        OnPropertyChanged(nameof(InspectedSensorValueWithUnitText));
         OnPropertyChanged(nameof(InspectedSensorDiagnosticText));
         OnPropertyChanged(nameof(InspectedSensorMinText));
         OnPropertyChanged(nameof(InspectedSensorAvgText));
@@ -2006,9 +2585,16 @@ public partial class MainViewModel
             return "--";
         }
 
+        var fmt = InspectedSensor.UnitText switch
+        {
+            "°C" or "%" => "0.0",
+            "RPM" or "MHz" or "MT/s" => "0",
+            _ => "0.##",
+        };
+        var formatted = value.ToString(fmt, CultureInfo.InvariantCulture);
         return string.IsNullOrWhiteSpace(InspectedSensor.UnitText)
-            ? $"{value:0.##}"
-            : $"{value:0.##} {InspectedSensor.UnitText}";
+            ? formatted
+            : $"{formatted} {InspectedSensor.UnitText}";
     }
 
     private static string FormatCompactCount(double value) => value >= 100_000

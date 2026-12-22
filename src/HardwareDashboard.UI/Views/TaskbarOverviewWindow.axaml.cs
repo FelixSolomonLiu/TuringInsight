@@ -59,7 +59,7 @@ public partial class TaskbarOverviewWindow : Window
                 point = new PixelPoint(screen.WorkingArea.Right - 24,
                     screen.Bounds.Bottom - 4);
             }
-            Height = Math.Min(510d, Math.Max(300d,
+            Height = Math.Min(428d, Math.Max(300d,
                 (screen.WorkingArea.Height - 16d) / Math.Max(1d, screen.Scaling)));
             var size = new PixelSize(
                 (int)Math.Ceiling(Width * screen.Scaling),

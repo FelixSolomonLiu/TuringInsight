@@ -20,7 +20,7 @@ public sealed class MinimizeToTrayPromptWindow : Window
         ArgumentNullException.ThrowIfNull(text);
 
         Width = 500;
-        Height = 286;
+        Height = 312;
         MinWidth = Width;
         MinHeight = Height;
         MaxWidth = Width;
@@ -87,15 +87,44 @@ public sealed class MinimizeToTrayPromptWindow : Window
             Padding = new Thickness(24),
             Child = new StackPanel
             {
-                Spacing = 16,
+                Spacing = 15,
                 Children =
                 {
-                    new TextBlock
+                    new StackPanel
                     {
-                        Text = text.Get("MinimizePromptTitle"),
-                        FontSize = 20,
-                        FontWeight = FontWeight.SemiBold,
-                        Foreground = new SolidColorBrush(Color.Parse("#E8F4F8")),
+                        Orientation = Orientation.Horizontal,
+                        Spacing = 12,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Children =
+                        {
+                            new Border
+                            {
+                                Width = 34,
+                                Height = 34,
+                                CornerRadius = new CornerRadius(8),
+                                Background = new SolidColorBrush(Color.Parse("#122C36")),
+                                BorderBrush = new SolidColorBrush(Color.Parse("#255264")),
+                                BorderThickness = new Thickness(1),
+                                Child = new Avalonia.Controls.Shapes.Path
+                                {
+                                    Width = 16,
+                                    Height = 16,
+                                    Stretch = Stretch.Uniform,
+                                    HorizontalAlignment = HorizontalAlignment.Center,
+                                    VerticalAlignment = VerticalAlignment.Center,
+                                    Fill = new SolidColorBrush(Color.Parse("#50DDF8")),
+                                    Data = Geometry.Parse("M64 0C28.7 0 0 28.7 0 64v288c0 35.3 28.7 64 64 64h176l-10.7 32H160c-17.7 0-32 14.3-32 32s14.3 32 32 32h256c17.7 0 32-14.3 32-32s-14.3-32-32-32h-69.3L336 416h176c35.3 0 64-28.7 64-64V64c0-35.3-28.7-64-64-64zm448 64v224H64V64z"),
+                                },
+                            },
+                            new TextBlock
+                            {
+                                Text = text.Get("MinimizePromptTitle"),
+                                FontSize = 20,
+                                FontWeight = FontWeight.SemiBold,
+                                VerticalAlignment = VerticalAlignment.Center,
+                                Foreground = new SolidColorBrush(Color.Parse("#E8F4F8")),
+                            },
+                        },
                     },
                     new TextBlock
                     {
@@ -105,7 +134,22 @@ public sealed class MinimizeToTrayPromptWindow : Window
                         TextWrapping = TextWrapping.Wrap,
                         Foreground = new SolidColorBrush(Color.Parse("#7695A4")),
                     },
-                    _rememberCheckBox,
+                    new StackPanel
+                    {
+                        Spacing = 5,
+                        Children =
+                        {
+                            _rememberCheckBox,
+                            new TextBlock
+                            {
+                                Text = text.Get("MinimizePromptHint"),
+                                FontSize = 12,
+                                TextWrapping = TextWrapping.Wrap,
+                                Margin = new Thickness(26, 0, 0, 0),
+                                Foreground = new SolidColorBrush(Color.Parse("#6E8B98")),
+                            },
+                        },
+                    },
                     new StackPanel
                     {
                         Orientation = Orientation.Horizontal,
