@@ -67,7 +67,6 @@
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                    <TextBlock Text="{Binding Text[HardwareEntries]}" Classes="muted" FontSize="{StaticResource TypeMetadataSize}"/>
                 </StackPanel>
             </Border>
 

@@ -1,15 +1,26 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using HardwareDashboard.UI.ViewModels;
+using ShapePath = Avalonia.Controls.Shapes.Path;
 
 namespace HardwareDashboard.UI.Views.Pages;
 
 public partial class SensorsPage : UserControl
 {
     private ScrollViewer? _hostScrollViewer;
+    private MenuFlyout? _rowContextFlyout;
+    private MenuItem? _pinMenuItem;
+    private MenuItem? _editAliasMenuItem;
+    private MenuItem? _createAlertMenuItem;
+    private MenuItem? _viewHistoryMenuItem;
+    private MenuItem? _copyIdMenuItem;
+    private SensorReadingItemViewModel? _contextSensor;
 
     public SensorsPage()
     {
@@ -67,11 +78,6 @@ public partial class SensorsPage : UserControl
         }
     }
 
-    private void OnSensorAliasEditClick(object? sender, RoutedEventArgs e)
-    {
-        SensorInspectorPanel.BringIntoView();
-    }
-
     private void OnSensorRowPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (DataContext is MainViewModel viewModel &&
@@ -79,6 +85,128 @@ public partial class SensorsPage : UserControl
         {
             viewModel.InspectSensorCommand.Execute(sensor);
         }
+    }
+
+    private void OnSensorRowContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel ||
+            sender is not Control { DataContext: SensorReadingItemViewModel sensor } rowControl)
+        {
+            return;
+        }
+
+        _contextSensor = sensor;
+        viewModel.InspectSensorCommand.Execute(sensor);
+
+        var flyout = EnsureRowContextFlyout();
+        _pinMenuItem!.Header = viewModel.Text.Get(sensor.IsFavorite ? "SensorMenuUnpin" : "SensorMenuPin");
+        _pinMenuItem.Classes.Set("current", sensor.IsFavorite);
+        _editAliasMenuItem!.Header = viewModel.Text.Get("SensorMenuEditAlias");
+        _createAlertMenuItem!.Header = viewModel.Text.Get("SensorMenuCreateAlert");
+        _viewHistoryMenuItem!.Header = viewModel.Text.Get("SensorMenuViewHistory");
+        _copyIdMenuItem!.Header = viewModel.Text.Get("SensorMenuCopyId");
+
+        flyout.ShowAt(rowControl, showAtPointer: true);
+        e.Handled = true;
+    }
+
+    private MenuFlyout EnsureRowContextFlyout()
+    {
+        if (_rowContextFlyout is not null)
+        {
+            return _rowContextFlyout;
+        }
+
+        _pinMenuItem = CreateContextMenuItem("IconStar", "#FFBF4C", (_, _) =>
+        {
+            if (DataContext is MainViewModel vm && _contextSensor is { } target)
+            {
+                vm.ToggleSensorFavoriteCommand.Execute(target);
+            }
+        });
+        _editAliasMenuItem = CreateContextMenuItem("IconPen", null, (_, _) =>
+        {
+            if (DataContext is MainViewModel vm && _contextSensor is { } target)
+            {
+                vm.InspectSensorCommand.Execute(target);
+                SensorInspectorPanel.BringIntoView();
+                Dispatcher.UIThread.Post(() =>
+                {
+                    SensorAliasBox.Focus();
+                    SensorAliasBox.SelectAll();
+                });
+            }
+        });
+        _createAlertMenuItem = CreateContextMenuItem("IconBell", null, (_, _) =>
+        {
+            if (DataContext is MainViewModel vm && _contextSensor is { } target)
+            {
+                vm.InspectSensorCommand.Execute(target);
+                vm.CreateAlertFromInspectedSensorCommand.Execute(null);
+            }
+        });
+        _viewHistoryMenuItem = CreateContextMenuItem("IconHistory", null, (_, _) =>
+        {
+            if (DataContext is MainViewModel vm && _contextSensor is { } target)
+            {
+                vm.InspectSensorCommand.Execute(target);
+                vm.ViewHistoryFromInspectedSensorCommand.Execute(null);
+            }
+        });
+        _copyIdMenuItem = CreateContextMenuItem("IconCopy", null, (_, _) =>
+        {
+            if (DataContext is MainViewModel vm && _contextSensor is { } target)
+            {
+                vm.InspectSensorCommand.Execute(target);
+                vm.CopyInspectedSensorIdCommand.Execute(null);
+            }
+        });
+
+        _rowContextFlyout = new MenuFlyout
+        {
+            Items =
+            {
+                _pinMenuItem,
+                _editAliasMenuItem,
+                _createAlertMenuItem,
+                _viewHistoryMenuItem,
+                new Separator(),
+                _copyIdMenuItem,
+            },
+        };
+        _rowContextFlyout.FlyoutPresenterClasses.Add("settings-menu");
+        return _rowContextFlyout;
+    }
+
+    private MenuItem CreateContextMenuItem(string iconResourceKey, string? fixedHexColor, EventHandler<RoutedEventArgs> onClick)
+    {
+        var item = new MenuItem();
+        item.Classes.Add("settings-menu-item");
+        if (Avalonia.Application.Current?.TryGetResource(iconResourceKey, ActualThemeVariant, out var res) == true &&
+            res is Geometry geometry)
+        {
+            var iconPath = new ShapePath
+            {
+                Width = 13,
+                Height = 13,
+                Stretch = Stretch.Uniform,
+                Data = geometry,
+            };
+            if (fixedHexColor is not null)
+            {
+                iconPath.Fill = new SolidColorBrush(Color.Parse(fixedHexColor));
+            }
+            else if (Avalonia.Application.Current.TryGetResource("AccentBrush", ActualThemeVariant, out var accent) &&
+                     accent is IBrush accentBrush)
+            {
+                iconPath.Fill = accentBrush;
+            }
+
+            item.Icon = iconPath;
+        }
+
+        item.Click += onClick;
+        return item;
     }
 
     private void OnClearSensorProviderClick(object? sender, RoutedEventArgs e)

@@ -82,6 +82,7 @@ public sealed partial class SensorReadingItemViewModel : ObservableObject
     public Avalonia.Media.Geometry DeviceIconGeometry => Services.UiIconCatalog.ForDeviceKind(DeviceKind);
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PinnedBadgeText))]
     private bool _isFavorite;
 
     [ObservableProperty]
@@ -148,6 +149,23 @@ public sealed partial class SensorReadingItemViewModel : ObservableObject
             _ => DeviceKind,
         };
 
+    public string ProviderDisplayText => Provider switch
+    {
+        "LHM-RUNTIME" or "LIBREHARDWAREMONITOR" => _isEnglish ? "Built-in Direct" : "内置硬件直采",
+        "LHM-LOOPBACK" => _isEnglish ? "LHM Loopback" : "外部 LHM 回环",
+        "RUNTIME-SYSTEM" => _isEnglish ? "Windows System" : "系统性能计数",
+        "RUNTIME-PROCESSOR-CLOCK" => _isEnglish ? "Processor Clock" : "处理器频率计数",
+        "RUNTIME-GPU" => _isEnglish ? "GPU Driver" : "显卡驱动遥测",
+        "RUNTIME-STORAGE" => _isEnglish ? "Disk I/O" : "物理磁盘吞吐",
+        "RUNTIME-STORAGE-HEALTH" => _isEnglish ? "Disk S.M.A.R.T." : "存储健康探针",
+        "RUNTIME-MEMORY-MODULE" => _isEnglish ? "Memory SMBIOS" : "内存模组规格",
+        "RUNTIME-LENOVO-LEGION" => _isEnglish ? "Lenovo Firmware" : "联想固件探针",
+        "SIMULATED" or "SIM" => _isEnglish ? "Demo (SIM)" : "演示模拟 (SIM)",
+        _ => Provider,
+    };
+
+    public string PinnedBadgeText => _isEnglish ? "★ Pinned" : "★ 已置顶";
+
     public void SetLanguage(bool isEnglish)
     {
         if (_isEnglish == isEnglish)
@@ -157,10 +175,12 @@ public sealed partial class SensorReadingItemViewModel : ObservableObject
 
         _isEnglish = isEnglish;
         OnPropertyChanged(nameof(DeviceKindDisplayText));
+        OnPropertyChanged(nameof(ProviderDisplayText));
         OnPropertyChanged(nameof(LocalizedDisplayName));
         OnPropertyChanged(nameof(SensorSecondaryDisplayText));
         OnPropertyChanged(nameof(LocalizedSourceDetail));
         OnPropertyChanged(nameof(QualityDisplayText));
+        OnPropertyChanged(nameof(PinnedBadgeText));
     }
 
     public string SearchIndex => string.Concat(_baseSearchIndex, " ", AliasText);

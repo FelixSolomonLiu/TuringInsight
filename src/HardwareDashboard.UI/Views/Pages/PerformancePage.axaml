@@ -361,10 +361,11 @@
                         <Grid Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="10">
                             <Border Background="{StaticResource InputBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,6">
                                 <StackPanel Spacing="4">
-                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
                                         <Path Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource DiskActivityBrush}" Data="{StaticResource IconHardDrive}" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="1" Text="{Binding Text[PerformanceDiskRwChartTitle]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" TextWrapping="Wrap" />
-                                        <TextBlock Grid.Column="2" Text="{Binding StorageTrendScaleText}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Text[PerformanceDiskLegend]}" Classes="mono dim" FontSize="{StaticResource TypeMetadataSize}" Margin="0,0,4,0" />
+                                        <TextBlock Grid.Column="3" Text="{Binding StorageTrendScaleText}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" />
                                     </Grid>
                                     <Grid Height="48">
                                         <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" />
@@ -384,10 +385,11 @@
                             </Border>
                             <Border Grid.Column="1" Background="{StaticResource InputBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,6">
                                 <StackPanel Spacing="4">
-                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
                                         <Path Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource NetworkReceiveBrush}" Data="{StaticResource IconNetwork}" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="1" Text="{Binding Text[PerformanceNetRwChartTitle]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" TextWrapping="Wrap" />
-                                        <TextBlock Grid.Column="2" Text="{Binding NetworkTrendScaleText}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Text[PerformanceNetLegend]}" Classes="mono dim" FontSize="{StaticResource TypeMetadataSize}" Margin="0,0,4,0" />
+                                        <TextBlock Grid.Column="3" Text="{Binding NetworkTrendScaleText}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" />
                                     </Grid>
                                     <Grid Height="48">
                                         <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" />
@@ -430,9 +432,9 @@
                         <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconChartLine}" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" Text="{Binding Text[PerformanceWindowStats]}" Classes="kicker" TextWrapping="Wrap" VerticalAlignment="Center" />
                     </Grid>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <Path Width="11" Height="11" Stretch="Uniform" Fill="{StaticResource MutedBrush}" Data="{StaticResource IconLock}" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding Text[NoOverclockNoPowerLimitNoWrite]}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding PerformanceWindowSampleCountText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" />
+                        <Button Content="{Binding Text[PerformanceResetStats]}" Classes="profile" Height="28" Padding="10,0" Command="{Binding ResetPerformanceWindowStatsCommand}" VerticalAlignment="Center" />
                     </StackPanel>
                 </Grid>
                 <Grid ColumnDefinitions="1.3*,*,*,*,*,*">

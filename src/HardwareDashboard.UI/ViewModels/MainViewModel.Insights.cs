@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Avalonia;
+using Avalonia.Input.Platform;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using HardwareDashboard.Application;
@@ -451,11 +452,22 @@ public partial class MainViewModel
         }
     }
 
-    public string OverviewTelemetryAgentBadgeText => AgentIpcEnabled
-        ? $"Agent · {AgentConnectionState}"
-        : (IsMixedDemoMode
-            ? (IsEnglishLanguage ? "Mixed Demo (SIM)" : "混合演示 (含 SIM)")
-            : (IsEnglishLanguage ? "Local Read-Only" : "本机只读采集"));
+    public string OverviewTelemetryAgentBadgeText
+    {
+        get
+        {
+            if (IsMixedDemoMode)
+            {
+                return IsEnglishLanguage ? "Demo Mode (SIM)" : "演示模式 (SIM)";
+            }
+
+            var parts = new List<string>(2);
+            parts.Add(IsCpuTemperatureAvailable ? $"CPU {CpuTemperatureText}" : $"CPU {CpuGaugeValueText}");
+            parts.Add(IsGpuTemperatureAvailable ? $"GPU {GpuTemperatureText}" : $"GPU {GpuGaugeValueText}");
+            var coreSummary = string.Join(" · ", parts);
+            return AgentIpcEnabled ? $"Agent · {coreSummary}" : coreSummary;
+        }
+    }
 
     public IReadOnlyList<SensorReadingItemViewModel> PinnedFavoriteSensors =>
         FavoriteSensorReadings.Count > 0
@@ -522,16 +534,44 @@ public partial class MainViewModel
         ? $"{MemoryCommitPercent:0}%"
         : MemoryUsageText;
 
-    public string OverviewSamplingFooterText => IsEnglishLanguage
-        ? $"{TelemetryContinuityStatusText} · {_historySamples.Count} live frames"
-        : $"{TelemetryContinuityStatusText} · 已缓存 {_historySamples.Count} 帧实时快照";
+    public string OverviewSamplingFooterText
+    {
+        get
+        {
+            var gapSuffix = _telemetryGapCount > 0
+                ? (IsEnglishLanguage ? $" · {_telemetryGapCount} recovery" : $" · 恢复 {_telemetryGapCount} 次")
+                : string.Empty;
+            return IsEnglishLanguage
+                ? $"Sampling OK · {SamplingIntervalRuntimeText} · {_historySamples.Count} frames{gapSuffix}"
+                : $"采样正常 · 周期 {SamplingIntervalRuntimeText} · 缓存 {_historySamples.Count} 帧{gapSuffix}";
+        }
+    }
 
     public string OverviewPersistenceBadgeText => PersistentHistoryState switch
     {
-        "ACTIVE" or "SKIPPED" => IsEnglishLanguage ? "SQLite · 30d bounded" : "SQLite 持久化 · 保留 30 天",
-        "ERROR" => IsEnglishLanguage ? "In-memory only" : "仅内存实时缓存",
-        _ => IsEnglishLanguage ? "SQLite ready" : "本机 SQLite 就绪",
+        "ERROR" => IsEnglishLanguage ? "In-memory cache" : "仅内存实时缓存",
+        _ => IsEnglishLanguage ? "30-day auto retention" : "自动保留 30 天",
     };
+
+    public string PerformanceWindowSampleCountText => IsEnglishLanguage
+        ? $"Samples {_historySamples.Count:N0}"
+        : $"样本 {_historySamples.Count:N0} 帧";
+
+    [RelayCommand]
+    private void ResetPerformanceWindowStats()
+    {
+        _sensorSessionStats.Clear();
+        if (_historySamples.Count > 1)
+        {
+            var latest = _historySamples.Last();
+            _historySamples.Clear();
+            _historySamples.Enqueue(latest);
+        }
+
+        UpdatePerformanceWindowStats();
+        OnPropertyChanged(nameof(PerformanceWindowSampleCountText));
+        NotifyInspectedSensorChanged();
+    }
 
     public string PerformancePercentChartScaleText => $"0% – 100% · {LiveLoadRangeText}";
 
@@ -705,8 +745,30 @@ public partial class MainViewModel
     public bool HasSavedAlertRules => _alertRules.Count > 0;
     public bool HasNoSavedAlertRules => _alertRules.Count == 0;
 
-    public string AlertRuleStatusSummaryText =>
-        $"{AlertRuleEditorStatusText}  ·  {AlertRuleMuteText}  ·  {AlertRuleCountText}";
+    public bool HasAlertRuleStatusSummary =>
+        _alertRules.Count > 0 || !string.Equals(AlertRuleMuteText, Text.Get("AlertRuleNotMuted"), StringComparison.Ordinal);
+
+    public string AlertRuleStatusSummaryText
+    {
+        get
+        {
+            var isMuted = !string.Equals(AlertRuleMuteText, Text.Get("AlertRuleNotMuted"), StringComparison.Ordinal);
+            if (isMuted)
+            {
+                return _alertRules.Count > 0
+                    ? $"{AlertRuleMuteText}  ·  {AlertRuleCountText}"
+                    : AlertRuleMuteText;
+            }
+
+            return _alertRules.Count > 0
+                ? (IsEnglishLanguage ? $"Active: {_alertRules.Count} custom rule(s)" : $"当前已生效 {_alertRules.Count} 条自定义规则")
+                : string.Empty;
+        }
+    }
+
+    public string CustomAlertRulesSettingSummaryText => _alertRules.Count > 0
+        ? (IsEnglishLanguage ? $"{_alertRules.Count} custom alert rule(s) configured" : $"当前已配置 {_alertRules.Count} 条自定义告警规则")
+        : (IsEnglishLanguage ? "No custom rules · built-in thermal alerts active" : "暂未添加自定义规则 · 默认高温保护运行中");
 
     public string PerformanceMemoryDetailText => MemoryCapacityUsageText;
     public string PerformanceStorageDetailText =>
@@ -763,17 +825,33 @@ public partial class MainViewModel
     // Sensor inspector (unified with favorite toggle & alias)
     public bool HasInspectedSensor => InspectedSensor is not null;
     public bool HasNoInspectedSensor => InspectedSensor is null;
+    public bool HasInspectedSensorIssue => InspectedSensor is { IsGood: false };
     public bool InspectedSensorIsFavorite => InspectedSensor?.IsFavorite == true;
     public string InspectedSensorFavoriteButtonText => InspectedSensorIsFavorite
         ? Text.Get("SensorUnstarToggle")
         : Text.Get("SensorStarToggle");
-    public string InspectedSensorTitleText => InspectedSensor?.DisplayName ?? "--";
+    public string InspectedSensorTitleText => InspectedSensor?.LocalizedDisplayName ?? "--";
     public string InspectedSensorSubtitleText => InspectedSensor is null
         ? string.Empty
-        : $"{InspectedSensor.DeviceName} · {InspectedSensor.Provider}";
+        : $"{InspectedSensor.DeviceName} · {InspectedSensor.ProviderDisplayText}";
     public string InspectedSensorValueText => InspectedSensor?.ValueText ?? "--";
     public string InspectedSensorValueWithUnitText => InspectedSensor?.ValueWithUnitText ?? "--";
     public string InspectedSensorDiagnosticText => InspectedSensor?.LocalizedSourceDetail ?? "--";
+
+    [RelayCommand]
+    private async Task CopyInspectedSensorIdAsync()
+    {
+        if (InspectedSensor is null)
+        {
+            return;
+        }
+
+        if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime { MainWindow: { } window } &&
+            Avalonia.Controls.TopLevel.GetTopLevel(window)?.Clipboard is { } clipboard)
+        {
+            await clipboard.SetTextAsync(InspectedSensor.Id).ConfigureAwait(true);
+        }
+    }
 
     public string InspectedSensorMinText => FormatInspectedStat(static stat => stat.Min);
     public string InspectedSensorAvgText => FormatInspectedStat(static stat => stat.Count > 0 ? stat.Sum / stat.Count : double.NaN);
@@ -842,9 +920,50 @@ public partial class MainViewModel
             ? "Launch and exit any foreground game to auto-generate mean FPS, 1% Low, and peak thermal recap here."
             : "运行全屏或前台游戏并退出后，此处将自动生成平均 FPS、1% Low 与最高温度复盘摘要。");
 
-    public string AboutVersionSummaryText => IsEnglishLanguage
-        ? $"TuringInsight {BuildIdentity.Current}  ·  Windows 10/11 x64 Read-Only Safety Architecture"
-        : $"图灵洞见 TuringInsight {BuildIdentity.Current}  ·  Windows 10/11 x64 只读安全遥测架构";
+    private string _cachedLocalDataSizeText = string.Empty;
+    private long _cachedLocalDataSizeTimestamp;
+
+    private string GetCachedLocalDataSizeText()
+    {
+        var now = Environment.TickCount64;
+        if (!string.IsNullOrEmpty(_cachedLocalDataSizeText) && now - _cachedLocalDataSizeTimestamp < 30_000)
+        {
+            return _cachedLocalDataSizeText;
+        }
+
+        _cachedLocalDataSizeTimestamp = now;
+        try
+        {
+            var dataDir = Path.GetDirectoryName(ProductDataPaths.LocalFile("preferences.json"));
+            if (!string.IsNullOrWhiteSpace(dataDir) && Directory.Exists(dataDir))
+            {
+                var totalBytes = Directory.EnumerateFiles(dataDir, "*", SearchOption.AllDirectories)
+                    .Sum(static f => new FileInfo(f).Length);
+                _cachedLocalDataSizeText = FormatBytes((ulong)Math.Max(0L, totalBytes));
+                return _cachedLocalDataSizeText;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        _cachedLocalDataSizeText = "--";
+        return _cachedLocalDataSizeText;
+    }
+
+    public string AboutVersionSummaryText
+    {
+        get
+        {
+            var size = GetCachedLocalDataSizeText();
+            var sizePart = size == "--"
+                ? "%LOCALAPPDATA%\\TuringInsight"
+                : (IsEnglishLanguage ? $"Local data {size}" : $"本地历史与配置 {size}");
+            return IsEnglishLanguage
+                ? $"TuringInsight {BuildIdentity.Current}  ·  {sizePart}"
+                : $"图灵洞见 {BuildIdentity.Current}  ·  {sizePart}";
+        }
+    }
 
     [RelayCommand]
     private void OpenProductDataFolder()
@@ -1066,7 +1185,9 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(SavedAlertRuleItems));
         OnPropertyChanged(nameof(HasSavedAlertRules));
         OnPropertyChanged(nameof(HasNoSavedAlertRules));
+        OnPropertyChanged(nameof(HasAlertRuleStatusSummary));
         OnPropertyChanged(nameof(AlertRuleStatusSummaryText));
+        OnPropertyChanged(nameof(CustomAlertRulesSettingSummaryText));
     }
 
     private void JumpToPersistentSensor(string sensorId)
@@ -1410,9 +1531,29 @@ public partial class MainViewModel
     private string FriendlyProviderDiagnostic(ProviderStatus provider)
     {
         var raw = provider.Diagnostic ?? string.Empty;
+        if (!IsEnglishLanguage && provider.Health == ProviderHealth.Healthy)
+        {
+            var healthyBoost = ExtractBoostSummary(raw);
+            return provider.ProviderId switch
+            {
+                RuntimeSystemTelemetryProvider.ProviderId => "覆盖 CPU 总负载、物理/虚拟内存池与活动网卡吞吐",
+                RuntimeProcessorClockTelemetryProvider.ProviderId => healthyBoost != "--"
+                    ? $"覆盖分核实时频率与睿频倍率（{healthyBoost}）"
+                    : "覆盖处理器分核实时频率与调度规模",
+                RuntimeGpuTelemetryProvider.ProviderId => raw.Contains("NVML", StringComparison.OrdinalIgnoreCase)
+                    ? "覆盖 GPU 分引擎负载、显存、核心/热点温度、功耗与风扇"
+                    : "覆盖 GPU 分引擎负载与专用/共享显存计数器",
+                RuntimeStorageTelemetryProvider.ProviderId => "覆盖物理磁盘读写吞吐、活动率、响应延迟与队列深度",
+                RuntimeStorageHealthTelemetryProvider.ProviderId => "覆盖物理磁盘健康状态、温度与硬件告警阈值",
+                RuntimeMemoryModuleTelemetryProvider.ProviderId => "覆盖 SMBIOS 物理内存条容量、代数、速率与工作电压",
+                RuntimeLibreHardwareMonitorProvider.ProviderId => "覆盖主板芯片、物理磁盘 SMART 与底层核心硬件传感器",
+                _ => "核心硬件指标采集中",
+            };
+        }
+
         if (string.IsNullOrWhiteSpace(raw))
         {
-            return IsEnglishLanguage ? "Read-only polling active." : "只读轮询采集中。";
+            return IsEnglishLanguage ? "Active telemetry coverage." : "核心指标采集中。";
         }
 
         if (IsEnglishLanguage)
@@ -2383,6 +2524,8 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(OverviewTelemetryAgentBadgeText));
         OnPropertyChanged(nameof(OverviewSamplingFooterText));
         OnPropertyChanged(nameof(OverviewPersistenceBadgeText));
+        OnPropertyChanged(nameof(StorageScopeText));
+        OnPropertyChanged(nameof(PerformanceWindowSampleCountText));
         OnPropertyChanged(nameof(PerformancePercentChartScaleText));
         OnPropertyChanged(nameof(CpuPeakThreadClockText));
         OnPropertyChanged(nameof(MemoryCommittedWithPercentText));
@@ -2490,6 +2633,7 @@ public partial class MainViewModel
     {
         OnPropertyChanged(nameof(HasInspectedSensor));
         OnPropertyChanged(nameof(HasNoInspectedSensor));
+        OnPropertyChanged(nameof(HasInspectedSensorIssue));
         OnPropertyChanged(nameof(InspectedSensorIsFavorite));
         OnPropertyChanged(nameof(InspectedSensorFavoriteButtonText));
         OnPropertyChanged(nameof(InspectedSensorTitleText));

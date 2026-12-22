@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Avalonia.Media;
 using HardwareDashboard.Domain;
 
@@ -30,11 +31,102 @@ public sealed record SystemHardwareDetailItemViewModel(
             .Select(part =>
             {
                 var separator = part.IndexOf('：');
-                if (separator < 0) separator = part.IndexOf(": ", StringComparison.Ordinal);
+                var sepLen = 1;
+                if (separator < 0)
+                {
+                    separator = part.IndexOf(": ", StringComparison.Ordinal);
+                    sepLen = 2;
+                }
+
                 return separator > 0 && separator < 32
-                    ? new SystemHardwareFieldViewModel(part[..separator].Trim(), part[(separator + 1)..].Trim())
-                    : new SystemHardwareFieldViewModel(FieldLabel, part);
+                    ? new SystemHardwareFieldViewModel(part[..separator].Trim(), part[(separator + sepLen)..].Trim())
+                    : InferFieldLabelAndValue(part, FieldLabel);
             }).ToArray();
+
+    private static SystemHardwareFieldViewModel InferFieldLabelAndValue(string part, string fallbackLabel)
+    {
+        var en = string.Equals(fallbackLabel, "Specification", StringComparison.OrdinalIgnoreCase);
+        if (part.StartsWith("BIOS ", StringComparison.OrdinalIgnoreCase) && part.Length > 5)
+        {
+            return new(en ? "BIOS Version" : "BIOS 版本", part[5..].Trim());
+        }
+
+        if (part.StartsWith("Driver ", StringComparison.OrdinalIgnoreCase) && part.Length > 7)
+        {
+            return new(en ? "Driver Version" : "驱动版本", part[7..].Trim());
+        }
+
+        if (part.StartsWith("可用 ", StringComparison.Ordinal) && part.Length > 3)
+        {
+            return new("可用空间", part[3..].Trim());
+        }
+
+        if (part.EndsWith(" available", StringComparison.OrdinalIgnoreCase) && part.Length > 10)
+        {
+            return new(en ? "Available" : "可用空间", part[..^10].Trim());
+        }
+
+        if (Regex.IsMatch(part, @"^\d+\s*(cores|核心)$", RegexOptions.IgnoreCase))
+        {
+            return new(en ? "Physical Cores" : "物理核心", part);
+        }
+
+        if (Regex.IsMatch(part, @"^\d+\s*(threads|线程|逻辑处理器|逻辑线程)$", RegexOptions.IgnoreCase))
+        {
+            return new(en ? "Logical Threads" : "逻辑线程", part);
+        }
+
+        if (part.Contains("MHz", StringComparison.OrdinalIgnoreCase) || part.Contains("GHz", StringComparison.OrdinalIgnoreCase))
+        {
+            var cleaned = part
+                .Replace(" max", string.Empty, StringComparison.OrdinalIgnoreCase)
+                .Replace(" 最大频率", string.Empty, StringComparison.Ordinal)
+                .Trim();
+            return new(en ? "Clock Frequency" : "最高频率", cleaned);
+        }
+
+        if (part.Contains("MT/s", StringComparison.OrdinalIgnoreCase) || part.Contains("GT/s", StringComparison.OrdinalIgnoreCase))
+        {
+            return new(en ? "Data Rate" : "传输速率", part);
+        }
+
+        if (Regex.IsMatch(part, @"^LP?DDR\d", RegexOptions.IgnoreCase))
+        {
+            return new(en ? "Memory Type" : "内存代数", part);
+        }
+
+        if (Regex.IsMatch(part, @"^\d+(?:\.\d+)?\s*(GiB|TiB|MiB|GB|TB|MB)$", RegexOptions.IgnoreCase))
+        {
+            return new(en ? "Capacity" : "容量规模", part);
+        }
+
+        if (part.Contains("Gbps", StringComparison.OrdinalIgnoreCase) || part.Contains("Mbps", StringComparison.OrdinalIgnoreCase))
+        {
+            return new(en ? "Link Speed" : "链路速率", part);
+        }
+
+        if (Regex.IsMatch(part, @"^(NVMe|SATA|PCIe|USB|HDMI|DisplayPort|eDP|Wireless|Ethernet|Wi-Fi)$", RegexOptions.IgnoreCase))
+        {
+            return new(en ? "Interface" : "接口类型", part);
+        }
+
+        if (Regex.IsMatch(part, @"^(UP|DOWN|OK|active|Enabled|Disabled|已启用|已禁用|正常)$", RegexOptions.IgnoreCase))
+        {
+            return new(en ? "Operating State" : "运行状态", part);
+        }
+
+        if (part.Contains("分区", StringComparison.Ordinal) || part.Contains("partition", StringComparison.OrdinalIgnoreCase))
+        {
+            return new(en ? "Partitions" : "分区数量", part);
+        }
+
+        if (part.Contains("内存", StringComparison.Ordinal) || part.Contains("memory", StringComparison.OrdinalIgnoreCase))
+        {
+            return new(en ? "Type" : "设备类型", part);
+        }
+
+        return new(fallbackLabel, part);
+    }
 }
 
 public sealed record SystemHardwareFieldViewModel(string Label, string Value);

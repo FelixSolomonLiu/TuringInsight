@@ -18,7 +18,11 @@ public partial class MainViewModel
     private IDependencyDownloadService? _dependencyDownloadService;
     private EnvironmentReadinessReport? _latestEnvironmentReport;
     private List<EnvironmentCheckItemViewModel>? _allEnvironmentItems;
-    private int _environmentScanGate;
+    private object? _environmentScanSync;
+    private Task? _activeEnvironmentScanTask;
+
+    private object EnvironmentScanSync =>
+        LazyInitializer.EnsureInitialized(ref _environmentScanSync)!;
 
     private IEnvironmentReadinessService ReadinessService =>
         _environmentReadinessService ??= new EnvironmentReadinessService();
@@ -119,13 +123,23 @@ public partial class MainViewModel
     }
 
     [RelayCommand]
-    public async Task RefreshEnvironmentChecksAsync()
+    public Task RefreshEnvironmentChecksAsync()
     {
-        if (Interlocked.Exchange(ref _environmentScanGate, 1) != 0)
+        lock (EnvironmentScanSync)
         {
-            return;
-        }
+            if (_activeEnvironmentScanTask is { IsCompleted: false } inFlight)
+            {
+                return inFlight;
+            }
 
+            var scanTask = RunEnvironmentChecksCoreAsync();
+            _activeEnvironmentScanTask = scanTask;
+            return scanTask;
+        }
+    }
+
+    private async Task RunEnvironmentChecksCoreAsync()
+    {
         IsEnvironmentScanBusy = true;
         try
         {
@@ -144,7 +158,8 @@ public partial class MainViewModel
                 ProjectEnvironmentCategoryLists();
             }
 
-            if (Avalonia.Application.Current is null || Dispatcher.UIThread.CheckAccess())
+            if (Avalonia.Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime ||
+                Dispatcher.UIThread.CheckAccess())
             {
                 ApplyReport();
             }
@@ -160,7 +175,10 @@ public partial class MainViewModel
         finally
         {
             IsEnvironmentScanBusy = false;
-            Interlocked.Exchange(ref _environmentScanGate, 0);
+            lock (EnvironmentScanSync)
+            {
+                _activeEnvironmentScanTask = null;
+            }
         }
     }
 
@@ -216,7 +234,7 @@ public partial class MainViewModel
 
     private void EnsureEnvironmentChecksLoadedOnSettingsVisit()
     {
-        if (_latestEnvironmentReport is null && _environmentScanGate == 0)
+        if (_latestEnvironmentReport is null && !IsEnvironmentScanBusy)
         {
             _ = RefreshEnvironmentChecksAsync();
         }
@@ -282,7 +300,22 @@ public partial class MainViewModel
         EnvironmentSummaryCountsText = IsEnglishLanguage
             ? $"{report.ReadyCount} Ready  ·  {report.ActionRequiredCount} Missing / Action Needed  ·  {report.OptionalCount} Optional"
             : $"{report.ReadyCount} 项已就绪  ·  {report.ActionRequiredCount} 项缺失/受限  ·  {report.OptionalCount} 项可选未开启";
-        EnvironmentCausalHeadlineText = IsEnglishLanguage ? report.ImpactHeadlineEn : report.ImpactHeadlineZh;
+        if (report.ActionRequiredCount == 0)
+        {
+            EnvironmentCausalHeadlineText = IsEnglishLanguage
+                ? "All required drivers, permissions, and bundled telemetry tools are ready."
+                : "全部核心采集组件、驱动与系统权限均已就绪。";
+        }
+        else
+        {
+            var missingNames = report.Entries
+                .Where(static e => e.Health is EnvironmentItemHealth.ActionRequired or EnvironmentItemHealth.SignOutRequired)
+                .Select(e => IsEnglishLanguage ? e.TitleEn : e.TitleZh)
+                .ToArray();
+            EnvironmentCausalHeadlineText = IsEnglishLanguage
+                ? $"Action needed ({missingNames.Length}): {string.Join(", ", missingNames)} — use the buttons below for official one-click download or authorization."
+                : $"待处理（{missingNames.Length} 项）：{string.Join("、", missingNames)} —— 点击下方对应按钮即可官方直链补齐或一键授权。";
+        }
         EnvironmentLastCheckedText = IsEnglishLanguage
             ? $"Checked {report.InspectedAt.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}"
             : $"最近检测 {report.InspectedAt.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}";

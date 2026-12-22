@@ -120,7 +120,7 @@ internal static class PageLayoutAudit
                     var templateRows = page.GetVisualDescendants().OfType<ItemsControl>().Sum(control => control.ItemCount);
                     var title = window.FindControl<TextBlock>("PageTitle")!;
                     var description = window.FindControl<TextBlock>("PageDescription")!;
-                    if (Math.Abs(title.TranslatePoint(default, window)!.Value.X - description.TranslatePoint(default, window)!.Value.X) > 0.5)
+                    if (description.IsVisible && Math.Abs(title.TranslatePoint(default, window)!.Value.X - description.TranslatePoint(default, window)!.Value.X) > 0.5)
                     {
                         errors.Add("Page title and description are not aligned.");
                     }
@@ -262,7 +262,7 @@ internal static class PageLayoutAudit
             ["OperatingSystemText"] = "Microsoft Windows 11 Professional 64-bit 10.0.22631",
             ["LocalProcessorText"] = "Intel Core i9-14900K 24-Core Processor",
             ["LocalMemoryText"] = "128.0 GiB",
-            ["LocalArchitectureText"] = "X64 / 64-BIT",
+            ["LocalArchitectureText"] = english ? "64-bit OS · BIOS F3" : "64 位系统 · BIOS F3",
             ["LocalMachineText"] = "LENOVO / Workstation 82JQ",
             ["LocalInventoryCapturedText"] = "2026-09-26 12:34:56",
             ["FrameworkText"] = ".NET 10.0 / Avalonia 12.1.1",
@@ -289,7 +289,7 @@ internal static class PageLayoutAudit
             ["HeaderRuntimePillText"] = english ? "LIVE · 1.0 s" : "实时 · 1.0 s",
             ["HeaderProbeSummaryText"] = english ? "6 OK · 2 DEG · 1 N/A" : "6 正常 · 2 降级 · 1 未就绪",
             ["DiagnosticsPipelineSummaryText"] = english ? "6 OK · 2 DEG · 1 N/A  |  58/79 good sensors  |  1.0 s" : "6 正常 · 2 降级 · 1 未就绪  |  58/79 有效传感器  |  周期 1.0 s",
-            ["OverviewTelemetryAgentBadgeText"] = english ? "Local Read-Only" : "本机只读采集",
+            ["OverviewTelemetryAgentBadgeText"] = "CPU 64°C · GPU 58°C",
             ["OverviewActiveNetworkLinkText"] = "1.0 Gbps",
             ["PerformanceTabCpuKpiText"] = "3.71 GHz",
             ["PerformanceTabCpuSubText"] = english ? "127.8% × 2904 MHz base" : "睿频 127.8% · 基准 2904 MHz",
@@ -355,8 +355,11 @@ internal static class PageLayoutAudit
             ["FanControlDriverText"] = english ? "PawnIO not detected · firmware remains in control" : "未检测到 PawnIO · 风扇仍由固件控制",
             ["AlertRuleStatusSummaryText"] = english ? "EXISTING RULE  ·  NOT MUTED  ·  1 RULES" : "已加载现有规则  ·  未静音  ·  1 RULES",
             ["EnvironmentSummaryCountsText"] = english ? "11 Ready  ·  2 Missing / Action Needed  ·  1 Optional" : "11 项已就绪  ·  2 项缺失/受限  ·  1 项可选未开启",
-            ["EnvironmentCausalHeadlineText"] = english ? "[PawnIO Signed Driver (missing/blocked)] -> Affects: CPU package temp, motherboard SuperIO temps/fans" : "检测到以下缺失或权限限制会导致对应数据无法获取：【PawnIO 签名硬件底层访问驱动（未就绪）】→ 影响：CPU 封装温度、主板芯片与风扇",
+            ["EnvironmentCausalHeadlineText"] = english ? "Missing/restricted: PawnIO Signed Driver" : "待处理：PawnIO 签名硬件底层访问驱动",
             ["EnvironmentLastCheckedText"] = english ? "Checked 12:00:00" : "最近检测 12:00:00",
+            ["PerformanceWindowSampleCountText"] = english ? "240 frames" : "样本 240 帧",
+            ["PersistentHistorySpanSummaryText"] = english ? "Span 24 h" : "跨度 24 小时",
+            ["CustomAlertRulesSettingSummaryText"] = english ? "1 rule(s) active" : "当前生效 1 条规则",
             ["TelemetryModeShortDisplayText"] = english ? "REAL SOURCES ONLY / READ ONLY" : "仅真实数据源 · 严格只读",
             ["ProviderHealthDisplayText"] = english ? "DEGRADED" : "部分降级",
             ["LocalInventoryStatusDisplayText"] = english ? "READY · 99 DEVICES" : "已采集 · 99 项硬件",
@@ -364,7 +367,7 @@ internal static class PageLayoutAudit
             ["StorageTrendScaleText"] = english ? "PEAK 64.0 MiB/s" : "峰值 64.0 MiB/s",
             ["NetworkTrendScaleText"] = english ? "PEAK 12.0 MiB/s" : "峰值 12.0 MiB/s",
             ["CpuPeakThreadClockText"] = "5.80 GHz",
-            ["CpuCoreLoadText"] = "84.0% / 42.0%",
+            ["CpuCoreLoadText"] = "84%",
             ["MemoryCommittedWithPercentText"] = "144.0 / 192.0 GiB (75.0%)",
             ["MemoryKernelPoolCombinedText"] = english ? "1.7 GiB (Paged 1.2 GiB · Non-paged 512 MiB)" : "1.7 GiB（分页 1.2 GiB · 非分页 512 MiB）",
             ["ThermalLegendCpuText"] = "— CPU 64°C",
@@ -374,7 +377,7 @@ internal static class PageLayoutAudit
             ["AlertWarningThresholdLabelText"] = english ? "Warning (°C)" : "警告阈值 (°C)",
             ["AlertCriticalThresholdLabelText"] = english ? "Critical (°C)" : "严重阈值 (°C)",
             ["AlertHysteresisLabelText"] = english ? "Hysteresis (°C)" : "恢复回差 (°C)",
-            ["AboutVersionSummaryText"] = english ? "TuringInsight 1.3.3+r171 · Local %LOCALAPPDATA%\\TuringInsight" : "图灵洞见 1.3.3+r171 · 数据仅存于本机 %LOCALAPPDATA%\\TuringInsight",
+            ["AboutVersionSummaryText"] = english ? "TuringInsight 1.3.3+r171 · Local data 14.2 MB (%LOCALAPPDATA%\\TuringInsight)" : "图灵洞见 1.3.3+r171 · 本地历史与配置 14.2 MB（%LOCALAPPDATA%\\TuringInsight）",
             ["SelectedGameHudLayoutDescriptionText"] = english ? "Single-row top telemetry bar with dynamic width for ultrawide and 16:9 displays." : "顶部单行紧凑遥测条，自动按勾选项动态适配宽度。",
         };
         string Resolve(string? binding)
@@ -449,7 +452,14 @@ internal static class PageLayoutAudit
                 sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasNoSavedAlertRules}" ||
                 sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasHistoryRangeError}" ||
                 sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasNoFilteredEnvironmentItems}" ||
-                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasEnvironmentOperationBanner}")
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasEnvironmentOperationBanner}" ||
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasInspectedSensorIssue}" ||
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasSensorAliasFeedback}" ||
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasDiagnosticReportStatus}" ||
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasDiagnosticReportDetail}" ||
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasComparisonCaptureStatus}" ||
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasHistoryMaintenanceStatus}" ||
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasAlertRuleStatusSummary}")
             {
                 texts[index].IsVisible = false;
             }
@@ -547,7 +557,9 @@ internal static class PageLayoutAudit
         }
 
         window.FindControl<TextBlock>("PageTitle")!.Text = catalogue.Get(titleKey);
-        window.FindControl<TextBlock>("PageDescription")!.Text = english ? "LAYOUT TEST FIXTURE · Not live hardware data." : "排版测试样本 · 以下不是实时硬件数据。";
+        var pageDescription = window.FindControl<TextBlock>("PageDescription")!;
+        pageDescription.Text = string.Empty;
+        pageDescription.IsVisible = false;
         window.FindControl<StackPanel>("PageHeaderMetadata")!.IsVisible = true;
         var metadata = window.FindControl<StackPanel>("PageHeaderMetadata")!.Children.OfType<TextBlock>().ToArray();
         metadata[0].Text = values["OverviewTelemetryAgentBadgeText"];
@@ -606,9 +618,9 @@ internal static class PageLayoutAudit
                 },
                 "{Binding ProviderHealthRows}" => new[]
                 {
-                    new ProviderHealthItemViewModel("runtime-system", "Runtime OS telemetry", english ? "HEALTHY" : "正常", true, false, false, "16 / 16", english ? "Read-only polling active." : "只读采集正常。"),
-                    new ProviderHealthItemViewModel("runtime-gpu", "Runtime GPU telemetry", english ? "HEALTHY" : "正常", true, false, false, "14 / 15", english ? "WDDM PDH + NVML read-only." : "WDDM PDH + NVML 只读。"),
-                    new ProviderHealthItemViewModel("runtime-lhm", "Built-in LHM read-only", english ? "DEGRADED" : "降级", false, true, false, "32 / 48", english ? "Partial hardware sensor exposure." : "部分硬件传感器可见。"),
+                    new ProviderHealthItemViewModel("runtime-system", english ? "OS Performance Counters" : "系统性能计数器", english ? "HEALTHY" : "正常", true, false, false, "16 / 16", english ? "CPU, memory, disk & network live metrics" : "CPU、内存、磁盘、网络实时负载"),
+                    new ProviderHealthItemViewModel("runtime-gpu", english ? "GPU Driver Telemetry" : "显卡驱动遥测", english ? "HEALTHY" : "正常", true, false, false, "14 / 15", english ? "GPU core, VRAM, engines & temperature" : "显卡核心、显存、引擎与温度"),
+                    new ProviderHealthItemViewModel("runtime-lhm", english ? "Built-in Hardware Sensors" : "内置硬件传感器", english ? "DEGRADED" : "降级", false, true, false, "32 / 48", english ? "PawnIO driver missing; motherboard SuperIO skipped." : "缺少 PawnIO 驱动，主板温度与风扇转速未读取。"),
                 },
                 "{Binding SensorDeviceOptions}" => new[] { "All", "CPU", "GPU", "Memory", "Storage", "Network", "Motherboard", "Cooling" },
                 "{Binding SensorQualityOptions}" => new[] { "All", "Good", "Estimated", "Stale", "Unavailable", "Error" },

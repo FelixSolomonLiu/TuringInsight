@@ -54,7 +54,6 @@
                                 <Grid ColumnSpacing="6" IsVisible="{Binding IsCpuCoreLoadAvailable}" ToolTip.Tip="{Binding CpuCoreLoadTooltipText}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="Label"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto" SharedSizeGroup="Reading"/></Grid.ColumnDefinitions>
                                     <TextBlock Text="{Binding Text[MetricCoreLoad]}" Classes="muted metric-label" FontSize="{StaticResource TypeMetadataSize}" />
                                     <controls:MetricScaleMeter Grid.Column="1" Height="12" MinWidth="0" Value="{Binding DisplayCpuMaxCoreUsage}" Maximum="100" IsValueAvailable="{Binding IsCpuCoreLoadAvailable}"
-                                                               ReferenceValue="{Binding DisplayCpuUsage}" IsReferenceValueAvailable="{Binding IsCpuCoreLoadAvailable}"
                                                                TrackBrush="{StaticResource MetricTrackBrush}" FillBrush="{StaticResource CpuBrush}" MarkerBrush="{StaticResource TextBrush}" />
                                     <TextBlock Grid.Column="2" Text="{Binding CpuCoreLoadText}" Classes="mono metric-reading" FontSize="{StaticResource TypeMetadataSize}" TextWrapping="Wrap" HorizontalAlignment="Right" />
                                 </Grid>
@@ -256,12 +255,9 @@
                     <Grid RowDefinitions="Auto,*,Auto">
                         <Grid RowDefinitions="Auto,Auto" RowSpacing="9">
                             <Grid ColumnDefinitions="*,Auto">
-                                <StackPanel Spacing="3">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <Path Width="16" Height="16" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconWave}" VerticalAlignment="Center" />
-                                        <TextBlock Text="{Binding Text[LiveLoad]}" FontSize="18" FontWeight="SemiBold" />
-                                    </StackPanel>
-                                    <TextBlock Text="{Binding LiveLoadRangeText}" Classes="muted" FontSize="{StaticResource TypeMetadataSize}" />
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Path Width="16" Height="16" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconWave}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Text[LiveLoad]}" FontSize="18" FontWeight="SemiBold" />
                                 </StackPanel>
                                 <ComboBox Grid.Column="1"
                                           Classes="time-range-selector"
@@ -274,12 +270,20 @@
                                 <StackPanel Orientation="Horizontal" Spacing="5"><Border Width="14" Height="2" Background="{StaticResource CpuBrush}" /><TextBlock Text="CPU" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" /></StackPanel>
                                 <StackPanel Orientation="Horizontal" Spacing="5"><Border Width="14" Height="2" Background="{StaticResource GpuBrush}" /><TextBlock Text="GPU" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" /></StackPanel>
                                 <StackPanel Orientation="Horizontal" Spacing="5"><Border Width="14" Height="2" Background="{StaticResource MemoryBrush}" /><TextBlock Text="{Binding Text[Memory]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" /></StackPanel>
-                                <StackPanel Orientation="Horizontal" Spacing="5"><Border Width="14" Height="2" Background="{StaticResource DiskActivityBrush}" /><TextBlock Text="{Binding Text[DiskActivity]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" /></StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="5"><Border Width="14" Height="2" Background="{StaticResource DiskActivityBrush}" /><TextBlock Text="{Binding Text[OverviewDiskLegend]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" /></StackPanel>
                             </StackPanel>
                         </Grid>
                         <Grid Grid.Row="1" Margin="0,14,0,9" ColumnDefinitions="42,*">
                             <Grid RowDefinitions="Auto,*,Auto,*,Auto" Margin="0,0,8,0"><TextBlock Text="100%" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Right" /><TextBlock Grid.Row="2" Text="50%" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Right" /><TextBlock Grid.Row="4" Text="0%" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Right" /></Grid>
                             <Grid Grid.Column="1">
+                                <Grid.Styles>
+                                    <Style Selector="Border.live-hover-card">
+                                        <Setter Property="HorizontalAlignment" Value="Right" />
+                                    </Style>
+                                    <Style Selector="Border.live-hover-card.dock-left">
+                                        <Setter Property="HorizontalAlignment" Value="Left" />
+                                    </Style>
+                                </Grid.Styles>
                                 <Grid RowDefinitions="*,*,*,*"><Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" /><Border Grid.Row="1" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" /><Border Grid.Row="2" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" /><Border Grid.Row="3" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,1" /></Grid>
                                 <Viewbox Stretch="Fill" Margin="0,2"><Canvas x:Name="LiveLoadChart" Width="1000" Height="220" Background="Transparent" ClipToBounds="True" Focusable="True" PointerMoved="OnLiveLoadChartPointerMoved" PointerPressed="OnLiveLoadChartPointerPressed" PointerExited="OnLiveLoadChartPointerExited" KeyDown="OnLiveLoadChartKeyDown"><controls:GapAwarePolyline Points="{Binding LiveCpuTrendPoints}" Stroke="{StaticResource CpuBrush}" StrokeThickness="2" Classes="glow-cpu" /><controls:GapAwarePolyline Points="{Binding LiveGpuTrendPoints}" Stroke="{StaticResource GpuBrush}" StrokeThickness="2" Classes="glow-gpu" /><controls:GapAwarePolyline Points="{Binding LiveMemoryTrendPoints}" Stroke="{StaticResource MemoryBrush}" StrokeThickness="1.5" Classes="glow-memory" /><controls:GapAwarePolyline Points="{Binding LiveStorageActivityTrendPoints}" Stroke="{StaticResource DiskActivityBrush}" StrokeThickness="1.5" Classes="glow-disk-activity" />
                                     <Line IsVisible="{Binding IsLiveLoadHoverActive}" StartPoint="{Binding LiveLoadHoverHorizontalStart}" EndPoint="{Binding LiveLoadHoverHorizontalEnd}" Stroke="{StaticResource DimBrush}" StrokeThickness="1" Opacity="0.82" IsHitTestVisible="False" />
@@ -288,21 +292,30 @@
                                     <Ellipse IsVisible="{Binding IsLiveLoadHoverActive}" Canvas.Left="{Binding LiveLoadHoverMarkerLeft}" Canvas.Top="{Binding LiveLoadHoverGpuMarkerTop}" Width="8" Height="8" Fill="{StaticResource PanelBrush}" Stroke="{StaticResource GpuBrush}" StrokeThickness="2" IsHitTestVisible="False" />
                                     <Ellipse IsVisible="{Binding IsLiveLoadHoverActive}" Canvas.Left="{Binding LiveLoadHoverMarkerLeft}" Canvas.Top="{Binding LiveLoadHoverMemoryMarkerTop}" Width="8" Height="8" Fill="{StaticResource PanelBrush}" Stroke="{StaticResource MemoryBrush}" StrokeThickness="2" IsHitTestVisible="False" />
                                     <Ellipse IsVisible="{Binding IsLiveLoadHoverActive}" Canvas.Left="{Binding LiveLoadHoverMarkerLeft}" Canvas.Top="{Binding LiveLoadHoverStorageMarkerTop}" Width="8" Height="8" Fill="{StaticResource PanelBrush}" Stroke="{StaticResource DiskActivityBrush}" StrokeThickness="2" IsHitTestVisible="False" />
-                                    <Border IsVisible="{Binding IsLiveLoadHoverActive}" Canvas.Left="{Binding LiveLoadHoverTooltipX}" Canvas.Top="{Binding LiveLoadHoverTooltipY}" Width="194" Padding="10,8" Background="{StaticResource PanelDeepBrush}" BorderBrush="{StaticResource DimBrush}" BorderThickness="1" CornerRadius="5" IsHitTestVisible="False">
-                                        <StackPanel Spacing="4">
-                                            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding LiveLoadHoverTimeText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverModeText}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
-                                            <Grid ColumnDefinitions="Auto,*,Auto"><Ellipse Width="6" Height="6" Fill="{StaticResource CpuBrush}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Margin="6,0" Text="CPU" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="2" Text="{Binding LiveLoadHoverCpuText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
-                                            <Grid ColumnDefinitions="Auto,*,Auto"><Ellipse Width="6" Height="6" Fill="{StaticResource GpuBrush}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Margin="6,0" Text="GPU" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="2" Text="{Binding LiveLoadHoverGpuText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
-                                            <Grid ColumnDefinitions="Auto,*,Auto"><Ellipse Width="6" Height="6" Fill="{StaticResource MemoryBrush}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Margin="6,0" Text="{Binding Text[Memory]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="2" Text="{Binding LiveLoadHoverMemoryText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
-                                            <Grid ColumnDefinitions="Auto,*,Auto"><Ellipse Width="6" Height="6" Fill="{StaticResource DiskActivityBrush}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Margin="6,0" Text="{Binding Text[DiskActivity]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="2" Text="{Binding LiveLoadHoverStorageText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
-                                            <Border Height="1" Background="{StaticResource HairlineBrush}" Margin="0,2" />
-                                            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[DiskRead]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverReadText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
-                                            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[DiskWrite]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverWriteText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
-                                            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[NetworkReceive]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverReceiveText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
-                                            <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[NetworkTransmit]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverTransmitText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
-                                        </StackPanel>
-                                    </Border>
                                 </Canvas></Viewbox>
+                                <!-- Rendered outside Viewbox at native 1:1 pixels so text never stretches or clips. -->
+                                <Border Classes="live-hover-card"
+                                        Classes.dock-left="{Binding IsLiveLoadHoverOnRightHalf}"
+                                        IsVisible="{Binding IsLiveLoadHoverActive}"
+                                        VerticalAlignment="Top" Margin="10,6"
+                                        Width="208" Padding="10,7"
+                                        Background="{StaticResource PanelDeepBrush}"
+                                        BorderBrush="{StaticResource DimBrush}"
+                                        BorderThickness="1" CornerRadius="6"
+                                        IsHitTestVisible="False">
+                                    <StackPanel Spacing="2">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10"><TextBlock Text="{Binding LiveLoadHoverTimeText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" LineHeight="15" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverModeText}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" LineHeight="15" /></Grid>
+                                        <Grid ColumnDefinitions="Auto,*,Auto"><Ellipse Width="6" Height="6" Fill="{StaticResource CpuBrush}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Margin="6,0" Text="CPU" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" LineHeight="15" /><TextBlock Grid.Column="2" Text="{Binding LiveLoadHoverCpuText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" LineHeight="15" /></Grid>
+                                        <Grid ColumnDefinitions="Auto,*,Auto"><Ellipse Width="6" Height="6" Fill="{StaticResource GpuBrush}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Margin="6,0" Text="GPU" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" LineHeight="15" /><TextBlock Grid.Column="2" Text="{Binding LiveLoadHoverGpuText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" LineHeight="15" /></Grid>
+                                        <Grid ColumnDefinitions="Auto,*,Auto"><Ellipse Width="6" Height="6" Fill="{StaticResource MemoryBrush}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Margin="6,0" Text="{Binding Text[Memory]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" LineHeight="15" /><TextBlock Grid.Column="2" Text="{Binding LiveLoadHoverMemoryText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" LineHeight="15" /></Grid>
+                                        <Grid ColumnDefinitions="Auto,*,Auto"><Ellipse Width="6" Height="6" Fill="{StaticResource DiskActivityBrush}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Margin="6,0" Text="{Binding Text[OverviewDiskLegend]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" LineHeight="15" /><TextBlock Grid.Column="2" Text="{Binding LiveLoadHoverStorageText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" LineHeight="15" /></Grid>
+                                        <Border Height="1" Background="{StaticResource HairlineBrush}" Margin="0,2" />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10"><TextBlock Text="{Binding Text[DiskRead]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" LineHeight="15" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverReadText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" LineHeight="15" /></Grid>
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10"><TextBlock Text="{Binding Text[DiskWrite]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" LineHeight="15" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverWriteText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" LineHeight="15" /></Grid>
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10"><TextBlock Text="{Binding Text[NetworkReceive]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" LineHeight="15" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverReceiveText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" LineHeight="15" /></Grid>
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10"><TextBlock Text="{Binding Text[NetworkTransmit]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" LineHeight="15" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverTransmitText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" LineHeight="15" /></Grid>
+                                    </StackPanel>
+                                </Border>
                             </Grid>
                         </Grid>
                         <Grid Grid.Row="2" ColumnDefinitions="*,Auto"><TextBlock Text="{Binding LiveLoadRangeText}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding Text[Now]}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
@@ -382,7 +395,9 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <TextBlock Text="{Binding Text[OverviewNoFavoritesHint]}" IsVisible="{Binding HasNoPinnedFavorites}" Classes="muted" FontSize="{StaticResource TypeMetadataSize}" TextWrapping="Wrap" />
+                            <Button Classes="profile" Height="30" Padding="10,0" IsVisible="{Binding HasNoPinnedFavorites}"
+                                    Command="{Binding SelectPageCommand}" CommandParameter="Sensors"
+                                    Content="{Binding Text[OverviewNoFavoritesAction]}" HorizontalAlignment="Left" />
                         </StackPanel>
                     </StackPanel>
                     <TextBlock Grid.Row="2" Text="{Binding OverviewSamplingFooterText}" Classes="mono muted"

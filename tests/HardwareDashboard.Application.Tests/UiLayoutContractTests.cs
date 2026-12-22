@@ -173,7 +173,9 @@ public sealed class UiLayoutContractTests
         Assert.Contains("HasPageHeaderMetadata", window, StringComparison.Ordinal);
         Assert.DoesNotContain("图灵洞见 / TuringInsight logo", window, StringComparison.Ordinal);
         Assert.Contains("SideWidth=\"310\" Threshold=\"1120\"", sensors, StringComparison.Ordinal);
-        Assert.Contains("ColumnDefinitions=\"34,1.16*,200,1*,110,88,42\"", sensors, StringComparison.Ordinal);
+        Assert.Contains("ColumnDefinitions=\"1.45*,204,1*,110,84\"", sensors, StringComparison.Ordinal);
+        Assert.Contains("ContextRequested=\"OnSensorRowContextRequested\"", sensors, StringComparison.Ordinal);
+        Assert.Contains("PinnedBadgeText", sensors, StringComparison.Ordinal);
         Assert.Contains("<WrapPanel ItemHeight=\"32\"", history, StringComparison.Ordinal);
         Assert.Contains("SelectSettingsTabCommand", settings, StringComparison.Ordinal);
         Assert.Contains("Grid.Row=\"4\"", settings, StringComparison.Ordinal);
@@ -286,7 +288,7 @@ public sealed class UiLayoutContractTests
         Assert.DoesNotContain("MemoryAvailableBytesText", summaryCards, StringComparison.Ordinal);
         Assert.Contains("CpuClockText", summaryCards, StringComparison.Ordinal);
         Assert.Contains("CpuCoreLoadText", summaryCards, StringComparison.Ordinal);
-        Assert.Contains("ReferenceValue=\"{Binding DisplayCpuUsage}\"", summaryCards, StringComparison.Ordinal);
+        Assert.DoesNotContain("ReferenceValue=\"{Binding DisplayCpuUsage}\"", summaryCards, StringComparison.Ordinal);
         Assert.Contains("CpuCoolingFanRpmText", summaryCards, StringComparison.Ordinal);
         Assert.Contains("GpuClockText", summaryCards, StringComparison.Ordinal);
         Assert.Contains("GpuFanRpmOnlyText", summaryCards, StringComparison.Ordinal);
@@ -349,7 +351,7 @@ public sealed class UiLayoutContractTests
         var overview = ReadSource("src", "HardwareDashboard.UI", "Views", "Pages", "OverviewPage.axaml");
 
         Assert.Contains("x:Name=\"PageDescription\"", window, StringComparison.Ordinal);
-        Assert.Contains("IsVisible=\"{Binding !IsOverviewPage}\"", window, StringComparison.Ordinal);
+        Assert.Contains("IsVisible=\"{Binding HasCurrentPageDescription}\"", window, StringComparison.Ordinal);
         Assert.Contains("Classes=\"time-range-selector\"", overview, StringComparison.Ordinal);
         Assert.Contains("ItemsSource=\"{Binding LiveLoadRangeOptions}\"", overview, StringComparison.Ordinal);
         Assert.Contains("SelectedIndex=\"{Binding SelectedLiveLoadRangeIndex, Mode=TwoWay}\"", overview, StringComparison.Ordinal);

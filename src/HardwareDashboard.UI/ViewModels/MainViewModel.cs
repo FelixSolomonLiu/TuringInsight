@@ -927,17 +927,15 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public bool IsCpuClockAvailable => IsCurrentReading(_activeCpuClockSensorId);
 
-    public bool IsCpuCoreLoadAvailable =>
-        IsCurrentReading(CpuMaxCoreUsageSensorId) && IsCurrentReading(CpuUtilizationSensorId);
+    public bool IsCpuCoreLoadAvailable => IsCurrentReading(CpuMaxCoreUsageSensorId);
 
     public string CpuCoreLoadText => IsCpuCoreLoadAvailable
-        ? $"{Math.Clamp((int)Math.Round(ReadoutCpuMaxCoreUsage), 0, 100)}% / " +
-          $"{Math.Clamp((int)Math.Round(ReadoutCpuUsage), 0, 100)}%"
-        : "-- / --";
+        ? $"{Math.Clamp((int)Math.Round(ReadoutCpuMaxCoreUsage), 0, 100)}%"
+        : "--";
 
     public string CpuCoreLoadTooltipText => IsEnglishLanguage
-        ? "Reading: highest core / total average. Filled bar: highest core; white marker: total average."
-        : "数值依次为最高核心负载 / CPU 总平均负载；彩色条表示最高核心，白色刻度表示总平均。";
+        ? "Highest single-core real-time utilization."
+        : "当前负载最高的单个 CPU 核心实时利用率。";
 
     public string CpuClockSourceText => IsCurrentReading(RuntimeProcessorClockTelemetryProvider.CpuClockSensorId)
         ? "WINDOWS PDH / EFFECTIVE CLOCK"
@@ -1325,9 +1323,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public bool IsStorageQueueLengthAvailable => IsCurrentReading(StorageQueueLengthSensorId);
 
-    public string StorageScopeText => IsEnglishLanguage
-        ? "ALL PHYSICAL DISKS"
-        : "全部物理磁盘";
+    public string StorageScopeText => _perDriveSmartSnapshots.Count > 0
+        ? (IsEnglishLanguage ? $"{_perDriveSmartSnapshots.Count} Physical Disk(s)" : $"{_perDriveSmartSnapshots.Count} 块物理盘")
+        : (IsEnglishLanguage ? "Physical Disks" : "物理磁盘");
 
     public string NetworkReceiveText => IsCurrentReading(NetworkReceiveSensorId)
         ? FormatDataRate(ReadoutNetworkReceiveBytesPerSecond)
@@ -1545,8 +1543,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     public string VisibleSensorCountText => IsEnglishLanguage
-        ? $"{VisibleSensorReadings.Count} / {AllSensorReadings.Count} SENSORS"
-        : $"{VisibleSensorReadings.Count} / {AllSensorReadings.Count} 项传感器";
+        ? $"Showing {VisibleSensorReadings.Count} / {AllSensorReadings.Count}"
+        : $"显示 {VisibleSensorReadings.Count} / {AllSensorReadings.Count} 项";
 
     private readonly Dictionary<string, SensorDisplayGroup> _sensorDisplayGroups = new(StringComparer.Ordinal);
     private readonly ObservableCollection<SensorDisplayGroup> _visibleSensorDisplayGroups = new();
@@ -1597,13 +1595,15 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public IReadOnlyList<SensorReadingItemViewModel> FavoriteSensorReadings =>
         AllSensorReadings.Where(static sensor => sensor.IsFavorite).Take(6).ToArray();
 
+    public bool HasSensorAliasFeedback => SensorCatalogPersistenceState is "SAVED" or "RECOVERED" or "ERROR";
+
     public string SensorCatalogPersistenceText => SensorCatalogPersistenceState switch
     {
         "LOADED" => IsEnglishLanguage ? "CATALOG LOADED" : "目录配置已加载",
-        "SAVED" => IsEnglishLanguage ? "CATALOG SAVED" : "目录配置已保存",
-        "RECOVERED" => IsEnglishLanguage ? "INVALID CATALOG · SAFE DEFAULTS" : "目录配置异常 · 已恢复默认值",
-        "ERROR" => IsEnglishLanguage ? "CATALOG SAVE FAILED" : "目录配置保存失败",
-        _ => IsEnglishLanguage ? "CATALOG DEFAULTS" : "目录使用默认配置",
+        "SAVED" => IsEnglishLanguage ? "✓ Alias saved" : "✓ 别名已保存",
+        "RECOVERED" => IsEnglishLanguage ? "Invalid catalog · restored defaults" : "目录配置异常 · 已恢复默认值",
+        "ERROR" => IsEnglishLanguage ? "Save failed" : "别名保存失败",
+        _ => string.Empty,
     };
 
     public string PersistentHistoryStatusText => PersistentHistoryState switch
@@ -1619,6 +1619,20 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     };
 
     public bool IsHistoryMaintenanceAvailable => !HistoryMaintenanceBusy;
+
+    public bool HasHistoryMaintenanceStatus =>
+        HistoryMaintenanceState is "CHECKING" or "HEALTHY" or "RECOVERED" or "BACKING UP" or "BACKED UP" or "ERROR";
+
+    public bool HasDiagnosticReportStatus =>
+        !string.IsNullOrWhiteSpace(DiagnosticReportStatusText) &&
+        DiagnosticReportStatusText is not ("READY" or "--");
+
+    public bool HasDiagnosticReportDetail =>
+        !string.IsNullOrWhiteSpace(DiagnosticReportDetailText);
+
+    public bool HasComparisonCaptureStatus =>
+        !string.IsNullOrWhiteSpace(ComparisonCaptureStatusText) &&
+        ComparisonCaptureStatusText is not ("READY" or "--");
 
     public string HistoryMaintenanceStatusText => HistoryMaintenanceState switch
     {
@@ -1818,13 +1832,13 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public string TelemetryContinuityStatusText => TelemetryContinuityState switch
     {
         "CONTINUOUS" => IsEnglishLanguage
-            ? $"Continuous · {_totalSampleFramesObserved:N0} frames sampled · {_telemetryGapCount} gap(s)"
-            : $"连续正常 · 本次会话已采集 {_totalSampleFramesObserved:N0} 帧 · 睡眠/跳变间隙 {_telemetryGapCount} 次",
+            ? $"Continuous · {_totalSampleFramesObserved:N0} frames"
+            : $"采样连续 · 本次会话 {_totalSampleFramesObserved:N0} 帧",
         "RESUMED" => IsEnglishLanguage
-            ? $"Resumed after {FormatTelemetryGap()} gap ({_telemetryGapCount} total) · {_totalSampleFramesObserved:N0} frames"
-            : $"已从 {FormatTelemetryGap()} 数据间隙恢复（累计 {_telemetryGapCount} 次）· 已采集 {_totalSampleFramesObserved:N0} 帧",
-        "CLOCK RESET" => IsEnglishLanguage ? "SOURCE CLOCK RESET" : "来源时钟已重置",
-        _ => IsEnglishLanguage ? "WAITING FOR BASELINE" : "等待采样基线",
+            ? $"Resumed ({_telemetryGapCount} gap(s)) · {_totalSampleFramesObserved:N0} frames"
+            : $"已恢复（休眠/间隙 {_telemetryGapCount} 次）· {_totalSampleFramesObserved:N0} 帧",
+        "CLOCK RESET" => IsEnglishLanguage ? "Source clock calibrated" : "系统时钟已校准",
+        _ => IsEnglishLanguage ? "Establishing baseline..." : "正在建立采样基线",
     };
 
     public bool IsLiveLoadOneMinute => SelectedLiveLoadRange == "1";
@@ -1892,9 +1906,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public Point LiveLoadHoverVerticalEnd => new(LiveLoadHoverX, 220d);
 
-    // The hover card remains anchored so a moving pointer never makes the
-    // values themselves jitter across the chart.
-    public double LiveLoadHoverTooltipX => 798d;
+    // Keep the hover card away from the inspected pointer half so it never
+    // covers the crosshair or latest curve peaks.
+    public bool IsLiveLoadHoverOnRightHalf => LiveLoadHoverX >= 500d;
+
+    public double LiveLoadHoverTooltipX => IsLiveLoadHoverOnRightHalf ? 10d : 798d;
 
     public double LiveLoadHoverTooltipY => 8d;
 
@@ -2100,16 +2116,22 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         _ => Text.Get("PageOverviewTitle"),
     };
 
-    public string CurrentPageDescription => SelectedPage switch
+    public string CurrentPageDescription => string.Empty;
+
+    public bool HasCurrentPageDescription => false;
+
+    public string PersistentHistorySpanSummaryText => SelectedPersistentHistoryRange switch
     {
-        "Performance" => Text.Get("PagePerformanceDescription"),
-        "Thermal" => Text.Get("PageThermalDescription"),
-        "Hardware" => Text.Get("PageHardwareDescription"),
-        "Sensors" => Text.Get("PageSensorsDescription"),
-        "Capabilities" => Text.Get("PageCapabilitiesDescription"),
-        "History" => Text.Get("PageHistoryDescription"),
-        "Settings" => Text.Get("PageSettingsDescription"),
-        _ => Text.Get("PageOverviewDescription"),
+        "15M" => IsEnglishLanguage ? "Span 15 min" : "跨度 15 分钟",
+        "1H" => IsEnglishLanguage ? "Span 1 hour" : "跨度 1 小时",
+        "24H" => IsEnglishLanguage ? "Span 24 hours" : "跨度 24 小时",
+        "7D" => IsEnglishLanguage ? "Span 7 days" : "跨度 7 天",
+        "30D" => IsEnglishLanguage ? "Span 30 days" : "跨度 30 天",
+        _ => _historyInterval is { } interval
+            ? (IsEnglishLanguage
+                ? $"Span {Math.Max(1, (int)(interval.To - interval.From).TotalMinutes)} min"
+                : $"自定义跨度 {Math.Max(1, (int)(interval.To - interval.From).TotalMinutes)} 分钟")
+            : (IsEnglishLanguage ? "Custom range" : "自定义区间"),
     };
 
     partial void OnSelectedPreviewProfileChanged(string value)
@@ -2137,6 +2159,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CurrentPageKicker));
         OnPropertyChanged(nameof(CurrentPageTitle));
         OnPropertyChanged(nameof(CurrentPageDescription));
+        OnPropertyChanged(nameof(HasCurrentPageDescription));
         OnPropertyChanged(nameof(HasPageHeaderMetadata));
         if (IsHistoryPage)
         {
@@ -2620,8 +2643,20 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     partial void OnSensorAliasTargetIdChanged(string value) =>
         OnPropertyChanged(nameof(HasSensorAliasTarget));
 
-    partial void OnSensorCatalogPersistenceStateChanged(string value) =>
+    partial void OnSensorCatalogPersistenceStateChanged(string value)
+    {
         OnPropertyChanged(nameof(SensorCatalogPersistenceText));
+        OnPropertyChanged(nameof(HasSensorAliasFeedback));
+    }
+
+    partial void OnDiagnosticReportStatusTextChanged(string value) =>
+        OnPropertyChanged(nameof(HasDiagnosticReportStatus));
+
+    partial void OnDiagnosticReportDetailTextChanged(string value) =>
+        OnPropertyChanged(nameof(HasDiagnosticReportDetail));
+
+    partial void OnComparisonCaptureStatusTextChanged(string value) =>
+        OnPropertyChanged(nameof(HasComparisonCaptureStatus));
 
     partial void OnPersistentHistoryStateChanged(string value) =>
         OnPropertyChanged(nameof(PersistentHistoryStatusText));
@@ -2629,8 +2664,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     partial void OnHistoryMaintenanceBusyChanged(bool value) =>
         OnPropertyChanged(nameof(IsHistoryMaintenanceAvailable));
 
-    partial void OnHistoryMaintenanceStateChanged(string value) =>
+    partial void OnHistoryMaintenanceStateChanged(string value)
+    {
         OnPropertyChanged(nameof(HistoryMaintenanceStatusText));
+        OnPropertyChanged(nameof(HasHistoryMaintenanceStatus));
+    }
 
     partial void OnSelectedPersistentHistoryRangeChanged(string value)
     {
@@ -2645,6 +2683,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsPersistentHistoryOneDay));
         OnPropertyChanged(nameof(IsPersistentHistorySevenDays));
         OnPropertyChanged(nameof(IsPersistentHistoryThirtyDays));
+        OnPropertyChanged(nameof(PersistentHistorySpanSummaryText));
         _ = RefreshPersistentHistoryViewAsync(refreshCatalog: false, userRequested: true);
     }
 
@@ -2742,6 +2781,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(SensorProviderFilterIndex));
         OnPropertyChanged(nameof(VisibleSensorCountText));
         OnPropertyChanged(nameof(FavoriteSensorCountText));
+        OnPropertyChanged(nameof(StorageScopeText));
+        OnPropertyChanged(nameof(PersistentHistorySpanSummaryText));
+        OnPropertyChanged(nameof(CustomAlertRulesSettingSummaryText));
+        OnPropertyChanged(nameof(PerformanceWindowSampleCountText));
         OnPropertyChanged(nameof(SensorDisplayGroups));
         OnPropertyChanged(nameof(GameSessionSummaryText));
         OnPropertyChanged(nameof(Text));
@@ -4497,14 +4540,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     sparseStartHint = IsEnglishLanguage ? $" · started {firstTime}" : $" · 有效记录始于 {firstTime}";
                 }
                 PersistentHistorySeriesStatus = points.Count == 0
-                    ? IsEnglishLanguage ? "NO DATA IN SELECTED RANGE" : "所选范围暂无数据"
+                    ? (IsEnglishLanguage ? "No data in range" : "所选范围暂无数据")
                     : IsEnglishLanguage
-                        ? usesHourlyAggregation
-                            ? $"SQLITE HOURLY AVERAGE · {selected.Id}{sparseStartHint}"
-                            : $"SQLITE RAW SERIES · {selected.Id}{sparseStartHint}"
-                        : usesHourlyAggregation
-                            ? $"SQLite 小时均值 · {selected.DisplayName}{sparseStartHint}"
-                            : $"SQLite 原始曲线 · {selected.DisplayName}{sparseStartHint}";
+                        ? (usesHourlyAggregation ? $"Hourly Avg{sparseStartHint}" : $"Raw Samples{sparseStartHint}")
+                        : (usesHourlyAggregation ? $"按小时均值{sparseStartHint}" : $"原始采样{sparseStartHint}");
+                OnPropertyChanged(nameof(PersistentHistorySpanSummaryText));
             });
         }
         catch (OperationCanceledException) when (_samplingCancellation.IsCancellationRequested)
@@ -4536,9 +4576,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         _latestSystemInventory = inventory;
         LocalOperatingSystemText =
             $"{inventory.OperatingSystem.Description} · {inventory.OperatingSystem.Version}";
-        LocalArchitectureText = IsEnglishLanguage
-            ? $"OS {inventory.OperatingSystem.OperatingSystemArchitecture} · PROCESS {inventory.OperatingSystem.ProcessArchitecture}"
-            : $"系统 {inventory.OperatingSystem.OperatingSystemArchitecture} · 进程 {inventory.OperatingSystem.ProcessArchitecture}";
+        var archLabel = inventory.OperatingSystem.OperatingSystemArchitecture.ToString().Equals("X64", StringComparison.OrdinalIgnoreCase)
+            ? (IsEnglishLanguage ? "64-bit OS" : "64 位系统")
+            : inventory.OperatingSystem.OperatingSystemArchitecture.ToString();
+        var biosSuffix = !string.IsNullOrWhiteSpace(_fanControlReadiness.BiosVersion) &&
+                         !_fanControlReadiness.BiosVersion.Equals("UNKNOWN", StringComparison.OrdinalIgnoreCase)
+            ? $" · BIOS {_fanControlReadiness.BiosVersion}"
+            : string.Empty;
+        LocalArchitectureText = $"{archLabel}{biosSuffix}";
         LocalMachineText = JoinAvailableValues(
             inventory.Machine.Manufacturer,
             inventory.Machine.ManufacturerStatus,
@@ -5365,7 +5410,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private void UpdateLiveLoadHoverCursor(double cursorY)
     {
         LiveLoadHoverY = cursorY;
-        LiveLoadHoverValueText = $"{Math.Clamp((220d - cursorY) / 2d, 0d, 100d):0.0}%";
+        LiveLoadHoverValueText = $"{Math.Clamp((210d - cursorY) / 2d, 0d, 100d):0.0}%";
         OnPropertyChanged(nameof(LiveLoadHoverHorizontalStart));
         OnPropertyChanged(nameof(LiveLoadHoverHorizontalEnd));
     }
@@ -5403,6 +5448,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(LiveLoadHoverHorizontalEnd));
         OnPropertyChanged(nameof(LiveLoadHoverVerticalStart));
         OnPropertyChanged(nameof(LiveLoadHoverVerticalEnd));
+        OnPropertyChanged(nameof(IsLiveLoadHoverOnRightHalf));
         OnPropertyChanged(nameof(LiveLoadHoverTooltipX));
         OnPropertyChanged(nameof(LiveLoadHoverTooltipY));
         OnPropertyChanged(nameof(LiveLoadHoverCpuMarkerTop));
@@ -6362,6 +6408,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(AlertHysteresisLabelText));
         OnPropertyChanged(nameof(AlertRuleEditorStatusText));
         OnPropertyChanged(nameof(AlertRulesPersistenceText));
+        OnPropertyChanged(nameof(HasAlertRuleStatusSummary));
+        OnPropertyChanged(nameof(CustomAlertRulesSettingSummaryText));
         NotifySavedAlertRulesChanged();
     }
 

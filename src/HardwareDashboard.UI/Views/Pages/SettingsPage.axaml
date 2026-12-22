@@ -65,12 +65,12 @@
                     <TextBlock Text="{Binding Text[SettingsAppearanceSection]}" Classes="preference-section"/>
                     <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1"><controls:SettingsRowPanel StackDescription="True" Classes="preference-row">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" VerticalAlignment="Center"><Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource MutedBrush}" Data="{StaticResource IconInfo}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding Text[Language]}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid>
-                        <TextBlock Grid.Column="1" Text="{Binding Text[LanguageDescription]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                        <Border IsVisible="False" />
                         <Button Grid.Column="2" Classes="settings-select" MinWidth="180" HorizontalContentAlignment="Stretch"><Button.Content><Grid ColumnDefinitions="*,Auto"><StackPanel><TextBlock Text="{Binding Text[Chinese]}" IsVisible="{Binding IsChineseLanguage}" FontSize="{StaticResource TypeLabelSize}"/><TextBlock Text="{Binding Text[English]}" IsVisible="{Binding IsEnglishLanguage}" FontSize="{StaticResource TypeLabelSize}"/></StackPanel><Path Grid.Column="1" Data="M1,3 L6,8 L11,3" Stroke="{DynamicResource SettingsPlaceholderBrush}" StrokeThickness="1.5" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="14,0,0,0"/></Grid></Button.Content><Button.Flyout><MenuFlyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="settings-menu"><MenuItem Classes="settings-menu-item" Classes.current="{Binding IsChineseLanguage}" Header="{Binding Text[Chinese]}" Command="{Binding SelectLanguageCommand}" CommandParameter="Chinese"/><MenuItem Classes="settings-menu-item" Classes.current="{Binding IsEnglishLanguage}" Header="{Binding Text[English]}" Command="{Binding SelectLanguageCommand}" CommandParameter="English"/></MenuFlyout></Button.Flyout></Button>
                     </controls:SettingsRowPanel></Border>
                     <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1"><controls:SettingsRowPanel  StackDescription="True" Classes="preference-row">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" VerticalAlignment="Center"><Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconLayers}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding Text[Theme]}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid>
-                        <TextBlock Grid.Column="1" Text="{Binding Text[ThemeDescription]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                        <Border IsVisible="False" />
                         <Button Grid.Column="2" Classes="settings-select" MinWidth="180" HorizontalContentAlignment="Stretch"><Button.Content><Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8"><Ellipse Width="9" Height="9" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" /><StackPanel Grid.Column="1"><TextBlock Text="{Binding Text[ThemeCyan]}" IsVisible="{Binding IsCyanTheme}" FontSize="{StaticResource TypeLabelSize}"/><TextBlock Text="{Binding Text[ThemeMidnight]}" IsVisible="{Binding IsMidnightTheme}" FontSize="{StaticResource TypeLabelSize}"/><TextBlock Text="{Binding Text[ThemeViolet]}" IsVisible="{Binding IsVioletTheme}" FontSize="{StaticResource TypeLabelSize}"/></StackPanel><Path Grid.Column="2" Data="M1,3 L6,8 L11,3" Stroke="{DynamicResource SettingsPlaceholderBrush}" StrokeThickness="1.5" Width="12" Height="12" Stretch="Uniform" VerticalAlignment="Center" Margin="8,0,0,0"/></Grid></Button.Content><Button.Flyout><MenuFlyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="settings-menu"><MenuItem Classes="settings-menu-item" Classes.current="{Binding IsCyanTheme}" Header="{Binding Text[ThemeCyan]}" Command="{Binding SelectThemeCommand}" CommandParameter="Cyan"/><MenuItem Classes="settings-menu-item" Classes.current="{Binding IsMidnightTheme}" Header="{Binding Text[ThemeMidnight]}" Command="{Binding SelectThemeCommand}" CommandParameter="Midnight"/><MenuItem Classes="settings-menu-item" Classes.current="{Binding IsVioletTheme}" Header="{Binding Text[ThemeViolet]}" Command="{Binding SelectThemeCommand}" CommandParameter="Violet"/></MenuFlyout></Button.Flyout></Button>
                     </controls:SettingsRowPanel></Border>
                     <TextBlock Text="{Binding Text[SettingsDesktopSection]}" Classes="preference-section"/>
@@ -163,7 +163,7 @@
                     </controls:SettingsRowPanel></Border>
                     <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" Grid.Row="3"><controls:SettingsRowPanel StackDescription="True" Classes="preference-row">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" VerticalAlignment="Center"><Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconSliders}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding Text[CustomAlertRules]}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" /></Grid>
-                        <TextBlock Grid.Column="1" Text="{Binding Text[AlertThresholdSummary]}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="1" Text="{Binding CustomAlertRulesSettingSummaryText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                         <Button Grid.Column="2" Content="{Binding Text[SettingsManageAlertRules]}" Classes="profile" Command="{Binding NavigateToHistoryFromHeaderCommand}" Margin="0,0,7,4" />
                     </controls:SettingsRowPanel></Border>
                     <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" Grid.Row="4"><controls:SettingsRowPanel StackDescription="True" Classes="preference-row">
@@ -195,7 +195,7 @@
                     <StackPanel Spacing="10">
                         <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1"><controls:SettingsRowPanel StackDescription="True" Classes="preference-row">
                             <TextBlock Text="{Binding Text[QuickOverviewLayout]}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{Binding Text[QuickOverviewLayoutDescription]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                            <Border IsVisible="False" />
                             <WrapPanel Grid.Column="2">
                                 <Button Content="{Binding Text[QuickOverviewLayoutCompact]}" Classes="profile" Classes.active="{Binding IsQuickOverviewCompact}" Command="{Binding SelectQuickOverviewLayoutCommand}" CommandParameter="Compact" Margin="0,0,7,4" />
                                 <Button Content="{Binding Text[QuickOverviewLayoutTrendFirst]}" Classes="profile" Classes.active="{Binding IsQuickOverviewTrendFirst}" Command="{Binding SelectQuickOverviewLayoutCommand}" CommandParameter="TrendFirst" Margin="0,0,7,4" />
@@ -218,7 +218,7 @@
                         </controls:SettingsRowPanel></Border>
                         <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1"><controls:SettingsRowPanel StackDescription="True" Classes="preference-row">
                             <TextBlock Text="{Binding Text[QuickOverviewEdgeHandleStyle]}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{Binding Text[QuickOverviewEdgeHandleDescription]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                            <Border IsVisible="False" />
                             <WrapPanel Grid.Column="2">
                                 <Button Content="{Binding Text[QuickOverviewEdgeHandleLightSeam]}" Classes="profile" Classes.active="{Binding IsQuickOverviewLightSeam}" Command="{Binding SelectQuickOverviewEdgeHandleStyleCommand}" CommandParameter="LightSeam" Margin="0,0,7,4" />
                                 <Button Content="{Binding Text[QuickOverviewEdgeHandleContourTab]}" Classes="profile" Classes.active="{Binding IsQuickOverviewContourTab}" Command="{Binding SelectQuickOverviewEdgeHandleStyleCommand}" CommandParameter="ContourTab" Margin="0,0,7,4" />
@@ -226,7 +226,7 @@
                         </controls:SettingsRowPanel></Border>
                         <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1"><controls:SettingsRowPanel StackDescription="True" Classes="preference-row">
                             <TextBlock Text="{Binding Text[QuickOverviewHoverBehavior]}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                            <TextBlock Grid.Column="1" Text="{Binding Text[QuickOverviewHoverBehaviorDescription]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                            <Border IsVisible="False" />
                             <WrapPanel Grid.Column="2">
                                 <CheckBox Classes="settings-check" Content="{Binding Text[QuickOverviewHoverExpand]}" IsChecked="{Binding QuickOverviewHoverExpandEnabled, Mode=TwoWay}" Margin="0,0,10,4" />
                                 <CheckBox Classes="settings-check" Content="{Binding Text[QuickOverviewAutoCollapse]}" IsChecked="{Binding QuickOverviewAutoCollapseEnabled, Mode=TwoWay}" Margin="0,0,0,4" />
@@ -314,7 +314,6 @@
                 <StackPanel Spacing="4">
                     <TextBlock Text="{Binding Text[GameHud]}" FontSize="27" FontWeight="SemiBold" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding Text[GameHudDescription]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding Text[GameHudHotkey]}" Classes="mono dim" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Spacing="8">
                     <TextBlock Text="{Binding Text[GameHudSectionLaunch]}" Classes="preference-section"/>

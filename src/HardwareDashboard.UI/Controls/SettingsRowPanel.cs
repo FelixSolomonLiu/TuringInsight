@@ -42,9 +42,12 @@ public sealed class SettingsRowPanel : Panel
             var textWidth = _horizontal ? width - actionsWidth - 24 : width;
             Children[0].Measure(new Size(textWidth, double.PositiveInfinity));
             Children[1].Measure(new Size(textWidth, double.PositiveInfinity));
-            var textHeight = Children[0].DesiredSize.Height + 5 + Children[1].DesiredSize.Height;
-            return new Size(width, Math.Max(72, (_horizontal ? Math.Max(textHeight, Children.Count == 3 ? Children[2].DesiredSize.Height : 0)
-                : textHeight + (Children.Count == 3 ? Gap + Children[2].DesiredSize.Height : 0)) + 26));
+            var hasDescription = Children[1].IsVisible && Children[1].DesiredSize.Height > 0.5;
+            var textHeight = Children[0].DesiredSize.Height + (hasDescription ? 5 + Children[1].DesiredSize.Height : 0);
+            var minHeight = hasDescription ? 72 : 54;
+            var verticalPad = hasDescription ? 26 : 16;
+            return new Size(width, Math.Max(minHeight, (_horizontal ? Math.Max(textHeight, Children.Count == 3 ? Children[2].DesiredSize.Height : 0)
+                : textHeight + (Children.Count == 3 ? Gap + Children[2].DesiredSize.Height : 0)) + verticalPad));
         }
 
         _horizontal = width >= LabelWidth + 240 + actionsWidth + Gap * 2;
@@ -61,10 +64,11 @@ public sealed class SettingsRowPanel : Panel
         {
             var actionsWidth = Children.Count == 3 ? Children[2].DesiredSize.Width : 0;
             var textWidth = _horizontal ? Math.Max(0, finalSize.Width - actionsWidth - 24) : finalSize.Width;
-            var textHeight = Children[0].DesiredSize.Height + 5 + Children[1].DesiredSize.Height;
-            var y = _horizontal ? (finalSize.Height - textHeight) / 2 : 13;
+            var hasDescription = Children[1].IsVisible && Children[1].DesiredSize.Height > 0.5;
+            var textHeight = Children[0].DesiredSize.Height + (hasDescription ? 5 + Children[1].DesiredSize.Height : 0);
+            var y = _horizontal ? (finalSize.Height - textHeight) / 2 : (hasDescription ? 13 : 9);
             Children[0].Arrange(new Rect(0, y, textWidth, Children[0].DesiredSize.Height));
-            Children[1].Arrange(new Rect(0, y + Children[0].DesiredSize.Height + 5, textWidth, Children[1].DesiredSize.Height));
+            Children[1].Arrange(new Rect(0, y + Children[0].DesiredSize.Height + (hasDescription ? 5 : 0), textWidth, hasDescription ? Children[1].DesiredSize.Height : 0));
             if (Children.Count == 3)
             {
                 Children[2].Arrange(new Rect(_horizontal ? finalSize.Width - actionsWidth : 0,

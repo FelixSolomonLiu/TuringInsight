@@ -72,7 +72,7 @@
                 </Grid>
                 <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto">
                     <TextBlock Text="{Binding PersistentHistoryStartText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
-                    <TextBlock Grid.Column="1" Text="{Binding Text[SqliteLocalBounded]}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" HorizontalAlignment="Center" TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="1" Text="{Binding PersistentHistorySpanSummaryText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" HorizontalAlignment="Center" TextWrapping="Wrap" />
                     <TextBlock Grid.Column="2" Text="{Binding PersistentHistoryEndText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                 </Grid>
             </Grid>
@@ -83,12 +83,12 @@
             <Border Classes="panel" Padding="0">
                 <Grid RowDefinitions="Auto,Auto,*">
                     <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,6">
-                        <StackPanel Spacing="3">
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
                                 <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource WarningBrush}" Data="{StaticResource IconBell}" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="1" Text="{Binding Text[HistoryEventHeading]}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
                             </Grid>
-                            <TextBlock Text="{Binding Text[HistoryClickAlertHint]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Text[HistoryClickAlertHint]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
                         </StackPanel>
                         <WrapPanel Grid.Column="1" VerticalAlignment="Center">
                             <Button Content="{Binding Text[HistoryAlertAll]}" Classes="profile" Classes.active="{Binding IsAlertSeverityAll}" Command="{Binding SelectAlertSeverityFilterCommand}" CommandParameter="All" Margin="0,0,5,0" />
@@ -161,7 +161,7 @@
                             <Button Classes="profile" IsEnabled="{Binding HasAlertRuleTarget}" Command="{Binding DeleteAlertRuleCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconTrash}" /><TextBlock Text="{Binding Text[AlertDelete]}" /></StackPanel></Button>
                             <Button Classes="profile" IsEnabled="{Binding HasAlertRuleTarget}" Command="{Binding MuteAlertRuleOneHourCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconMute}" /><TextBlock Text="{Binding Text[AlertMuteHour]}" /></StackPanel></Button>
                         </WrapPanel>
-                        <TextBlock Text="{Binding AlertRuleStatusSummaryText}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding AlertRuleStatusSummaryText}" IsVisible="{Binding HasAlertRuleStatusSummary}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel Grid.Row="3" Spacing="6">
                         <Border Height="1" Background="{StaticResource HairlineBrush}" />

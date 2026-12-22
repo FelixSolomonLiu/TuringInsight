@@ -93,7 +93,6 @@
                         <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,*,*"><TextBlock Text="20°C" Classes="mono muted" FontSize="12" /><TextBlock Grid.Column="1" Text="65°C" Classes="mono muted" FontSize="12" HorizontalAlignment="Center" /><TextBlock Grid.Column="2" Text="110°C" Classes="mono muted" FontSize="12" HorizontalAlignment="Right" /></Grid>
                     </Grid>
                 </Border>
-                <TextBlock Text="{Binding Text[FanCurveLimits]}" FontSize="12" Classes="muted" TextWrapping="Wrap" />
                 <Button Classes="profile" Content="{Binding Text[FanApply]}" Command="{Binding ApplyFanControlCommand}" IsEnabled="{Binding CanApplyFanControl}" HorizontalAlignment="Left" />
                 <TextBlock Text="{Binding Text[FanProtection]}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
             </StackPanel>

@@ -9,11 +9,12 @@ public class HardwareDetailPresentationTests
     [Fact]
     public void SplitsOnlySuppliedSpecificationsWithoutInventingValues()
     {
-        var item = new SystemHardwareDetailItemViewModel("CPU", "厂商：AMD · 8 核心 · Socket: FP6", false);
+        var item = new SystemHardwareDetailItemViewModel("CPU", "厂商：AMD · 8 核心 · Rev B2 · Socket: FP6", false);
         Assert.Equal(new[]
         {
             new SystemHardwareFieldViewModel("厂商", "AMD"),
-            new SystemHardwareFieldViewModel("规格", "8 核心"),
+            new SystemHardwareFieldViewModel("物理核心", "8 核心"),
+            new SystemHardwareFieldViewModel("规格", "Rev B2"),
             new SystemHardwareFieldViewModel("Socket", "FP6"),
         }, item.Fields);
     }

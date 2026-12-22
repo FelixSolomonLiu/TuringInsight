@@ -24,17 +24,9 @@
                         </Grid>
                         <TextBlock Text="{Binding ThermalBalanceDetailText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                     </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding ThermalStateText}" Classes="mono provider-status"
-                                   Classes.healthy="{Binding IsThermalNormal}" Classes.warning="{Binding IsThermalElevated}"
-                                   FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <Border Background="{StaticResource PageAltBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="5" Padding="9,4">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <Path Width="11" Height="11" Stretch="Uniform" Fill="{StaticResource WarningBrush}" Data="{StaticResource IconLock}" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding Text[ThermalReadOnlyBadge]}" Classes="mono" Foreground="{StaticResource WarningBrush}" FontSize="{StaticResource TypeMetadataSize}" />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding ThermalStateText}" Classes="mono provider-status"
+                               Classes.healthy="{Binding IsThermalNormal}" Classes.warning="{Binding IsThermalElevated}"
+                               FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </Grid>
 
                 <ItemsControl ItemsSource="{Binding LiveThermalZones}" IsVisible="{Binding HasLiveThermalZones}">
@@ -76,18 +68,15 @@
         </Border>
 
         <!-- Separate subpage: history and fan channels use the whole content viewport. -->
-        <Grid x:Name="ThermalTrendsSurface" Grid.Row="1" IsVisible="{Binding IsThermalTrendsVisible}" RowDefinitions="*,Auto" RowSpacing="14" MinHeight="540">
+        <Grid x:Name="ThermalTrendsSurface" Grid.Row="1" IsVisible="{Binding IsThermalTrendsVisible}" RowDefinitions="*" MinHeight="540">
         <controls:ResponsiveOverviewPanel SideWidth="400" Threshold="1080">
             <Border Classes="panel" Padding="20" MinHeight="360">
                 <Grid RowDefinitions="Auto,*,Auto">
                     <Grid ColumnDefinitions="*,Auto">
-                        <StackPanel Spacing="4">
-                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
-                                <Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconChartLine}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="{Binding Text[ThermalState]}" Classes="kicker" TextWrapping="Wrap" />
-                            </Grid>
-                            <TextBlock Text="{Binding Text[TemperatureHistory]}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        </StackPanel>
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
+                            <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconChartLine}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[TemperatureHistory]}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        </Grid>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="13" VerticalAlignment="Center">
                             <TextBlock Text="{Binding ThermalLegendCpuText}" Foreground="{StaticResource CpuBrush}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" />
                             <TextBlock Text="{Binding ThermalLegendGpuText}" Foreground="{StaticResource GpuBrush}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" />
@@ -125,14 +114,11 @@
             </Border>
 
             <Border Grid.Column="1" Classes="panel" Padding="18">
-                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
-                    <StackPanel Spacing="4">
-                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
-                            <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource FanBrush}" Data="{StaticResource IconFan}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{Binding Text[ThermalAllFans]}" Classes="kicker" TextWrapping="Wrap" />
-                        </Grid>
-                        <TextBlock Text="{Binding Text[FanSpeed]}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
-                    </StackPanel>
+                <Grid RowDefinitions="Auto,*" RowSpacing="12">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
+                        <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource FanBrush}" Data="{StaticResource IconFan}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Text[FanSpeed]}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    </Grid>
                     <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                         <StackPanel Spacing="10">
                             <ItemsControl ItemsSource="{Binding ThermalFanChannels}" IsVisible="{Binding HasThermalFanChannels}">
@@ -167,26 +153,9 @@
                             </Border>
                         </StackPanel>
                     </ScrollViewer>
-                    <TextBlock Grid.Row="2" Text="{Binding Text[FanReadDescription]}" Classes="muted" FontSize="{StaticResource TypeMetadataSize}" TextWrapping="Wrap" />
                 </Grid>
             </Border>
         </controls:ResponsiveOverviewPanel>
-
-        <!-- Read-only motherboard / BIOS fan-control readiness diagnostic strip (no write sliders or fake curves). -->
-        <Border Grid.Row="1" Classes="panel" Padding="14,11" Background="{StaticResource PageAltBrush}">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
-                <StackPanel Spacing="4">
-                    <WrapPanel VerticalAlignment="Center">
-                        <Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconMotherboard}" Margin="0,0,7,0" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding Text[FanControlReadinessTitle]}" Classes="kicker" Margin="0,0,12,0" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding FanControlDeviceText}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="{StaticResource TypeBodySize}" Margin="0,0,12,0" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding FanControlReadinessText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
-                    </WrapPanel>
-                    <TextBlock Text="{Binding FanControlDriverText}" Classes="mono dim" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
-                </StackPanel>
-                <Button Grid.Column="1" Classes="profile" Content="{Binding Text[FanControlTitle]}" Command="{Binding SelectThermalTabCommand}" CommandParameter="Control" VerticalAlignment="Center" />
-            </Grid>
-        </Border>
     </Grid>
     </Grid>
 </UserControl>
