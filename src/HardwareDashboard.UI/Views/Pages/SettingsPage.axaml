@@ -263,6 +263,31 @@
                                 <Button Content="Ctrl + Alt + Space" Classes="profile" Classes.active="{Binding IsQuickOverviewCtrlAltShortcut}" Command="{Binding SelectQuickOverviewShortcutCommand}" CommandParameter="CtrlAltSpace" Margin="0,0,7,4" />
                             </WrapPanel>
                         </controls:SettingsRowPanel></Border>
+                        <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1"><controls:SettingsRowPanel StackDescription="True" Classes="preference-row">
+                            <TextBlock Text="{Binding Text[QuickOverviewMemoryTopSetting]}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[QuickOverviewMemoryTopSettingDescription]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                            <ToggleSwitch Grid.Column="2" IsChecked="{Binding QuickOverviewShowMemoryTopProcesses, Mode=TwoWay}" OnContent="" OffContent="" AutomationProperties.Name="{Binding Text[QuickOverviewMemoryTopSetting]}" />
+                        </controls:SettingsRowPanel></Border>
+                        <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" IsVisible="{Binding QuickOverviewShowMemoryTopProcesses}"><controls:SettingsRowPanel StackDescription="True" Classes="preference-row">
+                            <TextBlock Text="{Binding Text[QuickOverviewMemoryTopCount]}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" />
+                            <Border IsVisible="False" />
+                            <WrapPanel Grid.Column="2">
+                                <Button Content="3" Classes="profile" Classes.active="{Binding IsQuickOverviewMemoryCount3}" Command="{Binding SelectQuickOverviewMemoryTopProcessCountCommand}" CommandParameter="3" Margin="0,0,6,4" />
+                                <Button Content="5" Classes="profile" Classes.active="{Binding IsQuickOverviewMemoryCount5}" Command="{Binding SelectQuickOverviewMemoryTopProcessCountCommand}" CommandParameter="5" Margin="0,0,6,4" />
+                                <Button Content="8" Classes="profile" Classes.active="{Binding IsQuickOverviewMemoryCount8}" Command="{Binding SelectQuickOverviewMemoryTopProcessCountCommand}" CommandParameter="8" Margin="0,0,6,4" />
+                                <Button Content="10" Classes="profile" Classes.active="{Binding IsQuickOverviewMemoryCount10}" Command="{Binding SelectQuickOverviewMemoryTopProcessCountCommand}" CommandParameter="10" Margin="0,0,10,4" />
+                            </WrapPanel>
+                        </controls:SettingsRowPanel></Border>
+                        <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" IsVisible="{Binding QuickOverviewShowMemoryTopProcesses}"><controls:SettingsRowPanel StackDescription="True" Classes="preference-row">
+                            <TextBlock Text="{Binding Text[QuickOverviewMemoryTopMetric]}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" />
+                            <Border IsVisible="False" />
+                            <WrapPanel Grid.Column="2">
+                                <Button Content="{Binding Text[QuickOverviewMemoryTopWorkingSet]}" Classes="profile" Classes.active="{Binding IsQuickOverviewMemoryWorkingSet}" Command="{Binding SelectQuickOverviewMemoryTopProcessMetricCommand}" CommandParameter="WorkingSet" Margin="0,0,6,4" />
+                                <Button Content="{Binding Text[QuickOverviewMemoryTopPrivateBytes]}" Classes="profile" Classes.active="{Binding IsQuickOverviewMemoryPrivateBytes}" Command="{Binding SelectQuickOverviewMemoryTopProcessMetricCommand}" CommandParameter="PrivateBytes" Margin="0,0,10,4" />
+                                <CheckBox Classes="settings-check" Content="{Binding Text[QuickOverviewMemoryTopGroupByName]}" IsChecked="{Binding QuickOverviewGroupMemoryTopProcessesByName, Mode=TwoWay}" Margin="0,0,10,4" />
+                                <CheckBox Classes="settings-check" Content="{Binding Text[QuickOverviewMemoryTopDefaultExpanded]}" IsChecked="{Binding QuickOverviewMemoryTopProcessesExpanded, Mode=TwoWay}" Margin="0,0,0,4" />
+                            </WrapPanel>
+                        </controls:SettingsRowPanel></Border>
                     </StackPanel>
                     <Grid Grid.Column="1" ColumnDefinitions="*,*" ColumnSpacing="10" VerticalAlignment="Top" Margin="0,8,0,0">
                         <Button Classes="edge-preview-card" Classes.active="{Binding IsQuickOverviewLightSeam}" Command="{Binding SelectQuickOverviewEdgeHandleStyleCommand}" CommandParameter="LightSeam">

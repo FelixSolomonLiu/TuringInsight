@@ -1485,7 +1485,6 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         "Sensors" => 4,
         "Capabilities" => 5,
         "History" => 6,
-        "Settings" => 7,
         _ => 0,
     }), 0, 0);
 

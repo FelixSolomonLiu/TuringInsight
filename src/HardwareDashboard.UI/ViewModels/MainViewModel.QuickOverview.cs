@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Collections.ObjectModel;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -7,6 +8,30 @@ using HardwareDashboard.Overlay.Controls;
 using HardwareDashboard.UI.Services;
 
 namespace HardwareDashboard.UI.ViewModels;
+
+public sealed partial class QuickOverviewMemoryProcessItemViewModel : ObservableObject
+{
+    [ObservableProperty] private int _rank;
+    [ObservableProperty] private string _displayName = string.Empty;
+    [ObservableProperty] private string _sizeText = string.Empty;
+    [ObservableProperty] private string _percentText = string.Empty;
+    [ObservableProperty] private double _percentValue;
+    [ObservableProperty] private string _detailTooltip = string.Empty;
+    [ObservableProperty] private IBrush _barBrush = Brush.Parse("#7CFF6B");
+
+    public void UpdateFrom(RankedMemoryProcess ranked, double barMaxPercent, IBrush accentBrush)
+    {
+        Rank = ranked.Rank;
+        DisplayName = ranked.DisplayName;
+        SizeText = ProcessMemoryRankingService.FormatCompactBytes(ranked.Bytes);
+        PercentText = $"{ranked.PercentOfTotal:0.0}%";
+        PercentValue = barMaxPercent > 0d
+            ? Math.Clamp(ranked.PercentOfTotal / barMaxPercent * 100d, 4d, 100d)
+            : Math.Clamp(ranked.PercentOfTotal, 0d, 100d);
+        DetailTooltip = ranked.DetailSummary;
+        BarBrush = accentBrush;
+    }
+}
 
 public partial class MainViewModel
 {
@@ -31,7 +56,18 @@ public partial class MainViewModel
     [ObservableProperty] private bool _quickOverviewHotkeyRegistered = true;
     [ObservableProperty] private string _quickOverviewLayout = "Compact";
     [ObservableProperty] private bool _quickOverviewShowExtraMetrics = true;
+    private ObservableCollection<QuickOverviewMemoryProcessItemViewModel>? _quickOverviewMemoryTopProcesses;
+    private int _memoryTopScanGate;
+
     [ObservableProperty] private string _quickOverviewEdgeHandleStyle = "LightSeam";
+    [ObservableProperty] private bool _quickOverviewShowMemoryTopProcesses = true;
+    [ObservableProperty] private bool _quickOverviewMemoryTopProcessesExpanded;
+    [ObservableProperty] private int _quickOverviewMemoryTopProcessCount = 5;
+    [ObservableProperty] private bool _quickOverviewGroupMemoryTopProcessesByName = true;
+    [ObservableProperty] private string _quickOverviewMemoryTopProcessMetric = "WorkingSet";
+
+    public ObservableCollection<QuickOverviewMemoryProcessItemViewModel> QuickOverviewMemoryTopProcesses =>
+        _quickOverviewMemoryTopProcesses ??= [];
 
     public bool IsQuickOverviewLeft => QuickOverviewEdge == "Left";
     public bool IsQuickOverviewRight => QuickOverviewEdge == "Right";
@@ -43,11 +79,34 @@ public partial class MainViewModel
     public int QuickOverviewMiddleRow => IsQuickOverviewTrendFirst ? 2 : 1;
     public int QuickOverviewBottomRow => IsQuickOverviewTrendFirst ? 3 : 2;
     public int QuickOverviewTrendRow => IsQuickOverviewTrendFirst ? 1 : 3;
-    public double QuickOverviewPrimaryCardHeight => 140d;
+    public double QuickOverviewPrimaryCardHeight => 154d;
     public double QuickOverviewMiddleCardHeight => 140d;
-    public double QuickOverviewBottomCardHeight => 96d;
+    public double QuickOverviewBottomCardHeight => 104d;
     public double QuickOverviewTrendCardHeight => IsQuickOverviewTrendFirst ? 236d : 190d;
-    public double QuickOverviewExpandedHeight => IsQuickOverviewTrendFirst ? 734d : 708d;
+    public double QuickOverviewMemoryTopCardHeight => !QuickOverviewShowMemoryTopProcesses
+        ? 0d
+        : QuickOverviewMemoryTopProcessesExpanded
+            ? 46d + Math.Clamp(QuickOverviewMemoryTopProcessCount, 3, 10) * 26d + 14d
+            : 44d;
+    public double QuickOverviewExpandedHeight =>
+        (IsQuickOverviewTrendFirst ? 768d : 742d) +
+        (QuickOverviewShowMemoryTopProcesses ? QuickOverviewMemoryTopCardHeight + 10d : 0d);
+    public string QuickOverviewMemoryTopBadgeText => $"Top {QuickOverviewMemoryTopProcessCount}";
+    public string QuickOverviewMemoryTopChevronText => QuickOverviewMemoryTopProcessesExpanded ? "▾" : "▸";
+    public string QuickOverviewMemoryTopSummaryText => IsCurrentReading(MemoryUsedBytesSensorId) && IsCurrentReading(MemoryTotalBytesSensorId)
+        ? $"{FormatBytes(ToByteCount(ReadoutMemoryUsedBytes))} / {FormatBytes(ToByteCount(MemoryTotalBytes))}"
+        : MemoryUsageText;
+    public bool IsQuickOverviewMemoryCount3 => QuickOverviewMemoryTopProcessCount == 3;
+    public bool IsQuickOverviewMemoryCount5 => QuickOverviewMemoryTopProcessCount == 5;
+    public bool IsQuickOverviewMemoryCount8 => QuickOverviewMemoryTopProcessCount == 8;
+    public bool IsQuickOverviewMemoryCount10 => QuickOverviewMemoryTopProcessCount == 10;
+    public bool IsQuickOverviewMemoryWorkingSet => QuickOverviewMemoryTopProcessMetric != "PrivateBytes";
+    public bool IsQuickOverviewMemoryPrivateBytes => QuickOverviewMemoryTopProcessMetric == "PrivateBytes";
+    public string QuickOverviewMemoryTopMetricLabelText => IsQuickOverviewMemoryPrivateBytes
+        ? Text.Get("QuickOverviewMemoryTopPrivateBytes")
+        : Text.Get("QuickOverviewMemoryTopWorkingSet");
+    public bool HasQuickOverviewMemoryTopProcesses => QuickOverviewMemoryTopProcesses.Count > 0;
+    public bool HasNoQuickOverviewMemoryTopProcesses => QuickOverviewMemoryTopProcesses.Count == 0;
     public bool IsQuickOverviewCtrlShiftShortcut => QuickOverviewShortcut == "CtrlShiftSpace";
     public bool IsQuickOverviewCtrlAltShortcut => QuickOverviewShortcut == "CtrlAltSpace";
     public string QuickOverviewShortcutDisplayText => QuickOverviewShortcut == "CtrlAltSpace"
@@ -243,6 +302,11 @@ public partial class MainViewModel
             QuickOverviewLayout = preferences.Layout;
             QuickOverviewEdgeHandleStyle = preferences.EdgeHandleStyle;
             QuickOverviewShowExtraMetrics = preferences.ShowExtraMetrics;
+            QuickOverviewShowMemoryTopProcesses = preferences.ShowMemoryTopProcesses;
+            QuickOverviewMemoryTopProcessesExpanded = preferences.MemoryTopProcessesExpanded;
+            QuickOverviewMemoryTopProcessCount = preferences.MemoryTopProcessCount;
+            QuickOverviewGroupMemoryTopProcessesByName = preferences.GroupMemoryTopProcessesByName;
+            QuickOverviewMemoryTopProcessMetric = preferences.MemoryTopProcessMetric;
         }
         finally
         {
@@ -263,7 +327,12 @@ public partial class MainViewModel
         QuickOverviewLayout,
         QuickOverviewEdgeHandleStyle,
         QuickOverviewShowExtraMetrics,
-        QuickOverviewHoverDelayMilliseconds);
+        QuickOverviewHoverDelayMilliseconds,
+        QuickOverviewShowMemoryTopProcesses,
+        QuickOverviewMemoryTopProcessesExpanded,
+        QuickOverviewMemoryTopProcessCount,
+        QuickOverviewGroupMemoryTopProcessesByName,
+        QuickOverviewMemoryTopProcessMetric);
 
     public string QuickOverviewHoverDelayText => QuickOverviewHoverDelayMilliseconds switch
     {
@@ -326,6 +395,168 @@ public partial class MainViewModel
     [RelayCommand]
     private void SelectQuickOverviewEdgeHandleStyle(string? style) =>
         QuickOverviewEdgeHandleStyle = style == "ContourTab" ? "ContourTab" : "LightSeam";
+
+    [RelayCommand]
+    private void ToggleQuickOverviewMemoryTopProcessesExpanded()
+    {
+        if (!QuickOverviewShowMemoryTopProcesses)
+        {
+            return;
+        }
+
+        QuickOverviewMemoryTopProcessesExpanded = !QuickOverviewMemoryTopProcessesExpanded;
+        if (QuickOverviewMemoryTopProcessesExpanded)
+        {
+            RefreshQuickOverviewMemoryTopProcesses();
+        }
+    }
+
+    [RelayCommand]
+    private void SelectQuickOverviewMemoryTopProcessCount(string? countText)
+    {
+        if (int.TryParse(countText, out var count) && count is 3 or 5 or 8 or 10)
+        {
+            QuickOverviewMemoryTopProcessCount = count;
+            if (QuickOverviewMemoryTopProcessesExpanded)
+            {
+                RefreshQuickOverviewMemoryTopProcesses();
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void SelectQuickOverviewMemoryTopProcessMetric(string? metric)
+    {
+        QuickOverviewMemoryTopProcessMetric = metric == "PrivateBytes" ? "PrivateBytes" : "WorkingSet";
+        if (QuickOverviewMemoryTopProcessesExpanded)
+        {
+            RefreshQuickOverviewMemoryTopProcesses();
+        }
+    }
+
+    [RelayCommand]
+    public void RefreshQuickOverviewMemoryTopProcesses()
+    {
+        if (!QuickOverviewShowMemoryTopProcesses || !QuickOverviewMemoryTopProcessesExpanded)
+        {
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _memoryTopScanGate, 1) != 0)
+        {
+            return;
+        }
+
+        var totalBytes = MemoryTotalBytes > 0 ? ToByteCount(MemoryTotalBytes) : 0UL;
+        var count = QuickOverviewMemoryTopProcessCount;
+        var groupByName = QuickOverviewGroupMemoryTopProcessesByName;
+        var usePrivate = QuickOverviewMemoryTopProcessMetric == "PrivateBytes";
+        var accentBrush = QuickOverviewMemoryRingBrush;
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var ranked = ProcessMemoryRankingService.CaptureTop(
+                    totalBytes,
+                    count,
+                    groupByName,
+                    usePrivate);
+
+                void Apply()
+                {
+                    var items = QuickOverviewMemoryTopProcesses;
+                    var maxPct = ranked.Count > 0 ? Math.Max(1d, ranked[0].PercentOfTotal) : 100d;
+                    for (var i = 0; i < ranked.Count; i++)
+                    {
+                        if (i < items.Count)
+                        {
+                            items[i].UpdateFrom(ranked[i], maxPct, accentBrush);
+                        }
+                        else
+                        {
+                            var vm = new QuickOverviewMemoryProcessItemViewModel();
+                            vm.UpdateFrom(ranked[i], maxPct, accentBrush);
+                            items.Add(vm);
+                        }
+                    }
+
+                    while (items.Count > ranked.Count)
+                    {
+                        items.RemoveAt(items.Count - 1);
+                    }
+
+                    OnPropertyChanged(nameof(HasQuickOverviewMemoryTopProcesses));
+                    OnPropertyChanged(nameof(HasNoQuickOverviewMemoryTopProcesses));
+                    OnPropertyChanged(nameof(QuickOverviewMemoryTopSummaryText));
+                }
+
+                if (Avalonia.Application.Current?.ApplicationLifetime is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime ||
+                    Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+                {
+                    Apply();
+                }
+                else
+                {
+                    Avalonia.Threading.Dispatcher.UIThread.Post(Apply);
+                }
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _memoryTopScanGate, 0);
+            }
+        });
+    }
+
+    partial void OnQuickOverviewShowMemoryTopProcessesChanged(bool value)
+    {
+        if (!value && QuickOverviewMemoryTopProcessesExpanded)
+        {
+            QuickOverviewMemoryTopProcessesExpanded = false;
+        }
+
+        OnPropertyChanged(nameof(QuickOverviewMemoryTopCardHeight));
+        OnPropertyChanged(nameof(QuickOverviewExpandedHeight));
+        PersistQuickOverviewChange();
+    }
+
+    partial void OnQuickOverviewMemoryTopProcessesExpandedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(QuickOverviewMemoryTopChevronText));
+        OnPropertyChanged(nameof(QuickOverviewMemoryTopCardHeight));
+        OnPropertyChanged(nameof(QuickOverviewExpandedHeight));
+        PersistQuickOverviewChange();
+    }
+
+    partial void OnQuickOverviewMemoryTopProcessCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(QuickOverviewMemoryTopBadgeText));
+        OnPropertyChanged(nameof(QuickOverviewMemoryTopCardHeight));
+        OnPropertyChanged(nameof(QuickOverviewExpandedHeight));
+        OnPropertyChanged(nameof(IsQuickOverviewMemoryCount3));
+        OnPropertyChanged(nameof(IsQuickOverviewMemoryCount5));
+        OnPropertyChanged(nameof(IsQuickOverviewMemoryCount8));
+        OnPropertyChanged(nameof(IsQuickOverviewMemoryCount10));
+        PersistQuickOverviewChange();
+    }
+
+    partial void OnQuickOverviewGroupMemoryTopProcessesByNameChanged(bool value)
+    {
+        if (QuickOverviewMemoryTopProcessesExpanded)
+        {
+            RefreshQuickOverviewMemoryTopProcesses();
+        }
+
+        PersistQuickOverviewChange();
+    }
+
+    partial void OnQuickOverviewMemoryTopProcessMetricChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsQuickOverviewMemoryWorkingSet));
+        OnPropertyChanged(nameof(IsQuickOverviewMemoryPrivateBytes));
+        OnPropertyChanged(nameof(QuickOverviewMemoryTopMetricLabelText));
+        PersistQuickOverviewChange();
+    }
 
     private void PersistQuickOverviewChange()
     {

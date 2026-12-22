@@ -24,8 +24,12 @@ internal static class QuickOverviewLayoutAudit
         var results = new List<object>();
         var failures = new List<string>();
         var source = XDocument.Load(Path.Combine(repository, "src", "HardwareDashboard.UI", "Views", "QuickOverviewWindow.axaml"));
-        var sourceTexts = source.Descendants().Where(node => node.Name.LocalName == "TextBlock").ToArray();
-        var sourceButtons = source.Descendants().Where(node => node.Name.LocalName == "Button").ToArray();
+        var sourceTexts = source.Descendants()
+            .Where(node => node.Name.LocalName == "TextBlock" && !node.Ancestors().Any(p => p.Name.LocalName == "DataTemplate"))
+            .ToArray();
+        var sourceButtons = source.Descendants()
+            .Where(node => node.Name.LocalName == "Button" && !node.Ancestors().Any(p => p.Name.LocalName == "DataTemplate"))
+            .ToArray();
         foreach (var layout in new[] { "Compact", "TrendFirst" })
         foreach (var english in new[] { false, true })
         {
@@ -89,8 +93,12 @@ internal static class QuickOverviewLayoutAudit
                 ["LiveLoadHoverGpuText"] = "3%",
                 ["LiveLoadHoverMemoryText"] = "72%",
                 ["LiveLoadHoverStorageText"] = "0%",
+                ["OverviewActiveNetworkLinkText"] = "2.5 Gbps",
+                ["QuickOverviewMemoryTopBadgeText"] = "Top 5",
+                ["QuickOverviewMemoryTopSummaryText"] = "11.6 / 15.9 GiB",
+                ["QuickOverviewMemoryTopChevronText"] = "▸",
             };
-            var window = new QuickOverviewWindow { Width = 580, Height = layout == "Compact" ? 728 : 754 };
+            var window = new QuickOverviewWindow { Width = 580, Height = layout == "Compact" ? 810 : 836 };
             window.FindControl<Border>("EdgeHandle")!.IsVisible = false;
             window.FindControl<Border>("PanelRoot")!.IsVisible = true;
             var controls = window.GetLogicalDescendants().OfType<TextBlock>().ToArray();
@@ -106,11 +114,14 @@ internal static class QuickOverviewLayoutAudit
                 var binding = sourceTexts[index].Attribute("Text")?.Value ?? string.Empty;
                 var catalogue = Regex.Match(binding, @"^\{Binding Text\[(.+)\]\}$");
                 var property = Regex.Match(binding, @"^\{Binding (\w+)\}$");
-                var formatted = Regex.Match(binding, @"^\{Binding (\w+), StringFormat='(.+) \{0\}'\}$");
+                var formatted = Regex.Match(binding, @"^\{Binding (?:Text\[(.+)\]|(\w+)), StringFormat='(.+) \{0\}'\}$");
                 controls[index].Text = catalogue.Success ? text.Get(catalogue.Groups[1].Value)
                     : property.Success ? fixture.GetValueOrDefault(property.Groups[1].Value, "--")
-                    : formatted.Success ? formatted.Groups[2].Value + " " + fixture.GetValueOrDefault(formatted.Groups[1].Value, "--")
-                    : binding;
+                    : formatted.Success
+                        ? formatted.Groups[3].Value + " " + (formatted.Groups[1].Success
+                            ? text.Get(formatted.Groups[1].Value)
+                            : fixture.GetValueOrDefault(formatted.Groups[2].Value, "--"))
+                        : binding;
             }
             var ringValues = new[] { 98d, 87d, 95d, 82d };
             var previewRings = window.GetLogicalDescendants().OfType<MetricRingGauge>().ToArray();
@@ -160,18 +171,28 @@ internal static class QuickOverviewLayoutAudit
                     .ToArray();
             }
 
-            var cards = window.GetLogicalDescendants().OfType<Border>().Where(border => border.Classes.Contains("quickCard")).ToArray();
+            var cardGrid = window.FindControl<Grid>("CardGrid")!;
+            var cards = cardGrid.Children.OfType<Border>().Where(border => border.Classes.Contains("quickCard")).ToArray();
             if (cards.Length == 7)
             {
-                cards[0].Height = cards[1].Height = 150;
-                cards[2].Height = cards[3].Height = 150;
-                cards[4].Height = cards[5].Height = 96;
+                cards[0].Height = cards[1].Height = 154;
+                cards[2].Height = cards[3].Height = 140;
+                cards[4].Height = cards[5].Height = 104;
                 cards[6].Height = layout == "Compact" ? 190 : 236;
                 Grid.SetRow(cards[2], layout == "Compact" ? 1 : 2);
                 Grid.SetRow(cards[3], layout == "Compact" ? 1 : 2);
                 Grid.SetRow(cards[4], layout == "Compact" ? 2 : 3);
                 Grid.SetRow(cards[5], layout == "Compact" ? 2 : 3);
                 Grid.SetRow(cards[6], layout == "Compact" ? 3 : 1);
+            }
+            if (window.FindControl<Border>("MemoryTopCard") is { Child: StackPanel memoryTopStack } && memoryTopStack.Children.Count >= 2)
+            {
+                memoryTopStack.Children[1].IsVisible = false;
+            }
+            if (window.FindControl<Grid>("MemoryTopHeader") is { } memoryTopHeader)
+            {
+                var refreshBtn = memoryTopHeader.GetLogicalDescendants().OfType<Button>().FirstOrDefault();
+                if (refreshBtn is not null) refreshBtn.IsVisible = false;
             }
             var tick0 = controls.FirstOrDefault(control => control.Text == "20:56");
             var compactAxis = tick0?.Parent as Grid;
@@ -329,8 +350,12 @@ internal static class QuickOverviewLayoutAudit
         var rendered = new List<string>();
         var source = XDocument.Load(Path.Combine(repository, "src", "HardwareDashboard.UI",
             "Views", "TaskbarOverviewWindow.axaml"));
-        var sourceTexts = source.Descendants().Where(node => node.Name.LocalName == "TextBlock").ToArray();
-        var sourceButtons = source.Descendants().Where(node => node.Name.LocalName == "Button").ToArray();
+        var sourceTexts = source.Descendants()
+            .Where(node => node.Name.LocalName == "TextBlock" && !node.Ancestors().Any(p => p.Name.LocalName == "DataTemplate"))
+            .ToArray();
+        var sourceButtons = source.Descendants()
+            .Where(node => node.Name.LocalName == "Button" && !node.Ancestors().Any(p => p.Name.LocalName == "DataTemplate"))
+            .ToArray();
         foreach (var english in new[] { false, true })
         {
             var name = "taskbar-overview-" + (english ? "en" : "zh");
@@ -770,7 +795,7 @@ internal static class QuickOverviewLayoutAudit
 
     private static void ArrangeCompactCards(QuickOverviewWindow window)
     {
-        var cards = window.GetLogicalDescendants().OfType<Border>()
+        var cards = window.FindControl<Grid>("CardGrid")!.Children.OfType<Border>()
             .Where(border => border.Classes.Contains("quickCard")).ToArray();
         if (cards.Length != 7)
         {

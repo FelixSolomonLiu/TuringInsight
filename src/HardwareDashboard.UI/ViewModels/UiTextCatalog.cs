@@ -844,6 +844,20 @@ public sealed class UiTextCatalog : INotifyPropertyChanged
             ["TaskbarIoShort"] = ("I/O", "I/O"),
             ["AlertNoActive"] = ("当前无活动告警", "No Active Alerts"),
             ["FanSelectedChannelInfo"] = ("当前通道诊断", "Selected Channel"),
+            ["QuickOverviewMemoryTopTitle"] = ("内存占用排行", "Top Memory Processes"),
+            ["QuickOverviewMemoryTopEmpty"] = ("点击展开以按需读取内存占用最高的进程", "Expand to scan top memory processes on demand"),
+            ["QuickOverviewMemoryTopRefresh"] = ("立即刷新进程列表", "Refresh process list"),
+            ["QuickOverviewMemoryTopExpandTip"] = ("点击展开或折叠内存占用排行", "Click to expand or collapse top memory processes"),
+            ["QuickOverviewMemoryTopSetting"] = ("内存占用排行", "Top Memory Processes"),
+            ["QuickOverviewMemoryTopSettingDescription"] = ("仅在浮窗和该面板同时展开时每 2 秒低开销采集。", "Scans every 2 s only while both Quick Overview and the panel are expanded."),
+            ["QuickOverviewMemoryTopCount"] = ("排行显示数量", "Process Count"),
+            ["QuickOverviewMemoryTopGroupByName"] = ("合并同名进程", "Group by process name"),
+            ["QuickOverviewMemoryTopDefaultExpanded"] = ("默认展开排行", "Expanded by default"),
+            ["QuickOverviewMemoryTopMetric"] = ("统计口径", "Memory Metric"),
+            ["QuickOverviewMemoryTopWorkingSet"] = ("物理内存", "Working Set"),
+            ["QuickOverviewMemoryTopPrivateBytes"] = ("私有提交", "Private Bytes"),
+            ["QuickOverviewMemoryTopHint"] = ("排行 ▸", "Top ▸"),
+            ["QuickOverviewNetworkLink"] = ("活动链路", "Active Link"),
         };
 
     public UiLanguage Language { get; private set; } = UiLanguage.Chinese;

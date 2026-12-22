@@ -78,6 +78,7 @@ public partial class QuickOverviewWindow : Window
     private readonly DispatcherTimer _leaveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly DispatcherTimer _trendHoverSettleTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
     private readonly DispatcherTimer _trendHoverLeaveTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly DispatcherTimer _memoryTopTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly ScaleTransform _morphScale = new();
     private readonly TranslateTransform _morphShift = new();
     private readonly TranslateTransform _contentShift = new();
@@ -139,6 +140,17 @@ public partial class QuickOverviewWindow : Window
         MorphSurface.RenderTransform = transforms;
         _trendHoverSettleTimer.Tick += OnTrendHoverSettleTimerTick;
         _trendHoverLeaveTimer.Tick += OnTrendHoverLeaveTimerTick;
+        _memoryTopTimer.Tick += (_, _) =>
+        {
+            if (_expanded && _viewModel.QuickOverviewShowMemoryTopProcesses && _viewModel.QuickOverviewMemoryTopProcessesExpanded)
+            {
+                _viewModel.RefreshQuickOverviewMemoryTopProcesses();
+            }
+            else
+            {
+                _memoryTopTimer.Stop();
+            }
+        };
     }
 
     public QuickOverviewWindow(MainViewModel viewModel) : this()
@@ -457,9 +469,17 @@ public partial class QuickOverviewWindow : Window
         else if (args.PropertyName is nameof(MainViewModel.QuickOverviewEdge)
             or nameof(MainViewModel.QuickOverviewEdgeOffset)
             or nameof(MainViewModel.QuickOverviewLayout)
-            or nameof(MainViewModel.QuickOverviewEdgeHandleStyle))
+            or nameof(MainViewModel.QuickOverviewEdgeHandleStyle)
+            or nameof(MainViewModel.QuickOverviewShowMemoryTopProcesses)
+            or nameof(MainViewModel.QuickOverviewMemoryTopProcessesExpanded)
+            or nameof(MainViewModel.QuickOverviewMemoryTopProcessCount))
         {
             ApplyGeometry();
+            SyncMemoryTopTimer();
+        }
+        else if (args.PropertyName is nameof(MainViewModel.SelectedTheme))
+        {
+            ApplyBackdropMaterial();
         }
         else if (args.PropertyName is nameof(MainViewModel.QuickOverviewPinned))
         {
@@ -485,11 +505,19 @@ public partial class QuickOverviewWindow : Window
             ActualTransparencyLevel == WindowTransparencyLevel.Blur;
         var gameActive = _viewModel.GameHudRuntimeState is "CONNECTED" or "MANUAL_HIDDEN";
         var opaque = !blurAvailable || gameActive;
-        var material = opaque ? OpaquePanelBrush : BlurredPanelBrush;
+        var baseColor = Avalonia.Application.Current?.Resources["PanelDeepBrush"] is ISolidColorBrush panelSolid
+            ? panelSolid.Color
+            : Color.Parse("#0B1319");
+        var material = new SolidColorBrush(Color.FromArgb(opaque ? (byte)252 : (byte)245, baseColor.R, baseColor.G, baseColor.B));
+        var borderBrush = Avalonia.Application.Current?.Resources["HairlineBrush"] is IBrush themeBorder
+            ? themeBorder
+            : PanelBorderBrush;
         MorphSurface.Background = material;
+        MorphSurface.BorderBrush = borderBrush;
         if (!_motionActive)
         {
             PanelRoot.Background = material;
+            PanelRoot.BorderBrush = borderBrush;
         }
     }
 
@@ -568,8 +596,8 @@ public partial class QuickOverviewWindow : Window
         Grid.SetColumn(TrendLegend, singleColumn ? 0 : 1);
         Grid.SetColumnSpan(TrendLegend, singleColumn ? 3 : 1);
         TrendCard.Height = singleColumn ? 216d : trendFirst ? 236d : 190d;
-        NetworkCard.Height = singleColumn ? 80d : 96d;
-        StatusCard.Height = 96d;
+        NetworkCard.Height = singleColumn ? 92d : 104d;
+        StatusCard.Height = 104d;
         CardGrid.ColumnDefinitions = new ColumnDefinitions(singleColumn ? "*" : "*,*");
         CardGrid.RowDefinitions = new RowDefinitions(singleColumn
             ? "Auto,Auto,Auto,Auto,Auto,Auto,Auto"
@@ -740,6 +768,7 @@ public partial class QuickOverviewWindow : Window
         _seamShift.X = _seamShift.Y = 0d;
         _contourShift.X = _contourShift.Y = 0d;
         RefreshQuickTrendLines();
+        SyncMemoryTopTimer();
         SetAnimationClickThrough(false);
         if (_viewModel.QuickOverviewAutoCollapseEnabled && !_viewModel.QuickOverviewPinned &&
             !IsPointerInsideWindow())
@@ -761,6 +790,7 @@ public partial class QuickOverviewWindow : Window
         MorphSurface.IsVisible = false;
         MorphPreview.IsVisible = false;
         EdgeHandle.IsVisible = true;
+        _memoryTopTimer.Stop();
         ApplyGeometry();
         SetAnimationClickThrough(false);
         UpdateVisibility();
@@ -971,6 +1001,43 @@ public partial class QuickOverviewWindow : Window
     private void OnPinClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs args) =>
         _viewModel.ToggleQuickOverviewPinCommand.Execute(null);
 
+    private void OnMemoryCardPointerPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (!_viewModel.QuickOverviewShowMemoryTopProcesses)
+        {
+            return;
+        }
+
+        _viewModel.ToggleQuickOverviewMemoryTopProcessesExpandedCommand.Execute(null);
+        ApplyGeometry();
+        SyncMemoryTopTimer();
+        args.Handled = true;
+    }
+
+    private void OnMemoryTopHeaderPressed(object? sender, PointerPressedEventArgs args)
+    {
+        _viewModel.ToggleQuickOverviewMemoryTopProcessesExpandedCommand.Execute(null);
+        ApplyGeometry();
+        SyncMemoryTopTimer();
+        args.Handled = true;
+    }
+
+    private void SyncMemoryTopTimer()
+    {
+        if (_expanded && _viewModel.QuickOverviewShowMemoryTopProcesses && _viewModel.QuickOverviewMemoryTopProcessesExpanded)
+        {
+            _viewModel.RefreshQuickOverviewMemoryTopProcesses();
+            if (!_memoryTopTimer.IsEnabled)
+            {
+                _memoryTopTimer.Start();
+            }
+        }
+        else
+        {
+            _memoryTopTimer.Stop();
+        }
+    }
+
     private void OnCollapseClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
     {
         if (_viewModel.QuickOverviewPinned)
@@ -1127,6 +1194,7 @@ public partial class QuickOverviewWindow : Window
         _disposed = true;
         CancelHoverExpansion();
         _leaveTimer.Stop();
+        _memoryTopTimer.Stop();
         ClearTrendHover();
         _motionActive = false;
         SetAnimationClickThrough(false);

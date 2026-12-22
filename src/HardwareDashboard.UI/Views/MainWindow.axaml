@@ -242,6 +242,10 @@
             <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
             <Setter Property="Background" Value="Transparent" />
         </Style>
+        <Style Selector="Button.nav.settings-entry.active /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+            <Setter Property="Background" Value="{StaticResource AccentDimBrush}" />
+        </Style>
         <Style Selector="Button.nav.active:pointerover">
             <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
             <Setter Property="Background" Value="Transparent" />
@@ -475,7 +479,7 @@
                         </Border>
                     </Border>
                     <Grid Grid.Row="1">
-                      <Border x:Name="NavigationIndicator" Width="48" Height="48" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="{Binding NavigationIndicatorMargin}" Background="{StaticResource AccentDimBrush}" CornerRadius="10" IsHitTestVisible="False">
+                      <Border x:Name="NavigationIndicator" Width="48" Height="48" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="{Binding NavigationIndicatorMargin}" IsVisible="{Binding !IsSettingsPage}" Background="{StaticResource AccentDimBrush}" CornerRadius="10" IsHitTestVisible="False">
                         <Border.Transitions><Transitions><ThicknessTransition Property="Margin" Duration="0:0:0.22" Easing="CubicEaseInOut" /></Transitions></Border.Transitions>
                       </Border>
                     <StackPanel Margin="12,18,12,0" Spacing="6">
@@ -547,27 +551,25 @@
                                          IsVisible="{Binding HasActiveAlertBadge}" />
                             </Grid>
                         </Button>
-                        <Button Classes="nav"
+                    </StackPanel>
+                    </Grid>
+                    <Border Grid.Row="3" Margin="12,0,12,14" Padding="0,10,0,0" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0">
+                        <Button x:Name="SettingsNavEntry" Classes="nav settings-entry"
+                                HorizontalAlignment="Center"
                                 AutomationProperties.Name="{Binding Text[NavSettings]}"
                                 Classes.active="{Binding IsSettingsPage}"
                                 Command="{Binding SelectPageCommand}" CommandParameter="Settings"
                                 ToolTip.Tip="{Binding Text[NavSettings]}">
-                            <Canvas Width="24" Height="24"><Path Width="24" Height="24" Stretch="None"
-                                  Data="M10 5H3M12 19H3M14 3V7M16 17V21M21 12H12M21 19H16M21 5H14M8 10V14M8 12H3"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Fill="Transparent" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas>
+                            <Grid Width="28" Height="28">
+                                <Canvas Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center"><Path Width="24" Height="24" Stretch="None"
+                                      Data="M10 5H3M12 19H3M14 3V7M16 17V21M21 12H12M21 19H16M21 5H14M8 10V14M8 12H3"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="2" Fill="Transparent" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas>
+                                <Ellipse Width="7" Height="7" Fill="{StaticResource WarningBrush}"
+                                         HorizontalAlignment="Right" VerticalAlignment="Top"
+                                         IsVisible="{Binding HasEnvironmentActionRequired}" />
+                            </Grid>
                         </Button>
-                    </StackPanel>
-                    </Grid>
-                    <Button x:Name="CollectionStatusEntry" Grid.Row="3" Classes="nav" Margin="12,0,12,18" Height="42"
-                            Command="{Binding NavigateToCapabilitiesFromChromeCommand}"
-                            ToolTip.Tip="{Binding CollectionStatusTip}" ToolTip.ShowDelay="400"
-                            AutomationProperties.Name="{Binding CollectionStatusTip}">
-                        <Grid Width="26" Height="26">
-                            <Path Width="22" Height="22" Data="{StaticResource IconWave}" Stretch="Uniform" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                            <Ellipse Width="7" Height="7" HorizontalAlignment="Right" VerticalAlignment="Top" Classes="provider-status"
-                                     Classes.healthy="{Binding IsCollectionHealthy}" Classes.warning="{Binding IsCollectionDegraded}" Classes.error="{Binding IsCollectionError}" />
-                        </Grid>
-                    </Button>
+                    </Border>
                 </Grid>
             </Border>
 

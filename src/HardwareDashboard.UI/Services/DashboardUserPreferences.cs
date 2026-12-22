@@ -17,7 +17,12 @@ public sealed record QuickOverviewPreferences(
     string Layout = "Compact",
     string EdgeHandleStyle = "LightSeam",
     bool ShowExtraMetrics = true,
-    int HoverDelayMilliseconds = 600)
+    int HoverDelayMilliseconds = 600,
+    bool ShowMemoryTopProcesses = true,
+    bool MemoryTopProcessesExpanded = false,
+    int MemoryTopProcessCount = 5,
+    bool GroupMemoryTopProcessesByName = true,
+    string MemoryTopProcessMetric = "WorkingSet")
 {
     public static QuickOverviewPreferences Default { get; } = new();
 
@@ -30,6 +35,8 @@ public sealed record QuickOverviewPreferences(
         Shortcut = Shortcut is "CtrlAltSpace" ? Shortcut : "CtrlShiftSpace",
         Layout = Layout is "TrendFirst" ? "TrendFirst" : "Compact",
         EdgeHandleStyle = EdgeHandleStyle is "ContourTab" ? "ContourTab" : "LightSeam",
+        MemoryTopProcessCount = MemoryTopProcessCount is 3 or 5 or 8 or 10 ? MemoryTopProcessCount : 5,
+        MemoryTopProcessMetric = MemoryTopProcessMetric is "PrivateBytes" ? "PrivateBytes" : "WorkingSet",
     };
 }
 
