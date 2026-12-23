@@ -1,23 +1,46 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 namespace HardwareDashboard.Application.FanControl;
 
+/// <summary>
+/// Cross-hardware auto-discovery router combining GPU (NVAPI/ADL2), motherboard (LHM SuperIO /
+/// Linux hwmon), SMBIOS-whitelisted OEM WMI adapters (Lenovo/ASUS/Dell/HP), and universal OS
+/// thermal-profile fallback (ACPI platform_profile / Windows powercfg).
+/// </summary>
 public sealed class CombinedFanControlBackend : IFanControlBackend
 {
     private readonly List<IFanControlBackend> _backends = [];
     private readonly Dictionary<string, IFanControlBackend> _routes = [];
-    private readonly List<string> _errors = [];
+    private readonly List<string> _diagnostics = [];
+    private readonly MachineFingerprint _machine;
+
     public CombinedFanControlBackend()
     {
+        _machine = MachineFingerprintProvider.Read();
+
         if (OperatingSystem.IsLinux())
         {
-            _backends.Add(new Linux.LinuxHwmonFanControlBackend());
+            TryAdd("Linux hwmon", () => new Linux.LinuxHwmonFanControlBackend());
+            TryAdd("ACPI platform_profile", () => new SystemThermalProfileBackend());
             return;
         }
 
-        try { _backends.Add(new NvidiaFanControlBackend()); }
-        catch (Exception error) { _errors.Add("NVAPI: " + error.Message); }
-        _backends.Add(new MotherboardFanControlBackend());
+        TryAdd("NVAPI", () => new NvidiaFanControlBackend());
+        TryAdd("AMD ADL2", () => new AmdAdlFanControlBackend());
+        TryAdd("Motherboard SuperIO", () => new MotherboardFanControlBackend());
+
+        foreach (var adapter in OemThermalAdapterCatalog.CreateMatching(_machine))
+        {
+            _backends.Add(adapter);
+        }
+
+        TryAdd("Windows powercfg", () => new SystemThermalProfileBackend());
     }
-    public string Diagnostic => string.Join(" ", _errors.Distinct());
+
+    public MachineFingerprint Machine => _machine;
+    public string[] BackendDiagnostics => CollectDiagnostics();
+    public string Diagnostic => string.Join(" ", CollectDiagnostics());
+
     public FanChannel[] Read()
     {
         var channels = new List<FanChannel>();
@@ -26,14 +49,62 @@ public sealed class CombinedFanControlBackend : IFanControlBackend
         {
             try
             {
-                foreach (var channel in backend.Read()) { channels.Add(channel); _routes[channel.Id] = backend; }
+                foreach (var channel in backend.Read())
+                {
+                    channels.Add(channel);
+                    _routes[channel.Id] = backend;
+                }
             }
-            catch (Exception error) { if (_errors.Count < 10) _errors.Add(error.Message); }
+            catch (Exception error)
+            {
+                if (_diagnostics.Count < 16)
+                    _diagnostics.Add($"{backend.GetType().Name}: {error.Message}");
+            }
         }
         return channels.ToArray();
     }
+
     public void SetDuty(string id, double duty) => Route(id).SetDuty(id, duty);
+    public void SetThermalMode(string id, string mode) => Route(id).SetThermalMode(id, mode);
     public void Restore(string id) => Route(id).Restore(id);
-    private IFanControlBackend Route(string id) => _routes.TryGetValue(id, out var backend) ? backend : throw new IOException("控制通道不可用。");
-    public void Dispose() { foreach (var backend in _backends) backend.Dispose(); }
+
+    private IFanControlBackend Route(string id) =>
+        _routes.TryGetValue(id, out var backend) ? backend : throw new IOException("控制通道不可用。");
+
+    private void TryAdd(string label, Func<IFanControlBackend> factory)
+    {
+        try
+        {
+            _backends.Add(factory());
+        }
+        catch (Exception error)
+        {
+            _diagnostics.Add($"{label}: {error.Message}");
+        }
+    }
+
+    private string[] CollectDiagnostics()
+    {
+        var list = new List<string>(_diagnostics);
+        foreach (var backend in _backends)
+        {
+            var note = backend switch
+            {
+                Linux.LinuxHwmonFanControlBackend hw => hw.Diagnostic,
+                SystemThermalProfileBackend sp => sp.Diagnostic,
+                IOemThermalAdapter oem => $"{oem.VendorName}: {oem.Diagnostic}",
+                _ => string.Empty,
+            };
+            if (!string.IsNullOrWhiteSpace(note)) list.Add(note);
+        }
+        return list.Distinct(StringComparer.Ordinal).Take(20).ToArray();
+    }
+
+    public void Dispose()
+    {
+        foreach (var backend in _backends)
+        {
+            try { backend.Dispose(); } catch { }
+        }
+    }
 }

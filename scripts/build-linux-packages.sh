@@ -31,7 +31,7 @@ dotnet publish "${REPO_ROOT}/src/HardwareDashboard.Overlay/HardwareDashboard.Ove
 chmod +x "${STAGE_DIR}/TuringInsight" "${STAGE_DIR}/TuringInsight.Agent" "${STAGE_DIR}/TuringInsight.Overlay"
 
 # Portable tar.gz (works on every Linux distribution)
-TAR_NAME="TuringInsight-${VERSION}-${RID}-${REVISION}.tar.gz"
+TAR_NAME="TuringInsight-${VERSION}-${RID}-r${REVISION}.tar.gz"
 tar -C "${OUT_DIR}" -czf "${OUT_DIR}/${TAR_NAME}" "stage-${RID}"
 echo "Created ${OUT_DIR}/${TAR_NAME}"
 

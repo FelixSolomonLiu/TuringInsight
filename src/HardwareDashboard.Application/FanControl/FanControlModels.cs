@@ -1,19 +1,78 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using HardwareDashboard.Domain;
 
 namespace HardwareDashboard.Application.FanControl;
 
-public sealed record FanChannel(string Id, string Name, string Device, string Backend,
-    double? Temperature, double? Rpm, double? Duty, double Minimum, double Maximum,
-    bool HasWriteInterface, bool Verified, string Reason, string Mode = "Automatic", bool Owned = false);
-public sealed record FanControlSnapshot(FanChannel[] Channels, string Message, bool Success = true, int Version = 1, string? RequestId = null);
-public sealed record FanControlRequest(string Action, string? ChannelId = null, string Mode = "Fixed",
-    double Duty = 60, FanCurvePoint[]? Points = null, int Version = 1, string? RequestId = null, DateTimeOffset? ExpiresAt = null);
+/// <summary>
+/// Honest capability tier advertised per detected cooling channel so any PC/hardware
+/// automatically exposes the safest control surface without dead or fake sliders.
+/// </summary>
+public enum FanControlTier
+{
+    ReadOnly = 0,
+    ThermalProfile = 1,
+    PwmControl = 2,
+}
+
+public sealed record FanChannel(
+    string Id,
+    string Name,
+    string Device,
+    string Backend,
+    double? Temperature,
+    double? Rpm,
+    double? Duty,
+    double Minimum,
+    double Maximum,
+    bool HasWriteInterface,
+    bool Verified,
+    string Reason,
+    string Mode = "Automatic",
+    bool Owned = false,
+    FanControlTier Tier = FanControlTier.ReadOnly,
+    string[]? SupportedModes = null,
+    string BlockedReasonCode = "",
+    string ValidationProfile = "Standard")
+{
+    public FanControlTier EffectiveTier =>
+        Tier != FanControlTier.ReadOnly
+            ? Tier
+            : HasWriteInterface ? FanControlTier.PwmControl : FanControlTier.ReadOnly;
+}
+
+public sealed record FanControlSnapshot(
+    FanChannel[] Channels,
+    string Message,
+    bool Success = true,
+    int Version = 1,
+    string? RequestId = null,
+    string? MachineFingerprint = null,
+    string[]? BackendDiagnostics = null);
+
+public sealed record FanControlRequest(
+    string Action,
+    string? ChannelId = null,
+    string Mode = "Fixed",
+    double Duty = 60,
+    FanCurvePoint[]? Points = null,
+    int Version = 1,
+    string? RequestId = null,
+    DateTimeOffset? ExpiresAt = null,
+    string? ThermalMode = null);
 
 public interface IFanControlBackend : IDisposable
 {
     FanChannel[] Read();
     void SetDuty(string channelId, double duty);
     void Restore(string channelId);
+
+    /// <summary>
+    /// Optional Tier-B firmware/OS thermal profile switch (e.g. Quiet / Balanced / Performance).
+    /// Backends that only support PWM or read-only telemetry leave this unsupported.
+    /// </summary>
+    void SetThermalMode(string channelId, string mode) =>
+        throw new NotSupportedException($"通道 {channelId} 不支持散热档位切换（{mode}）。");
 }
 
 public static class FanControlPolicy

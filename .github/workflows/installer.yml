@@ -1,4 +1,4 @@
-name: Build Windows installer
+name: Build Release Installers
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  build-installer:
+  build-windows:
     runs-on: windows-latest
 
     steps:
@@ -34,63 +34,74 @@ jobs:
             throw "Tag '$env:GITHUB_REF_NAME' does not match the source version. Expected '$expectedTag'."
           }
 
-      - name: Build single-file installer
+      - name: Build Windows portable ZIP and guided EXE installer
         shell: pwsh
         run: ./scripts/build-installer.ps1
 
-      - name: Set installer paths
+      - name: Set Windows artifact paths
         shell: pwsh
         run: |
           $release = ./scripts/read-release-version.ps1
-          $name = "TuringInsight-$($release.Version)-win-x64-setup-$($release.Revision)"
-          "INSTALLER_PATH=outputs/$name.exe" >> $env:GITHUB_ENV
-          "CHECKSUM_PATH=outputs/$name-SHA256SUMS.txt" >> $env:GITHUB_ENV
+          $setup = "TuringInsight-$($release.Version)-win-x64-setup-$($release.Revision)"
+          $portable = "TuringInsight-$($release.Version)-win-x64-portable-$($release.Revision)"
+          "SETUP_EXE=outputs/$setup.exe" >> $env:GITHUB_ENV
+          "SETUP_SUM=outputs/$setup-SHA256SUMS.txt" >> $env:GITHUB_ENV
+          "PORTABLE_ZIP=outputs/$portable.zip" >> $env:GITHUB_ENV
+          "PORTABLE_SUM=outputs/$portable-SHA256SUMS.txt" >> $env:GITHUB_ENV
 
-      - name: Upload installer artifact
+      - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: TuringInsight-windows-x64-installer
+          name: TuringInsight-windows-x64-assets
           path: |
-            ${{ env.INSTALLER_PATH }}
-            ${{ env.CHECKSUM_PATH }}
+            ${{ env.SETUP_EXE }}
+            ${{ env.SETUP_SUM }}
+            ${{ env.PORTABLE_ZIP }}
+            ${{ env.PORTABLE_SUM }}
           if-no-files-found: error
           retention-days: 30
 
   build-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [linux-x64, linux-arm64]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - name: Build Linux packages (.tar.gz + .deb)
+      - name: Build Linux packages (${{ matrix.rid }})
         run: |
           chmod +x scripts/build-linux-packages.sh
-          ./scripts/build-linux-packages.sh linux-x64
-      - name: Upload Linux package artifacts
+          ./scripts/build-linux-packages.sh ${{ matrix.rid }}
+          mv outputs/linux-packages/SHA256SUMS.txt outputs/linux-packages/TuringInsight-${{ matrix.rid }}-SHA256SUMS.txt
+      - name: Upload Linux package artifacts (${{ matrix.rid }})
         uses: actions/upload-artifact@v4
         with:
-          name: TuringInsight-linux-x64-packages
+          name: TuringInsight-${{ matrix.rid }}-assets
           path: |
             outputs/linux-packages/*.tar.gz
             outputs/linux-packages/*.deb
-            outputs/linux-packages/SHA256SUMS.txt
+            outputs/linux-packages/*.AppImage
+            outputs/linux-packages/TuringInsight-${{ matrix.rid }}-SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
 
   publish-release:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [build-installer, build-linux]
+    needs: [build-windows, build-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
 
     steps:
-      - name: Download installer artifact
+      - name: Download all platform artifacts
         uses: actions/download-artifact@v4
         with:
-          name: TuringInsight-windows-x64-installer
           path: release-assets
+          merge-multiple: true
 
       - name: Publish GitHub Release assets
         uses: softprops/action-gh-release@v2

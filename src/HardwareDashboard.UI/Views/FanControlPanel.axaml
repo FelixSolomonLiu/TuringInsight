@@ -17,12 +17,14 @@
                 <TextBlock Text="{Binding Text[FanControlFlow]}" Classes="muted" TextWrapping="Wrap" />
                 <TextBlock x:Name="FanControlStatus" Text="{Binding FanControlMessage}" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" />
                 <TextBlock x:Name="FanControlStepGuide" Text="{Binding FanControlStepGuideText}" Classes="mono muted" TextWrapping="Wrap" />
+                <TextBlock x:Name="FanControlDeviceInfo" Text="{Binding FanControlDeviceText}" Classes="mono dim" FontSize="12" TextWrapping="Wrap" />
                 <WrapPanel>
                     <Button Classes="profile" Content="{Binding Text[FanDetect]}" Command="{Binding DetectFanChannelsCommand}" IsEnabled="{Binding IsFanControlIdle}" Margin="0,0,8,4" />
                     <Button Classes="profile" Content="{Binding Text[FanValidate]}" Command="{Binding ValidateFanChannelCommand}" IsEnabled="{Binding CanValidateFanChannel}" Margin="0,0,8,4" />
-                    <Button Classes="profile" Content="{Binding Text[FanRestore]}" Command="{Binding RestoreFanControlCommand}" IsEnabled="{Binding CanRestoreFanControl}" Margin="0,0,8,4" />
+                    <Button Classes="profile" Content="{Binding Text[FanRestoreAll]}" Command="{Binding RestoreFanControlCommand}" IsEnabled="{Binding CanRestoreFanControl}" Margin="0,0,8,4" />
                     <Button Classes="profile" Content="{Binding Text[FanElevate]}" Command="{Binding RequestElevatedAgentCommand}" IsEnabled="{Binding CanRequestElevatedAgent}" Margin="0,0,8,4" />
                     <Button Classes="profile" Content="{Binding Text[FanOpenEnvDeps]}" Command="{Binding OpenEnvironmentSettingsCommand}" Margin="0,0,8,4" />
+                    <Button Classes="profile" Content="{Binding Text[FanExportCompat]}" Command="{Binding ExportFanCompatibilityReportCommand}" IsEnabled="{Binding IsFanControlIdle}" Margin="0,0,8,4" />
                 </WrapPanel>
             </StackPanel>
         </Border>
@@ -57,6 +59,19 @@
                         <TextBlock x:Name="FanSelectedDetail" Text="{Binding FanControlSelectionText}" Classes="mono muted" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
+                <Border x:Name="ThermalProfilePanel" IsVisible="{Binding IsThermalProfileChannelSelected}"
+                        Background="{DynamicResource PageAltBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="12">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="{Binding Text[FanTierModeTitle]}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Text[FanTierModeHint]}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                        <WrapPanel>
+                            <Button Classes="profile" Content="{Binding Text[FanProfileQuiet]}" Command="{Binding SetThermalProfileModeCommand}" CommandParameter="Quiet" IsEnabled="{Binding CanSetThermalProfileMode}" Margin="0,0,8,4" />
+                            <Button Classes="profile" Content="{Binding Text[FanProfileBalanced]}" Command="{Binding SetThermalProfileModeCommand}" CommandParameter="Balanced" IsEnabled="{Binding CanSetThermalProfileMode}" Margin="0,0,8,4" />
+                            <Button Classes="profile" Content="{Binding Text[FanProfilePerformance]}" Command="{Binding SetThermalProfileModeCommand}" CommandParameter="Performance" IsEnabled="{Binding CanSetThermalProfileMode}" Margin="0,0,8,4" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+                <StackPanel Spacing="12" IsVisible="{Binding IsPwmChannelSelected}">
                 <WrapPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding Text[FanFixedDuty]}" VerticalAlignment="Center" Margin="0,0,12,0" />
                     <NumericUpDown x:Name="FanDutyInput" Value="{Binding FanFixedDuty}" Minimum="40" Maximum="100" Increment="5" Width="148" FormatString="0 '%'" />
@@ -96,6 +111,7 @@
                     </Grid>
                 </Border>
                 <Button Classes="profile" Content="{Binding Text[FanApply]}" Command="{Binding ApplyFanControlCommand}" IsEnabled="{Binding CanApplyFanControl}" HorizontalAlignment="Left" />
+                </StackPanel>
                 <TextBlock Text="{Binding Text[FanProtection]}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
             </StackPanel>
         </Border>

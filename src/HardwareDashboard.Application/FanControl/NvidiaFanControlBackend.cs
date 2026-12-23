@@ -85,11 +85,18 @@ public sealed class NvidiaFanControlBackend : IFanControlBackend
                 var maximum = Math.Min(100, status.Get(offset + 12));
                 var writable = index >= 0 && minimum < maximum;
                 _channels[id] = (gpu.Handle, (uint)cooler);
-                result.Add(new(id, $"GPU FAN {cooler}", gpu.Name, "NVAPI", temperature, status.Get(offset + 4),
+                var rpmVal = status.Get(offset + 4);
+                var isZeroRpm = rpmVal == 0 && writable;
+                result.Add(new(id, $"GPU FAN {cooler}", gpu.Name, "NVAPI", temperature, rpmVal,
                     status.Get(offset + 16), minimum, maximum, writable, false,
-                    status.Get(offset + 4) == 0 ? "当前转速反馈为 0 RPM（可能停转或无独立反馈），暂不允许验证或调速。" :
+                    isZeroRpm ? "当前处于 0 RPM 停转状态，可点击验证执行安全唤醒测试。" :
+                    rpmVal == 0 ? "当前转速反馈为 0 RPM（可能停转或无独立反馈），暂不允许验证或调速。" :
                     writable ? "已检测到控制接口；需进行短时升速与恢复验证。" : "驱动仅提供读数或输出范围不可用。",
-                    manual ? "Manual" : "Automatic"));
+                    manual ? "Manual" : "Automatic",
+                    false,
+                    writable ? FanControlTier.PwmControl : FanControlTier.ReadOnly,
+                    BlockedReasonCode: isZeroRpm ? "ZERO_RPM_STOP" : writable ? "UNVERIFIED" : "READ_ONLY_FIRMWARE",
+                    ValidationProfile: isZeroRpm ? "ZeroRpmGpu" : "Standard"));
             }
         }
         return result.ToArray();

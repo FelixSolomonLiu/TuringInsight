@@ -82,14 +82,31 @@ public sealed class LinuxHwmonFanControlBackend : IFanControlBackend
                         ? $"{pwmFile} (enable={rawEnable?.ToString(CultureInfo.InvariantCulture) ?? "n/a"})"
                         : $"{pwmFile} (read-only; authorize via Polkit pkexec)",
                     Mode: mode,
-                    Owned: _ownedDutyPercent.ContainsKey(id)));
+                    Owned: _ownedDutyPercent.ContainsKey(id),
+                    Tier: writable ? FanControlTier.PwmControl : FanControlTier.ReadOnly,
+                    BlockedReasonCode: writable ? "UNVERIFIED" : "WMI_ACCESS_DENIED",
+                    ValidationProfile: "SlowRamp"));
             }
         }
 
         _diagnostic = list.Count == 0
-            ? "No /sys/class/hwmon/*/pwm* channels detected (load nct6775/it87/thinkpad_acpi if supported)."
+            ? BuildLinuxModuleHint()
             : $"Detected {list.Count} Linux hwmon PWM channel(s).";
         return list.ToArray();
+    }
+
+    private static string BuildLinuxModuleHint()
+    {
+        var vendor = MachineFingerprintProvider.Read().Manufacturer;
+        var hint = vendor switch
+        {
+            var v when v.Contains("LENOVO", StringComparison.OrdinalIgnoreCase) => "thinkpad_acpi / legion_laptop",
+            var v when v.Contains("ASUS", StringComparison.OrdinalIgnoreCase) => "asus_nb_wmi / asus_wmi",
+            var v when v.Contains("Dell", StringComparison.OrdinalIgnoreCase) => "dell_smm_hwmon / alienware_wmi",
+            var v when v.Contains("HP", StringComparison.OrdinalIgnoreCase) => "hp_wmi",
+            _ => "nct6775 / it87",
+        };
+        return $"No /sys/class/hwmon/*/pwm* channels detected (load {hint} if supported by your hardware).";
     }
 
     public void SetDuty(string channelId, double duty)

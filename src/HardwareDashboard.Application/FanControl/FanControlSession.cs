@@ -1,28 +1,65 @@
-using System.Diagnostics;
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 using HardwareDashboard.Domain;
 
 namespace HardwareDashboard.Application.FanControl;
 
-/// <summary>Session-scoped ownership. A separate guardian holds the global lease until recovery completes.</summary>
-public sealed class FanControlSession(IFanControlBackend backend, Func<string, IDisposable> acquireGuardian,
+/// <summary>
+/// Multi-channel session-scoped ownership manager supporting:
+/// - Tier A (PWM/Curve) concurrent control with guardian leases, Zero-RPM wakeup & SlowRamp validation;
+/// - Tier B (ThermalProfile) OS/firmware mode switching (Quiet/Balanced/Performance) with clean restore.
+/// </summary>
+public sealed class FanControlSession(
+    IFanControlBackend backend,
+    Func<string, IDisposable> acquireGuardian,
     Func<TimeSpan, CancellationToken, Task>? delay = null) : IDisposable
 {
+    private sealed class OwnedChannelState(IDisposable guardian, FanControlTier tier)
+    {
+        public IDisposable Guardian { get; } = guardian;
+        public FanControlTier Tier { get; } = tier;
+        public FanCurve? Curve { get; set; }
+        public double Target { get; set; }
+        public string? ThermalMode { get; set; }
+        public DateTimeOffset LastDecrease { get; set; } = DateTimeOffset.MinValue;
+        public DateTimeOffset LastApply { get; set; } = DateTimeOffset.MinValue;
+    }
+
     private readonly HashSet<string> _verified = [];
     private readonly Dictionary<string, double> _validatedMinimum = [];
+    private readonly Dictionary<string, OwnedChannelState> _owned = [];
     private readonly HashSet<string> _seenRequests = [];
     private readonly Queue<string> _requestOrder = [];
-    private IDisposable? _guardian;
-    private string? _owned;
-    private FanCurve? _curve;
-    private double _target;
+    private readonly string _fingerprint = MachineFingerprintProvider.Read().ShortFingerprint;
     private DateTimeOffset _lastClient = DateTimeOffset.UtcNow;
-    private DateTimeOffset _lastDecrease = DateTimeOffset.MinValue;
-    private DateTimeOffset _lastApply = DateTimeOffset.MinValue;
     private string _message = "尚未接管风扇，由固件控制。";
-    private static string ValidationKey(FanChannel channel) => $"{channel.Id}|{channel.Device}|{channel.Backend}|{channel.Minimum:R}|{channel.Maximum:R}";
-    public FanControlSnapshot Snapshot() => new(backend.Read().Select(c => c with { Verified = _verified.Contains(ValidationKey(c)), Owned = _owned == c.Id,
-        Minimum = Math.Max(c.Minimum, _validatedMinimum.GetValueOrDefault(ValidationKey(c), c.Minimum)),
-        Reason = _verified.Contains(ValidationKey(c)) ? "本会话调速与恢复验证已通过。退出或断连后释放控制；下次启动需重新验证。" : c.Reason }).ToArray(), _message);
+
+    private static string ValidationKey(FanChannel channel) =>
+        $"{channel.Id}|{channel.Device}|{channel.Backend}|{channel.Minimum:R}|{channel.Maximum:R}";
+
+    public FanControlSnapshot Snapshot()
+    {
+        var diagnostics = (backend as CombinedFanControlBackend)?.BackendDiagnostics;
+        var channels = backend.Read().Select(c =>
+        {
+            var tier = c.EffectiveTier;
+            var isVerified = tier == FanControlTier.ThermalProfile
+                ? c.HasWriteInterface
+                : _verified.Contains(ValidationKey(c));
+            return c with
+            {
+                Tier = tier,
+                Verified = isVerified,
+                Owned = _owned.ContainsKey(c.Id),
+                Minimum = Math.Max(c.Minimum, _validatedMinimum.GetValueOrDefault(ValidationKey(c), c.Minimum)),
+                Reason = isVerified && tier == FanControlTier.PwmControl
+                    ? "本会话调速与恢复验证已通过。退出或断连后释放控制；下次启动需重新验证。"
+                    : c.Reason,
+            };
+        }).ToArray();
+
+        return new(channels, _message, MachineFingerprint: _fingerprint, BackendDiagnostics: diagnostics);
+    }
 
     public async Task<FanControlSnapshot> ExecuteAsync(FanControlRequest request, CancellationToken cancellationToken = default)
     {
@@ -37,51 +74,121 @@ public sealed class FanControlSession(IFanControlBackend backend, Func<string, I
             if (!_seenRequests.Add(request.RequestId)) throw new ArgumentException("重复的控制请求已被拒绝。");
             _requestOrder.Enqueue(request.RequestId);
             if (_requestOrder.Count > 1024) _seenRequests.Remove(_requestOrder.Dequeue());
-            var channel = Snapshot().Channels.SingleOrDefault(c => c.Id == request.ChannelId)
-                ?? throw new ArgumentException("请选择实际检测到的通道。");
-            if (request.Action == "restore")
+
+            if (request.Action == "restore_all")
             {
-                if (_owned != channel.Id) throw new InvalidOperationException("本会话未接管此通道，不改动其他软件的控制状态。");
                 Restore();
                 return Snapshot();
             }
+
+            var channel = Snapshot().Channels.SingleOrDefault(c => c.Id == request.ChannelId)
+                ?? throw new ArgumentException("请选择实际检测到的通道。");
+
+            if (request.Action == "restore")
+            {
+                if (channel.Id is null || !_owned.ContainsKey(channel.Id))
+                    throw new InvalidOperationException("本会话未接管此通道，不改动其他软件的控制状态。");
+                RestoreChannel(channel.Id);
+                return Snapshot();
+            }
+
+            if (request.Action == "set_mode")
+            {
+                if (channel.EffectiveTier != FanControlTier.ThermalProfile || !channel.HasWriteInterface)
+                    throw new InvalidOperationException("该通道不支持散热档位切换。");
+                var mode = request.ThermalMode ?? string.Empty;
+                if (channel.SupportedModes is not { Length: > 0 } modes || !modes.Contains(mode, StringComparer.OrdinalIgnoreCase))
+                    throw new ArgumentException($"通道不支持档位：{mode}");
+                var canonical = modes.First(m => m.Equals(mode, StringComparison.OrdinalIgnoreCase));
+                var state = TakeOwnership(channel.Id, FanControlTier.ThermalProfile);
+                try
+                {
+                    backend.SetThermalMode(channel.Id, canonical);
+                    state.ThermalMode = canonical;
+                    state.LastApply = DateTimeOffset.UtcNow;
+                    _message = $"已切换散热/电源档位：{canonical}（退出或点击恢复可还原）。";
+                }
+                catch
+                {
+                    RestoreChannel(channel.Id);
+                    throw;
+                }
+                return Snapshot();
+            }
+
             if (request.Action == "validate")
             {
-                if (_owned is not null) throw new InvalidOperationException("请先恢复固件自动，再验证通道。");
-                if (!channel.HasWriteInterface || channel.Mode != "Automatic" || channel.Duty is not >= 0 ||
-                    channel.Temperature is not (> 0 and < 75) || channel.Rpm is not > 0)
+                if (_owned.ContainsKey(channel.Id))
+                    throw new InvalidOperationException("请先恢复此通道为固件自动，再重新验证。");
+
+                var isZeroRpmGpu = channel.ValidationProfile == "ZeroRpmGpu" && channel.Rpm == 0;
+                var isSlowRamp = channel.ValidationProfile == "SlowRamp";
+                if (!channel.HasWriteInterface || channel.Mode != "Automatic" ||
+                    channel.Temperature is not (> 0 and < 75) ||
+                    (!isZeroRpmGpu && (channel.Duty is not >= 0 || channel.Rpm is not > 0)))
+                {
                     throw new InvalidOperationException("验证需要固件自动模式、有效温度/RPM，且温度低于 75°C；其他控制软件接管时不可验证。");
-                var testDuty = Math.Max(channel.Minimum, Math.Max(60, channel.Duty.Value + 15));
-                if (testDuty > Math.Min(90, channel.Maximum)) throw new InvalidOperationException("当前输出较高，无法安全执行短时升速验证。");
-                TakeOwnership(channel.Id);
+                }
+
+                var baselineDuty = channel.Duty ?? channel.Minimum;
+                var testDuty = isZeroRpmGpu
+                    ? Math.Max(channel.Minimum, 55)
+                    : Math.Max(channel.Minimum, Math.Max(60, baselineDuty + 15));
+                if (testDuty > Math.Min(90, channel.Maximum))
+                    throw new InvalidOperationException("当前输出较高，无法安全执行短时升速验证。");
+
+                TakeOwnership(channel.Id, FanControlTier.PwmControl);
                 try
                 {
                     backend.SetDuty(channel.Id, testDuty);
-                    await (delay ?? Task.Delay)(TimeSpan.FromSeconds(4), cancellationToken);
+                    var rampDelay = isSlowRamp ? TimeSpan.FromSeconds(6) : isZeroRpmGpu ? TimeSpan.FromSeconds(5) : TimeSpan.FromSeconds(4);
+                    await (delay ?? Task.Delay)(rampDelay, cancellationToken);
                     var observed = backend.Read().Single(c => c.Id == channel.Id);
+
+                    var rpmPassed = isZeroRpmGpu
+                        ? observed.Rpm is > 200
+                        : isSlowRamp
+                            ? observed.Rpm is not null && observed.Rpm >= channel.Rpm * 1.04 && observed.Rpm - channel.Rpm >= 40
+                            : observed.Rpm is not null && observed.Rpm >= channel.Rpm * 1.05 && observed.Rpm - channel.Rpm >= 80;
                     if (observed.Mode != "Manual" || observed.Duty is null || Math.Abs(observed.Duty.Value - testDuty) > 5 ||
-                        observed.Rpm is null || observed.Rpm < channel.Rpm * 1.05 || observed.Rpm - channel.Rpm < 80 ||
-                        observed.Temperature is not (> 0 and < 80))
-                        throw new InvalidOperationException("未确认有效升速响应，通道继续保持待验证。");
+                        !rpmPassed || observed.Temperature is not (> 0 and < 80))
+                    {
+                        throw new InvalidOperationException(isZeroRpmGpu
+                            ? "0 RPM 唤醒测试未检测到转速回升，通道继续保持待验证。"
+                            : "未确认有效升速响应，通道继续保持待验证。");
+                    }
+
                     // Never sweep below the known-running firmware baseline. Validate the allowed floor explicitly.
-                    var floor = Math.Max(channel.Minimum, Math.Ceiling(channel.Duty.Value));
+                    var floor = isZeroRpmGpu
+                        ? Math.Max(channel.Minimum, 40)
+                        : Math.Max(channel.Minimum, Math.Ceiling(baselineDuty));
                     backend.SetDuty(channel.Id, floor);
                     await (delay ?? Task.Delay)(TimeSpan.FromSeconds(3), cancellationToken);
                     var atFloor = backend.Read().Single(c => c.Id == channel.Id);
                     if (atFloor.Rpm is not > 0 || atFloor.Duty is null || Math.Abs(atFloor.Duty.Value - floor) > 5 ||
                         atFloor.Temperature is not (> 0 and < 80))
+                    {
                         throw new InvalidOperationException("最低允许输出未取得稳定转速反馈，通道保持待验证。");
-                    Restore();
+                    }
+
+                    RestoreChannel(channel.Id);
                     await (delay ?? Task.Delay)(TimeSpan.FromSeconds(2), cancellationToken);
                     if (backend.Read().Single(c => c.Id == channel.Id).Mode != "Automatic")
                         throw new InvalidOperationException("未确认恢复自动模式。");
+
                     _verified.Add(ValidationKey(channel));
                     _validatedMinimum[ValidationKey(channel)] = floor;
-                    _message = $"升速、{floor:0}% 最低输出与自动恢复验证通过：{channel.Rpm:0} → {observed.Rpm:0} RPM；当前已恢复固件自动。";
+                    _message = isZeroRpmGpu
+                        ? $"0 RPM 唤醒、{floor:0}% 最低输出与自动恢复验证通过（{observed.Rpm:0} RPM）。"
+                        : $"升速、{floor:0}% 最低输出与自动恢复验证通过：{channel.Rpm:0} → {observed.Rpm:0} RPM；当前已恢复固件自动。";
                 }
-                finally { if (_owned is not null) Restore(); }
+                finally
+                {
+                    if (_owned.ContainsKey(channel.Id)) RestoreChannel(channel.Id);
+                }
                 return Snapshot();
             }
+
             if (request.Action != "apply") throw new ArgumentException("未知风扇操作。");
             if (request.Mode is not ("Fixed" or "Curve")) throw new ArgumentException("未知控制模式。");
             var curve = request.Mode == "Curve" ? FanControlPolicy.ValidateCurve(request.Points, channel.Minimum) : null;
@@ -89,77 +196,135 @@ public sealed class FanControlSession(IFanControlBackend backend, Func<string, I
                 throw new ArgumentException("曲线输出超过该通道的最大范围。");
             var target = curve?.Evaluate(channel.Temperature ?? double.NaN) ?? request.Duty;
             FanControlPolicy.ValidateTarget(channel, target);
-            if (DateTimeOffset.UtcNow - _lastApply < TimeSpan.FromMilliseconds(250))
+
+            if (_owned.TryGetValue(channel.Id, out var existing) &&
+                DateTimeOffset.UtcNow - existing.LastApply < TimeSpan.FromMilliseconds(250))
+            {
                 throw new InvalidOperationException("控制命令过于频繁，请稍后重试。");
-            if (_owned is not null && _owned != channel.Id) throw new InvalidOperationException("请先释放当前通道。");
-            if (_owned is null && channel.Mode != "Automatic") throw new InvalidOperationException("检测到外部手动控制，请先释放其他工具。");
-            TakeOwnership(channel.Id);
-            try { backend.SetDuty(channel.Id, target); }
-            catch { Restore(); throw; }
-            _lastApply = DateTimeOffset.UtcNow;
-            _target = target;
-            _curve = curve;
-            _lastDecrease = DateTimeOffset.UtcNow;
-            _message = curve is null ? $"固定输出 {target:0}% · Agent 监护中" : "温控曲线已应用 · Agent 监护中";
+            }
+            if (!_owned.ContainsKey(channel.Id) && channel.Mode != "Automatic")
+                throw new InvalidOperationException("检测到外部手动控制，请先释放其他工具。");
+
+            var ownedState = TakeOwnership(channel.Id, FanControlTier.PwmControl);
+            try
+            {
+                backend.SetDuty(channel.Id, target);
+            }
+            catch
+            {
+                RestoreChannel(channel.Id);
+                throw;
+            }
+            ownedState.LastApply = DateTimeOffset.UtcNow;
+            ownedState.Target = target;
+            ownedState.Curve = curve;
+            ownedState.LastDecrease = DateTimeOffset.UtcNow;
+            _message = curve is null
+                ? $"固定输出 {target:0}% · {_owned.Count} 通道受监护中"
+                : $"温控曲线已应用 · {_owned.Count} 通道受监护中";
             return Snapshot();
         }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IOException)
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IOException or NotSupportedException)
         {
-            return new(Snapshot().Channels, exception.Message, false);
+            return Snapshot() with { Message = exception.Message, Success = false };
         }
     }
 
     public void Tick()
     {
-        if (_owned is null) return;
-        try
+        if (_owned.Count == 0) return;
+
+        if (DateTimeOffset.UtcNow - _lastClient > TimeSpan.FromSeconds(8))
         {
-            if (DateTimeOffset.UtcNow - _lastClient > TimeSpan.FromSeconds(8))
-                throw new InvalidOperationException("界面心跳中断");
-            var current = backend.Read().Single(c => c.Id == _owned);
-            FanControlPolicy.ValidateTarget(current with { Verified = true }, _target);
-            if (current.Mode != "Manual" || current.Duty is null || Math.Abs(current.Duty.Value - _target) > 5)
-                throw new InvalidOperationException("控制模式或输出已被外部修改");
-            if (_curve is not null)
-            {
-                var desired = _curve.Evaluate(current.Temperature!.Value);
-                // A rise is immediate; a fall needs a 3% difference and 8 seconds between steps.
-                if (desired > _target + 1 || desired < _target - 3 && DateTimeOffset.UtcNow - _lastDecrease > TimeSpan.FromSeconds(8))
-                {
-                    if (desired < _target) { desired = Math.Max(desired, _target - 5); _lastDecrease = DateTimeOffset.UtcNow; }
-                    FanControlPolicy.ValidateTarget(current with { Verified = true }, desired);
-                    backend.SetDuty(_owned, desired);
-                    _target = desired;
-                }
-            }
+            Restore();
+            _message = "保护触发：界面心跳中断；已恢复全部受控通道。";
+            return;
         }
+
+        FanChannel[] latest;
+        try { latest = backend.Read(); }
         catch (Exception error)
         {
             Restore();
-            _message = $"保护触发：{error.Message}；已恢复固件自动。";
+            _message = $"保护触发：{error.Message}；已恢复全部受控通道。";
+            return;
+        }
+
+        foreach (var (id, state) in _owned.ToArray())
+        {
+            if (state.Tier == FanControlTier.ThermalProfile) continue;
+            try
+            {
+                var current = latest.Single(c => c.Id == id);
+                FanControlPolicy.ValidateTarget(current with { Verified = true }, state.Target);
+                if (current.Mode != "Manual" || current.Duty is null || Math.Abs(current.Duty.Value - state.Target) > 5)
+                    throw new InvalidOperationException("控制模式或输出已被外部修改");
+
+                if (state.Curve is not null)
+                {
+                    var desired = state.Curve.Evaluate(current.Temperature!.Value);
+                    // A rise is immediate; a fall needs a 3% difference and 8 seconds between steps.
+                    if (desired > state.Target + 1 ||
+                        (desired < state.Target - 3 && DateTimeOffset.UtcNow - state.LastDecrease > TimeSpan.FromSeconds(8)))
+                    {
+                        if (desired < state.Target)
+                        {
+                            desired = Math.Max(desired, state.Target - 5);
+                            state.LastDecrease = DateTimeOffset.UtcNow;
+                        }
+                        FanControlPolicy.ValidateTarget(current with { Verified = true }, desired);
+                        backend.SetDuty(id, desired);
+                        state.Target = desired;
+                    }
+                }
+            }
+            catch (Exception error)
+            {
+                try { RestoreChannel(id); } catch { }
+                _message = $"保护触发（{id}）：{error.Message}；已恢复固件自动。";
+            }
         }
     }
-    private void TakeOwnership(string id)
+
+    private OwnedChannelState TakeOwnership(string id, FanControlTier tier)
     {
-        if (_owned == id) return;
-        _guardian = acquireGuardian(id);
-        _owned = id;
+        if (_owned.TryGetValue(id, out var existing)) return existing;
+        var guardian = acquireGuardian(id);
+        var state = new OwnedChannelState(guardian, tier);
+        _owned[id] = state;
+        return state;
     }
+
+    public void RestoreChannel(string id)
+    {
+        if (!_owned.TryGetValue(id, out var state)) return;
+        backend.Restore(id);
+        if (state.Tier == FanControlTier.PwmControl)
+        {
+            var after = backend.Read().Single(c => c.Id == id);
+            if (after.Mode != "Automatic")
+                throw new IOException("恢复自动模式未确认；独立监护进程仍在保护此通道。");
+        }
+        state.Guardian.Dispose();
+        _owned.Remove(id);
+        _message = _owned.Count == 0
+            ? "已恢复固件自动控制。"
+            : $"已恢复通道 {id}；其余 {_owned.Count} 个通道仍受监护。";
+    }
+
     public void Restore()
     {
-        if (_owned is null) return;
-        backend.Restore(_owned);
-        if (backend.Read().Single(c => c.Id == _owned).Mode != "Automatic")
-            throw new IOException("恢复自动模式未确认；独立监护进程仍在保护此通道。");
-        _owned = null;
-        _curve = null;
-        _guardian?.Dispose();
-        _guardian = null;
-        _message = "已恢复固件自动控制。";
+        IOException? firstError = null;
+        foreach (var id in _owned.Keys.ToArray())
+        {
+            try { RestoreChannel(id); }
+            catch (IOException error) { firstError ??= error; }
+        }
+        if (firstError is not null) throw firstError;
     }
+
     public void Dispose()
     {
-        try { Restore(); }
-        finally { backend.Dispose(); }
+        try { Restore(); } catch { }
     }
 }

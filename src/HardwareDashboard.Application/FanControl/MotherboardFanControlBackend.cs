@@ -44,7 +44,11 @@ public sealed class MotherboardFanControlBackend : IFanControlBackend
                 Math.Max(40, control?.Control?.MinSoftwareValue ?? 40), Math.Min(100, control?.Control?.MaxSoftwareValue ?? 100),
                 writable, false, pump ? "水泵通道保持只读，不使用风扇控制策略。" : control is null ? "库未导出唯一可用的 PWM 控制映射，保持只读。" :
                     writable ? "控制器同索引通道已映射；仍需实测升速与恢复。接口保留硬件原名。" : "控制接口存在，但缺少有效温度、输出或转速反馈。",
-                _manual.Contains(id) ? "Manual" : "Automatic"));
+                _manual.Contains(id) ? "Manual" : "Automatic",
+                _manual.Contains(id),
+                writable ? FanControlTier.PwmControl : FanControlTier.ReadOnly,
+                BlockedReasonCode: pump ? "PUMP_PROTECTED" : control is null ? "READ_ONLY_FIRMWARE" : writable ? "UNVERIFIED" : "DRIVER_MISSING",
+                ValidationProfile: "SlowRamp"));
         }
         return result.ToArray();
     }

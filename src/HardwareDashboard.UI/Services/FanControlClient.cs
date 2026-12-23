@@ -19,7 +19,7 @@ public sealed class FanControlClient : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             var needsLinuxElevation = OperatingSystem.IsLinux() &&
-                request.Action is "validate" or "apply" &&
+                request.Action is "validate" or "apply" or "set_mode" &&
                 Environment.UserName != "root" &&
                 File.Exists("/usr/bin/pkexec");
             if (_process is not null && !_process.HasExited && needsLinuxElevation && !_processElevated)

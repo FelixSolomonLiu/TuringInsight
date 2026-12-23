@@ -16,6 +16,8 @@ public partial class MainViewModel
     private readonly FanControlClient _fanClient = new();
     private readonly FanControlProfileStore _fanProfiles = new();
     private string? _loadedFanProfileId;
+    private string[] _lastBackendDiagnostics = [];
+    private string _lastMachineFingerprint = MachineFingerprintProvider.Read().ShortFingerprint;
     private DispatcherTimer? _fanPoll;
     [ObservableProperty] private string _selectedThermalTab = "Zones";
     public bool IsThermalZonesVisible => SelectedThermalTab == "Zones";
@@ -77,8 +79,14 @@ public partial class MainViewModel
                 : $"步骤 1/3 — 点击“检测通道”扫描显卡与主板风扇{pawnNote}。";
         }
     }
-    public bool CanValidateFanChannel => !IsFanControlBusy && SelectedFanControlChannel is { Channel: { HasWriteInterface: true, Verified: false, Rpm: > 0, Mode: "Automatic" } };
-    public bool CanApplyFanControl => !IsFanControlBusy && SelectedFanControlChannel is { Channel: { Verified: true, HasWriteInterface: true, Rpm: > 0, Temperature: > 0 and < 85 } };
+    public bool IsThermalProfileChannelSelected => SelectedFanControlChannel?.Channel.EffectiveTier == FanControlTier.ThermalProfile;
+    public bool IsPwmChannelSelected => SelectedFanControlChannel is null || SelectedFanControlChannel.Channel.EffectiveTier == FanControlTier.PwmControl;
+    public bool CanSetThermalProfileMode => !IsFanControlBusy && SelectedFanControlChannel is { Channel: { HasWriteInterface: true } ch } && ch.EffectiveTier == FanControlTier.ThermalProfile;
+    public bool CanValidateFanChannel => !IsFanControlBusy && SelectedFanControlChannel is { Channel: { HasWriteInterface: true, Verified: false, Mode: "Automatic" } ch } &&
+        ch.EffectiveTier == FanControlTier.PwmControl &&
+        (ch.Rpm > 0 || (ch.ValidationProfile == "ZeroRpmGpu" && ch.Rpm == 0));
+    public bool CanApplyFanControl => !IsFanControlBusy && SelectedFanControlChannel is { Channel: { Verified: true, HasWriteInterface: true, Rpm: > 0, Temperature: > 0 and < 85 } ch } &&
+        ch.EffectiveTier == FanControlTier.PwmControl;
     public bool CanRestoreFanControl => !IsFanControlBusy && FanControlChannels.Any(c => c.Channel.Owned);
     public bool IsFanControlIdle => !IsFanControlBusy;
 
@@ -161,6 +169,9 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(FanControlSelectionText));
         OnPropertyChanged(nameof(FanControlStepGuideText));
         OnPropertyChanged(nameof(FanEffectivePlotPoints));
+        OnPropertyChanged(nameof(IsThermalProfileChannelSelected));
+        OnPropertyChanged(nameof(IsPwmChannelSelected));
+        OnPropertyChanged(nameof(CanSetThermalProfileMode));
         OnPropertyChanged(nameof(CanValidateFanChannel));
         OnPropertyChanged(nameof(CanApplyFanControl));
         OnPropertyChanged(nameof(CanRestoreFanControl));
@@ -189,7 +200,29 @@ public partial class MainViewModel
     [RelayCommand]
     private Task ValidateFanChannel() => RunFanRequestAsync(new("validate", SelectedFanControlChannel?.Channel.Id));
     [RelayCommand]
-    private Task RestoreFanControl() => RunFanRequestAsync(new("restore", FanControlChannels.FirstOrDefault(c => c.Channel.Owned)?.Channel.Id));
+    private Task RestoreFanControl() => RunFanRequestAsync(new("restore_all"));
+    [RelayCommand]
+    private Task SetThermalProfileMode(string? mode) =>
+        SelectedFanControlChannel is { Channel.Id: { } id } && !string.IsNullOrWhiteSpace(mode)
+            ? RunFanRequestAsync(new("set_mode", id, ThermalMode: mode))
+            : Task.CompletedTask;
+    [RelayCommand]
+    private void ExportFanCompatibilityReport()
+    {
+        try
+        {
+            var path = FanCompatibilityReportService.ExportToFile(
+                FanControlChannels.Select(c => c.Channel).ToArray(),
+                _lastBackendDiagnostics);
+            FanControlMessage = IsEnglishLanguage
+                ? $"Compatibility report saved: {path}"
+                : $"已导出硬件兼容报告：{path}";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            FanControlMessage = (IsEnglishLanguage ? "Failed to export report: " : "导出兼容报告失败：") + error.Message;
+        }
+    }
     [RelayCommand]
     private async Task ApplyFanControl()
     {
@@ -213,6 +246,8 @@ public partial class MainViewModel
         {
             var response = await _fanClient.SendAsync(request);
             if (IsDisposed) return;
+            if (!string.IsNullOrWhiteSpace(response.MachineFingerprint)) _lastMachineFingerprint = response.MachineFingerprint;
+            if (response.BackendDiagnostics is { Length: > 0 }) _lastBackendDiagnostics = response.BackendDiagnostics;
             var selected = SelectedFanControlChannel?.Channel.Id;
             FanControlChannels.Clear();
             foreach (var channel in response.Channels) FanControlChannels.Add(new(channel, IsEnglishLanguage));
@@ -264,7 +299,7 @@ public partial class MainViewModel
     }
 
     public string FanControlDeviceText =>
-        $"{_fanControlReadiness.MachineType} / BIOS {_fanControlReadiness.BiosVersion}";
+        $"{_fanControlReadiness.MachineType} / BIOS {_fanControlReadiness.BiosVersion} · FP {_lastMachineFingerprint}";
 
     public string FanControlReadinessText => IsEnglishLanguage
         ? "Open Fan Control to detect channels; only verified channels can be controlled."
@@ -284,7 +319,24 @@ public partial class MainViewModel
 public sealed record FanControlChannelItem(FanChannel Channel, bool English = false)
 {
     public string Title => $"{(English ? Channel.Name : SensorReadingItemViewModel.LocalizeCommonSensorName(Channel.Name))} · {Channel.Device}";
-    public string State => Channel.Verified ? (English ? "Validated" : "已验证") : Channel.HasWriteInterface ? (English ? "Validation required" : "待验证") : (English ? "Read only" : "仅可读取");
+    public string TierLabel => Channel.EffectiveTier switch
+    {
+        FanControlTier.PwmControl => English ? "PWM / Curve" : "PWM / 曲线",
+        FanControlTier.ThermalProfile => English ? "Mode Switch" : "档位模式",
+        _ => English ? "Read Only" : "只读监控",
+    };
+    public string State
+    {
+        get
+        {
+            if (Channel.EffectiveTier == FanControlTier.ThermalProfile)
+                return $"{TierLabel} · {(Channel.HasWriteInterface ? (English ? "Ready" : "可切换") : (English ? "Locked" : "只读"))}";
+            var status = Channel.Verified ? (English ? "Validated" : "已验证")
+                : Channel.HasWriteInterface ? (English ? "Validation required" : "待验证")
+                : (English ? "Read only" : "仅可读取");
+            return $"{TierLabel} · {status}";
+        }
+    }
     public string Detail
     {
         get
@@ -296,11 +348,20 @@ public sealed record FanControlChannelItem(FanChannel Channel, bool English = fa
                     "Automatic" => "固件自动",
                     "Fixed" => "固定占空比",
                     "Curve" => "温控曲线",
+                    "Quiet" => "安静 / 节能",
+                    "Balanced" => "均衡 / 自动",
+                    "Performance" => "性能 / 狂暴",
                     _ => Channel.Mode,
                 };
-            return $"{Channel.Backend} · {mode} · {Channel.Minimum:0}–{Channel.Maximum:0}%\n{Channel.Reason}";
+            var range = Channel.EffectiveTier == FanControlTier.PwmControl
+                ? $" · {Channel.Minimum:0}–{Channel.Maximum:0}%"
+                : string.Empty;
+            var codeSuffix = string.IsNullOrWhiteSpace(Channel.BlockedReasonCode) ? string.Empty : $" [{Channel.BlockedReasonCode}]";
+            return $"{Channel.Backend} · {mode}{range}{codeSuffix}\n{Channel.Reason}";
         }
     }
-    public string Readings => $"{Format(Channel.Temperature, "°C")}  /  {Format(Channel.Rpm, " RPM")}  /  {Format(Channel.Duty, "%")}";
+    public string Readings => Channel.EffectiveTier == FanControlTier.ThermalProfile
+        ? (English ? $"Mode: {Channel.Mode}" : $"当前档位：{Channel.Mode}")
+        : $"{Format(Channel.Temperature, "°C")}  /  {Format(Channel.Rpm, " RPM")}  /  {Format(Channel.Duty, "%")}";
     private static string Format(double? value, string unit) => value is { } v ? v.ToString("0", CultureInfo.CurrentCulture) + unit : "--";
 }

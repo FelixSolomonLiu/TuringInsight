@@ -47,16 +47,22 @@ internal static class FanControlLayoutAudit
                 return match.Success ? catalogue.Get(match.Groups[1].Value) : value;
             }
             for (var i = 0; i < sourceTexts.Length; i++) texts[i].Text = Resolve(sourceTexts[i].Attribute("Text")?.Value ?? "");
-            var sourceButtons = source.Descendants().Where(e => e.Name.LocalName is "Button" or "CheckBox").ToArray();
+            var sourceButtons = source.Descendants().Where(e => e.Name.LocalName == "Button").ToArray();
             var buttons = panel.GetLogicalDescendants().OfType<Button>().ToArray();
-            for (var i = 0; i < sourceButtons.Length; i++) buttons[i].Content = Resolve(sourceButtons[i].Attribute("Content")?.Value ?? "");
+            for (var i = 0; i < Math.Min(sourceButtons.Length, buttons.Length); i++) buttons[i].Content = Resolve(sourceButtons[i].Attribute("Content")?.Value ?? "");
+            var checkBox = panel.GetLogicalDescendants().OfType<CheckBox>().FirstOrDefault();
+            var sourceCheck = source.Descendants().FirstOrDefault(e => e.Name.LocalName == "CheckBox");
+            if (checkBox is not null && sourceCheck is not null) checkBox.Content = Resolve(sourceCheck.Attribute("Content")?.Value ?? "");
             panel.FindControl<TextBlock>("FanControlStatus")!.Text = english ? "LAYOUT TEST FIXTURE — Not live readings or a control command." : "排版测试样本：以下并非实测读数或控制命令。";
             panel.FindControl<TextBlock>("FanControlStepGuide")!.Text = english ? "Step 2/3 — Select a writable channel and click Validate." : "步骤 2/3 — 已检测到可控风扇通道，选中后点击“验证安全控制”。";
+            panel.FindControl<TextBlock>("FanControlDeviceInfo")!.Text = "Fixture Machine / BIOS 1.00 · FP A1B2C3D4E5F6";
             panel.FindControl<TextBlock>("FanSelectedDetail")!.Text = "NVAPI / Automatic / 40–100%\nLayout fixture · validation required";
             panel.FindControl<ListBox>("FanChannelList")!.ItemsSource = new[] {
-                new FanControlChannelItem(new FanChannel("fixture/gpu", "GPU FAN 1", "NVIDIA GeForce / Long adapter name layout fixture", "NVAPI", 50, 1280, 40, 40, 100, true, false, "Fixture")),
-                new FanControlChannelItem(new FanChannel("fixture/board", "Fan #1", "ITE / fixture", "LHM", 50, 1800, null, 40, 100, false, false, "Fixture")),
+                new FanControlChannelItem(new FanChannel("fixture/gpu", "GPU FAN 1", "NVIDIA GeForce / Long adapter name layout fixture", "NVAPI", 50, 1280, 40, 40, 100, true, false, "Fixture", Tier: FanControlTier.PwmControl)),
+                new FanControlChannelItem(new FanChannel("fixture/board", "Fan #1", "ITE / fixture", "LHM", 50, 1800, null, 40, 100, false, false, "Fixture", Tier: FanControlTier.ReadOnly)),
+                new FanControlChannelItem(new FanChannel("fixture/profile", "System Power & Thermal Mode", "Windows OS", "Windows powercfg", null, null, null, 0, 100, true, true, "Fixture", Mode: "Balanced", Tier: FanControlTier.ThermalProfile, SupportedModes: ["Quiet", "Balanced", "Performance"])),
             };
+            panel.FindControl<Border>("ThermalProfilePanel")!.IsVisible = true;
             var preview = new FanCurvePreviewModel();
             panel.FindControl<StackPanel>("FanCurveEditor")!.IsVisible = true;
             panel.FindControl<ItemsControl>("FanCurvePoints")!.ItemsSource = preview.Points;
