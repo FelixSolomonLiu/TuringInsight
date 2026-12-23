@@ -23,6 +23,21 @@ using Path = System.IO.Path;
 
 // Render the actual product controls, using explicitly labelled layout fixtures.
 // No production MainViewModel constructor, providers, Agent, user settings, or tray are started.
+if (args.Length > 0 && args[0] == "--audit-theme")
+{
+    AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().WithInterFont()
+        .With(HardwareDashboard.Overlay.TypographyConfiguration.CreateFontOptions())
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+        .SetupWithoutStarting();
+    var themeId = args.Length > 3 ? args[3] : "ArcticPaper";
+    ColdMistFullAudit.Run(Path.GetFullPath(args[1]), Path.GetFullPath(args[2]), themeId);
+    return 0;
+}
+if (args.Length > 0 && args[0] == "--arctic-compare")
+{
+    ArcticPaperComparison.Run(Path.GetFullPath(args[1]), Path.GetFullPath(args[2]));
+    return 0;
+}
 if (args.Length > 0 && args[0] == "--icon-compare")
 {
     IconStyleComparison.Run(Path.GetFullPath(args[1]), Path.GetFullPath(args[2]));

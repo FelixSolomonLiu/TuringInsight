@@ -559,7 +559,7 @@ public partial class QuickOverviewWindow : Window
         var opaque = !blurAvailable || gameActive;
         var baseColor = Avalonia.Application.Current?.Resources["PanelDeepBrush"] is ISolidColorBrush panelSolid
             ? panelSolid.Color
-            : Color.Parse("#0B1319");
+            : ThemeVisualState.CurrentQuickPanelOpaqueColor;
         var material = new SolidColorBrush(Color.FromArgb(opaque ? (byte)252 : (byte)245, baseColor.R, baseColor.G, baseColor.B));
         var borderBrush = Avalonia.Application.Current?.Resources["HairlineBrush"] is IBrush themeBorder
             ? themeBorder

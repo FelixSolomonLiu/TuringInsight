@@ -78,7 +78,7 @@
                             <ItemsControl ItemsSource="{Binding ThemePackCards}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
-                                        <UniformGrid Columns="5" HorizontalAlignment="Stretch" />
+                                        <UniformGrid Columns="4" HorizontalAlignment="Stretch" />
                                     </ItemsPanelTemplate>
                                 </ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
@@ -89,7 +89,7 @@
                                                 ToolTip.Tip="{Binding Summary}"
                                                 Command="{Binding $parent[ItemsControl].DataContext.SelectThemeCommand}"
                                                 CommandParameter="{Binding Id}">
-                                            <Border Background="{DynamicResource PanelDeepBrush}"
+                                            <Border Background="{DynamicResource PanelBrush}"
                                                     BorderBrush="{DynamicResource HairlineBrush}"
                                                     BorderThickness="1.2"
                                                     CornerRadius="{DynamicResource ThemeControlCornerRadius}"
@@ -97,6 +97,7 @@
                                                     Classes.selectedTheme="{Binding IsSelected}">
                                                 <Border.Styles>
                                                     <Style Selector="Border.selectedTheme">
+                                                        <Setter Property="Background" Value="{DynamicResource AccentDimBrush}" />
                                                         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
                                                         <Setter Property="BorderThickness" Value="1.8" />
                                                     </Style>
@@ -722,7 +723,7 @@
                 <!-- Hero Brand Card -->
                 <Border Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="{DynamicResource ThemePanelBorderThickness}" CornerRadius="{DynamicResource ThemeCardCornerRadius}" BoxShadow="{DynamicResource ThemeCardShadow}" Padding="20">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="18">
-                        <Border Width="64" Height="64" CornerRadius="{DynamicResource ThemeNavCornerRadius}" Background="{DynamicResource InteractiveBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" VerticalAlignment="Center">
+                        <Border Width="64" Height="64" CornerRadius="{DynamicResource ThemeNavCornerRadius}" Background="{DynamicResource LogoTileBgBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" VerticalAlignment="Center">
                             <Image Width="44" Height="44" Source="avares://TuringInsight/Assets/turing-insight-logo-tray.png" HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">

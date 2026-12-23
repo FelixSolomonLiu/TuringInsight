@@ -66,29 +66,83 @@ public sealed class ThemeBackdropCanvas : Control
 
             case ThemeSurfaceKind.PaperLight:
             {
-                // Clean daylight studio gradient — crisp, calm, zero muddy darks
+                // Cold-mist anti-glare overcast gradient — soft matte slate, zero bright white flash
                 var paper = new LinearGradientBrush
                 {
                     StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
                     EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
                     GradientStops = new GradientStops
                     {
-                        new(Color.Parse("#F7FAFD"), 0),
-                        new(Color.Parse("#ECF1F7"), 0.55),
-                        new(Color.Parse("#E3EAF3"), 1),
+                        new(Color.Parse("#E7ECF2"), 0),
+                        new(Color.Parse("#E1E7EF"), 0.55),
+                        new(Color.Parse("#D7E0EA"), 1),
                     },
                 };
                 context.FillRectangle(paper, rect);
+                break;
+            }
 
-                var dotBrush = new SolidColorBrush(Color.FromArgb(18, 100, 116, 139));
-                const double step = 26d;
-                for (var y = 13d; y < h; y += step)
+            case ThemeSurfaceKind.LightPaperClean:
+            {
+                // CloudPaper: pure calm Linear/Stripe fog-white — zero dot noise
+                var cleanPaper = new LinearGradientBrush
                 {
-                    for (var x = 13d; x < w; x += step)
+                    StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                    EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                    GradientStops = new GradientStops
                     {
-                        context.FillRectangle(dotBrush, new Rect(x, y, 1.2, 1.2));
-                    }
-                }
+                        new(Color.Parse("#F8FAFC"), 0),
+                        new(Color.Parse("#F5F7FB"), 0.55),
+                        new(Color.Parse("#EEF2F7"), 1),
+                    },
+                };
+                context.FillRectangle(cleanPaper, rect);
+                break;
+            }
+
+            case ThemeSurfaceKind.LightAuroraGlass:
+            {
+                // IceGlass: serene dawn pastel aurora visible beneath frosted translucent white cards
+                var baseGrad = new LinearGradientBrush
+                {
+                    StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                    EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                    GradientStops = new GradientStops
+                    {
+                        new(Color.Parse("#EEF5FF"), 0),
+                        new(Color.Parse("#F5F2FF"), 0.52),
+                        new(Color.Parse("#ECFDF7"), 1),
+                    },
+                };
+                context.FillRectangle(baseGrad, rect);
+
+                var orb1 = new RadialGradientBrush
+                {
+                    Center = new RelativePoint(0.20, 0.16, RelativeUnit.Relative),
+                    GradientOrigin = new RelativePoint(0.20, 0.16, RelativeUnit.Relative),
+                    RadiusX = new RelativeScalar(0.50, RelativeUnit.Relative),
+                    RadiusY = new RelativeScalar(0.50, RelativeUnit.Relative),
+                    GradientStops = { new(Color.FromArgb(95, 56, 189, 248), 0), new(Color.FromArgb(0, 56, 189, 248), 1) },
+                };
+                var orb2 = new RadialGradientBrush
+                {
+                    Center = new RelativePoint(0.84, 0.24, RelativeUnit.Relative),
+                    GradientOrigin = new RelativePoint(0.84, 0.24, RelativeUnit.Relative),
+                    RadiusX = new RelativeScalar(0.48, RelativeUnit.Relative),
+                    RadiusY = new RelativeScalar(0.48, RelativeUnit.Relative),
+                    GradientStops = { new(Color.FromArgb(90, 167, 139, 250), 0), new(Color.FromArgb(0, 167, 139, 250), 1) },
+                };
+                var orb3 = new RadialGradientBrush
+                {
+                    Center = new RelativePoint(0.55, 0.88, RelativeUnit.Relative),
+                    GradientOrigin = new RelativePoint(0.55, 0.88, RelativeUnit.Relative),
+                    RadiusX = new RelativeScalar(0.46, RelativeUnit.Relative),
+                    RadiusY = new RelativeScalar(0.42, RelativeUnit.Relative),
+                    GradientStops = { new(Color.FromArgb(80, 52, 211, 153), 0), new(Color.FromArgb(0, 52, 211, 153), 1) },
+                };
+                context.FillRectangle(orb1, rect);
+                context.FillRectangle(orb2, rect);
+                context.FillRectangle(orb3, rect);
                 break;
             }
 

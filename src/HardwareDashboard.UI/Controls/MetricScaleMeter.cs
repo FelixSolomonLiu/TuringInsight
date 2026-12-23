@@ -148,14 +148,14 @@ public sealed class MetricScaleMeter : Control
         }
 
         var fillX = Math.Clamp(Value, 0, Maximum) / Maximum * width;
-        fillX = Math.Clamp(fillX, 1, width - 1);
+        fillX = Math.Clamp(fillX, 1, width);
         var fill = new LinearGradientBrush
         {
             StartPoint = new RelativePoint(0, 0.5, RelativeUnit.Relative),
             EndPoint = new RelativePoint(1, 0.5, RelativeUnit.Relative),
             GradientStops = new GradientStops
             {
-                new(Color.FromArgb(160, color.R, color.G, color.B), 0),
+                new(Color.FromArgb(ThemeVisualState.CurrentIsLight ? (byte)195 : (byte)160, color.R, color.G, color.B), 0),
                 new(color, 1),
             },
         };
@@ -163,12 +163,30 @@ public sealed class MetricScaleMeter : Control
         var markerValue = IsReferenceValueAvailable && double.IsFinite(ReferenceValue)
             ? ReferenceValue
             : Value;
-        var markerX = Math.Clamp(markerValue, 0, Maximum) / Maximum * width;
-        markerX = Math.Clamp(markerX, 1, width - 1);
-        context.DrawLine(
-            new Pen(MarkerBrush, 2),
-            new Point(markerX, Math.Max(0, y - 2)),
-            new Point(markerX, Math.Min(Bounds.Height, y + TrackHeight + 2)));
+        var rawMarkerX = Math.Clamp(markerValue, 0, Maximum) / Maximum * width;
+        if (ThemeVisualState.CurrentUseRoundBarMarker)
+        {
+            const double outerRadius = 4.4;
+            const double innerRadius = 2.6;
+            var margin = Math.Min(width / 2, outerRadius + 0.5);
+            var markerX = width <= outerRadius * 2 + 1
+                ? width / 2
+                : Math.Clamp(rawMarkerX, margin, width - margin);
+            var center = new Point(markerX, y + TrackHeight / 2);
+            var haloPen = ThemeVisualState.CurrentIsLight
+                ? new Pen(new SolidColorBrush(Color.FromArgb(52, 15, 23, 42)), 0.75)
+                : null;
+            context.DrawEllipse(Brushes.White, haloPen, center, outerRadius, outerRadius);
+            context.DrawEllipse(new SolidColorBrush(color), null, center, innerRadius, innerRadius);
+        }
+        else
+        {
+            var markerX = Math.Clamp(rawMarkerX, 1, width - 1);
+            context.DrawLine(
+                new Pen(MarkerBrush, 2),
+                new Point(markerX, Math.Max(0, y - 2)),
+                new Point(markerX, Math.Min(Bounds.Height, y + TrackHeight + 2)));
+        }
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)

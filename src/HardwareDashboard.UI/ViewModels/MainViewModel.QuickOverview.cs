@@ -20,7 +20,7 @@ public sealed partial class QuickOverviewMemoryProcessItemViewModel : Observable
     [ObservableProperty] private string _detailTooltip = string.Empty;
     [ObservableProperty] private string? _executablePath;
     [ObservableProperty] private int _primaryProcessId;
-    [ObservableProperty] private IBrush _barBrush = Brush.Parse("#7CFF6B");
+    [ObservableProperty] private IBrush _barBrush = Brushes.Transparent;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasIcon))]
     [NotifyPropertyChangedFor(nameof(HasNoIcon))]
@@ -86,11 +86,26 @@ public sealed partial class QuickOverviewMemoryProcessItemViewModel : Observable
 
 public partial class MainViewModel
 {
-    private static readonly IBrush QuickOverviewNormalMemoryBrush = Brush.Parse("#7CFF6B");
-    private static readonly IBrush QuickOverviewCpuAccentBrush = Brush.Parse("#00D9FF");
-    private static readonly IBrush QuickOverviewGpuAccentBrush = Brush.Parse("#B66CFF");
-    private static readonly IBrush QuickOverviewDiskAccentBrush = Brush.Parse("#FF8A34");
-    private static readonly IBrush QuickOverviewNetworkAccentBrush = Brush.Parse("#66A4FF");
+    private static readonly Dictionary<string, IBrush> ThemeSemanticBrushCache = new(StringComparer.Ordinal);
+
+    private IBrush ResolveQuickThemeBrush(string key, string fallbackHex)
+    {
+        var pack = ThemePackCatalog.Get(SelectedTheme);
+        var hex = pack.SemanticColors.TryGetValue(key, out var mapped) ? mapped : fallbackHex;
+        if (ThemeSemanticBrushCache.TryGetValue(hex, out var cached))
+        {
+            return cached;
+        }
+        var brush = new SolidColorBrush(Color.Parse(hex));
+        ThemeSemanticBrushCache[hex] = brush;
+        return brush;
+    }
+
+    private IBrush QuickOverviewNormalMemoryBrush => ResolveQuickThemeBrush("SharedMemoryBrush", "#5EF29A");
+    private IBrush QuickOverviewCpuAccentBrush => ResolveQuickThemeBrush("SharedCpuBrush", "#00D9FF");
+    private IBrush QuickOverviewGpuAccentBrush => ResolveQuickThemeBrush("SharedGpuBrush", "#B66CFF");
+    private IBrush QuickOverviewDiskAccentBrush => ResolveQuickThemeBrush("SharedDiskBrush", "#FF8A34");
+    private IBrush QuickOverviewNetworkAccentBrush => ResolveQuickThemeBrush("SharedNetworkBrush", "#5CA8FF");
     private readonly ProcessCpuRankingService _processCpuRankingService = new();
     private ObservableCollection<QuickOverviewMemoryProcessItemViewModel>? _quickOverviewCpuTopProcesses;
     private int _cpuTopScanGate;

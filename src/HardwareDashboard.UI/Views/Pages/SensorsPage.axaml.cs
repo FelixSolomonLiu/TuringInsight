@@ -117,7 +117,9 @@ public partial class SensorsPage : UserControl
             return _rowContextFlyout;
         }
 
-        _pinMenuItem = CreateContextMenuItem("IconStar", "#FFBF4C", (_, _) =>
+        var starColor = HardwareDashboard.UI.Services.ThemePackCatalog.Get(
+            HardwareDashboard.UI.Services.ThemeVisualState.CurrentThemeId).SemanticColors["SharedWarningBrush"];
+        _pinMenuItem = CreateContextMenuItem("IconStar", starColor, (_, _) =>
         {
             if (DataContext is MainViewModel vm && _contextSensor is { } target)
             {

@@ -162,12 +162,16 @@ public sealed class GapAwarePolyline : Control
                 }
             }
 
-            byte topAlpha = ThemeVisualState.CurrentIsLight
-                ? (byte)76
-                : ThemeVisualState.CurrentSurfaceKind == ThemeSurfaceKind.AuroraGlass
-                    ? (byte)80
-                    : (byte)64;
-            byte bottomAlpha = ThemeVisualState.CurrentIsLight ? (byte)6 : (byte)4;
+            byte topAlpha = ThemeVisualState.CurrentAreaFillTopAlpha > 0
+                ? ThemeVisualState.CurrentAreaFillTopAlpha
+                : ThemeVisualState.CurrentIsLight
+                    ? (byte)76
+                    : ThemeVisualState.CurrentSurfaceKind == ThemeSurfaceKind.AuroraGlass
+                        ? (byte)80
+                        : (byte)64;
+            byte bottomAlpha = ThemeVisualState.CurrentAreaFillTopAlpha > 0
+                ? (byte)2
+                : ThemeVisualState.CurrentIsLight ? (byte)6 : (byte)4;
             var fill = new LinearGradientBrush
             {
                 StartPoint = new RelativePoint(0.5, 0, RelativeUnit.Relative),

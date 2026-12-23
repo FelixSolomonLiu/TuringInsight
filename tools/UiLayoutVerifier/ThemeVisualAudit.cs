@@ -42,14 +42,14 @@ internal static class ThemeVisualAudit
             taskbarPaths.Add((themeId, tb));
         }
 
-        BuildSheet(overviewPaths, Path.Combine(output, "sheet-overview.png"), 720, 450, 3);
-        BuildSheet(settingsPaths, Path.Combine(output, "sheet-settings.png"), 720, 450, 3);
-        BuildSheet(quickPaths, Path.Combine(output, "sheet-quick.png"), 420, 426, 5);
-        BuildSheet(taskbarPaths, Path.Combine(output, "sheet-taskbar.png"), 300, 370, 5);
+        BuildSheet(overviewPaths, Path.Combine(output, "sheet-overview.png"), 640, 400, 4);
+        BuildSheet(settingsPaths, Path.Combine(output, "sheet-settings.png"), 640, 400, 4);
+        BuildSheet(quickPaths, Path.Combine(output, "sheet-quick.png"), 360, 365, 4);
+        BuildSheet(taskbarPaths, Path.Combine(output, "sheet-taskbar.png"), 280, 346, 4);
         Console.WriteLine($"Theme visual audit complete: {themes.Length} themes rendered to {output}");
     }
 
-    private static string RenderOverview(string repository, string output, string themeId)
+    internal static string RenderOverview(string repository, string output, string themeId)
     {
         var window = new MainWindow
         {
@@ -153,7 +153,7 @@ internal static class ThemeVisualAudit
         return path;
     }
 
-    private static string RenderQuickOverview(string repository, string output, string themeId)
+    internal static string RenderQuickOverview(string repository, string output, string themeId)
     {
         ThemePackCatalog.Apply(themeId);
         var window = new QuickOverviewWindow { Width = 640, Height = 648 };
@@ -247,7 +247,7 @@ internal static class ThemeVisualAudit
         return path;
     }
 
-    private static string RenderTaskbarOverview(string repository, string output, string themeId)
+    internal static string RenderTaskbarOverview(string repository, string output, string themeId)
     {
         ThemePackCatalog.Apply(themeId);
         var window = new TaskbarOverviewWindow { Width = 374, Height = 462 };

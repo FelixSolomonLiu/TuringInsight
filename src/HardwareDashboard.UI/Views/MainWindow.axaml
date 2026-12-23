@@ -396,6 +396,15 @@
         <Style Selector="TextBlock.alert-state.critical">
             <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
         </Style>
+        <Style Selector="TextBlock.focus-value">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.focus-value.warning">
+            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+        </Style>
+        <Style Selector="TextBlock.focus-value.critical">
+            <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+        </Style>
         <Style Selector="Polyline.glow-accent">
             <Setter Property="Effect" Value="{StaticResource AccentGlowEffect}" />
         </Style>
@@ -442,7 +451,7 @@
                 <Grid RowDefinitions="Auto,Auto,*,Auto">
                     <Border Grid.Row="0" Margin="12,14,12,2" Padding="0,6" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1"
                             ToolTip.Tip="{Binding Text[AppName]}">
-                        <Border Width="38" Height="38" CornerRadius="{DynamicResource ThemeNavCornerRadius}" Background="{DynamicResource InteractiveBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" HorizontalAlignment="Center">
+                        <Border Width="38" Height="38" CornerRadius="{DynamicResource ThemeNavCornerRadius}" Background="{DynamicResource LogoTileBgBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" HorizontalAlignment="Center">
                             <Image Width="26" Height="26" Source="avares://TuringInsight/Assets/turing-insight-logo-tray.png"
                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>

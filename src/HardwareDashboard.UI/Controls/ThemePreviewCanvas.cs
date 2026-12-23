@@ -61,6 +61,34 @@ public sealed class ThemePreviewCanvas : Control
             for (var x = 10d; x < w; x += 10d) context.DrawLine(gridPen, new Point(x, 0), new Point(x, h));
             for (var y = 10d; y < h; y += 10d) context.DrawLine(gridPen, new Point(0, y), new Point(w, y));
         }
+        else if (pack.SurfaceKind == ThemeSurfaceKind.LightAuroraGlass)
+        {
+            var dawn = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                GradientStops = { new(Color.Parse("#EEF5FF"), 0), new(Color.Parse("#F5F2FF"), 0.55), new(Color.Parse("#ECFDF7"), 1) },
+            };
+            context.FillRectangle(dawn, outerRect);
+            var orb1 = new RadialGradientBrush
+            {
+                Center = new RelativePoint(0.24, 0.22, RelativeUnit.Relative),
+                GradientOrigin = new RelativePoint(0.24, 0.22, RelativeUnit.Relative),
+                RadiusX = new RelativeScalar(0.58, RelativeUnit.Relative),
+                RadiusY = new RelativeScalar(0.75, RelativeUnit.Relative),
+                GradientStops = { new(Color.FromArgb(120, 56, 189, 248), 0), new(Color.FromArgb(0, 56, 189, 248), 1) },
+            };
+            var orb2 = new RadialGradientBrush
+            {
+                Center = new RelativePoint(0.84, 0.72, RelativeUnit.Relative),
+                GradientOrigin = new RelativePoint(0.84, 0.72, RelativeUnit.Relative),
+                RadiusX = new RelativeScalar(0.58, RelativeUnit.Relative),
+                RadiusY = new RelativeScalar(0.75, RelativeUnit.Relative),
+                GradientStops = { new(Color.FromArgb(115, 167, 139, 250), 0), new(Color.FromArgb(0, 167, 139, 250), 1) },
+            };
+            context.FillRectangle(orb1, outerRect);
+            context.FillRectangle(orb2, outerRect);
+        }
         else if (pack.SurfaceKind == ThemeSurfaceKind.AuroraGlass)
         {
             var orb1 = new RadialGradientBrush
@@ -98,12 +126,13 @@ public sealed class ThemePreviewCanvas : Control
                     context.FillRectangle(dot, new Rect(x, y, 1.2, 1.2));
         }
 
-        // 2. Mini sidebar rail
+        // 2. Mini sidebar rail (shows dark logo contrast badge on CloudPaper/IceGlass!)
         var sbWidth = 11d;
+        var logoBadge = pack.SurfaceColors.TryGetValue("LogoTileBgBrush", out var lbg) ? Color.Parse(lbg) : accent;
         context.FillRectangle(new SolidColorBrush(sidebar), new Rect(0, 0, sbWidth, h));
         context.DrawLine(new Pen(new SolidColorBrush(line), 0.7), new Point(sbWidth, 0), new Point(sbWidth, h));
-        context.DrawRectangle(new SolidColorBrush(accent), null, new Rect(3, 8, 5, 5), Math.Min(r, 2), Math.Min(r, 2));
-        context.DrawRectangle(new SolidColorBrush(track), null, new Rect(3, 17, 5, 4), Math.Min(r, 2), Math.Min(r, 2));
+        context.DrawRectangle(new SolidColorBrush(pack.IsLight ? logoBadge : accent), null, new Rect(3, 8, 5, 5), Math.Min(r, 2), Math.Min(r, 2));
+        context.DrawRectangle(new SolidColorBrush(pack.IsLight ? accent : track), null, new Rect(3, 17, 5, 4), Math.Min(r, 2), Math.Min(r, 2));
         context.DrawRectangle(new SolidColorBrush(track), null, new Rect(3, 25, 5, 4), Math.Min(r, 2), Math.Min(r, 2));
 
         // 3. Mini top card with ring gauge & metric bars
@@ -216,7 +245,7 @@ public sealed class ThemePreviewCanvas : Control
             {
                 StartPoint = new RelativePoint(0.5, 0, RelativeUnit.Relative),
                 EndPoint = new RelativePoint(0.5, 1, RelativeUnit.Relative),
-                GradientStops = { new(Color.FromArgb(pack.IsLight ? (byte)95 : (byte)85, cpu.R, cpu.G, cpu.B), 0), new(Color.FromArgb(8, cpu.R, cpu.G, cpu.B), 1) },
+                GradientStops = { new(Color.FromArgb(pack.AreaFillTopAlpha > 0 ? pack.AreaFillTopAlpha : (pack.IsLight ? (byte)95 : (byte)85), cpu.R, cpu.G, cpu.B), 0), new(Color.FromArgb(pack.IsLight && pack.AreaFillTopAlpha > 0 ? (byte)4 : (byte)8, cpu.R, cpu.G, cpu.B), 1) },
             };
             context.DrawGeometry(fill, null, areaGeo);
         }

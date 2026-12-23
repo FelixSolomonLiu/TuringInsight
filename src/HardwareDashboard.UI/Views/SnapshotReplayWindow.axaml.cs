@@ -48,7 +48,11 @@ public partial class SnapshotReplayWindow : Window
             if (FrameSlider.Value >= _frames.Count - 1) StopPlayback();
             else FrameSlider.Value++;
         };
-        Opened += async (_, _) => await ReadFramesAsync(path, _lifetime.Token);
+        Opened += async (_, _) =>
+        {
+            HardwareDashboard.UI.Services.WindowsTitleBarHelper.Apply(this);
+            await ReadFramesAsync(path, _lifetime.Token);
+        };
         Closed += (_, _) =>
         {
             _lifetime.Cancel();

@@ -28,8 +28,19 @@ public sealed class MinimizeToTrayPromptWindow : Window
         CanResize = false;
         ShowInTaskbar = false;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = new SolidColorBrush(Color.Parse("#070B0E"));
+        var pack = ThemePackCatalog.Get(ThemeVisualState.CurrentThemeId);
+        var bg = Color.Parse(pack.SurfaceColors["AppBackgroundBrush"]);
+        var panel = Color.Parse(pack.SurfaceColors["PanelBrush"]);
+        var hairline = Color.Parse(pack.SurfaceColors["HairlineBrush"]);
+        var accent = Color.Parse(pack.SurfaceColors["AccentBrush"]);
+        var accentDim = Color.Parse(pack.SurfaceColors["AccentDimBrush"]);
+        var textColor = Color.Parse(pack.SurfaceColors["TextBrush"]);
+        var mutedColor = Color.Parse(pack.SurfaceColors["MutedBrush"]);
+        var dimColor = Color.Parse(pack.SurfaceColors["DimBrush"]);
+
+        Background = new SolidColorBrush(bg);
         Title = text.Get("MinimizePromptTitle");
+        Opened += (_, _) => WindowsTitleBarHelper.Apply(this);
         KeyDown += OnKeyDown;
         Closing += OnClosing;
 
@@ -80,10 +91,10 @@ public sealed class MinimizeToTrayPromptWindow : Window
 
         Content = new Border
         {
-            Background = new SolidColorBrush(Color.Parse("#0B1217")),
-            BorderBrush = new SolidColorBrush(Color.Parse("#1B2A33")),
+            Background = new SolidColorBrush(panel),
+            BorderBrush = new SolidColorBrush(hairline),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = new CornerRadius(Math.Clamp(pack.CardCornerRadius, 4, 12)),
             Padding = new Thickness(24),
             Child = new StackPanel
             {
@@ -102,8 +113,8 @@ public sealed class MinimizeToTrayPromptWindow : Window
                                 Width = 34,
                                 Height = 34,
                                 CornerRadius = new CornerRadius(8),
-                                Background = new SolidColorBrush(Color.Parse("#122C36")),
-                                BorderBrush = new SolidColorBrush(Color.Parse("#255264")),
+                                Background = new SolidColorBrush(accentDim),
+                                BorderBrush = new SolidColorBrush(accent),
                                 BorderThickness = new Thickness(1),
                                 Child = new Avalonia.Controls.Shapes.Path
                                 {
@@ -112,7 +123,7 @@ public sealed class MinimizeToTrayPromptWindow : Window
                                     Stretch = Stretch.Uniform,
                                     HorizontalAlignment = HorizontalAlignment.Center,
                                     VerticalAlignment = VerticalAlignment.Center,
-                                    Fill = new SolidColorBrush(Color.Parse("#50DDF8")),
+                                    Fill = new SolidColorBrush(accent),
                                     Data = Geometry.Parse("M64 0C28.7 0 0 28.7 0 64v288c0 35.3 28.7 64 64 64h176l-10.7 32H160c-17.7 0-32 14.3-32 32s14.3 32 32 32h256c17.7 0 32-14.3 32-32s-14.3-32-32-32h-69.3L336 416h176c35.3 0 64-28.7 64-64V64c0-35.3-28.7-64-64-64zm448 64v224H64V64z"),
                                 },
                             },
@@ -122,7 +133,7 @@ public sealed class MinimizeToTrayPromptWindow : Window
                                 FontSize = 20,
                                 FontWeight = FontWeight.SemiBold,
                                 VerticalAlignment = VerticalAlignment.Center,
-                                Foreground = new SolidColorBrush(Color.Parse("#E8F4F8")),
+                                Foreground = new SolidColorBrush(textColor),
                             },
                         },
                     },
@@ -132,7 +143,7 @@ public sealed class MinimizeToTrayPromptWindow : Window
                         FontSize = 13,
                         LineHeight = 20,
                         TextWrapping = TextWrapping.Wrap,
-                        Foreground = new SolidColorBrush(Color.Parse("#7695A4")),
+                        Foreground = new SolidColorBrush(mutedColor),
                     },
                     new StackPanel
                     {
@@ -146,7 +157,7 @@ public sealed class MinimizeToTrayPromptWindow : Window
                                 FontSize = 12,
                                 TextWrapping = TextWrapping.Wrap,
                                 Margin = new Thickness(26, 0, 0, 0),
-                                Foreground = new SolidColorBrush(Color.Parse("#6E8B98")),
+                                Foreground = new SolidColorBrush(dimColor),
                             },
                         },
                     },

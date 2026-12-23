@@ -101,7 +101,7 @@
     <Grid RowDefinitions="Auto,10,Auto,10,Auto,10,Auto">
       <Grid ColumnDefinitions="*,Auto,Auto,Auto">
         <StackPanel Orientation="Horizontal" Spacing="9">
-          <Border Width="28" Height="28" CornerRadius="{DynamicResource ThemeNavCornerRadius}" Background="{DynamicResource InteractiveBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" VerticalAlignment="Center">
+          <Border Width="28" Height="28" CornerRadius="{DynamicResource ThemeNavCornerRadius}" Background="{DynamicResource LogoTileBgBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" VerticalAlignment="Center">
             <Image Width="19" Height="19" Source="avares://TuringInsight/Assets/turing-insight-logo-tray.png" HorizontalAlignment="Center" VerticalAlignment="Center" />
           </Border>
           <StackPanel Spacing="2">

@@ -93,35 +93,35 @@
       <Setter Property="Background" Value="{DynamicResource QuickActiveCpuBgBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource SharedCpuBrush}" />
       <Setter Property="BorderThickness" Value="1.5" />
-      <Setter Property="BoxShadow" Value="0 0 14 0 #4400D9FF" />
+      <Setter Property="BoxShadow" Value="{DynamicResource QuickActiveCpuShadow}" />
       <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="Border.quickCard.activeGpu">
       <Setter Property="Background" Value="{DynamicResource QuickActiveGpuBgBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource SharedGpuBrush}" />
       <Setter Property="BorderThickness" Value="1.5" />
-      <Setter Property="BoxShadow" Value="0 0 14 0 #44B66CFF" />
+      <Setter Property="BoxShadow" Value="{DynamicResource QuickActiveGpuShadow}" />
       <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="Border.quickCard.activeMem">
       <Setter Property="Background" Value="{DynamicResource QuickActiveMemBgBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource SharedMemoryBrush}" />
       <Setter Property="BorderThickness" Value="1.5" />
-      <Setter Property="BoxShadow" Value="0 0 14 0 #3D7CFF6B" />
+      <Setter Property="BoxShadow" Value="{DynamicResource QuickActiveMemShadow}" />
       <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="Border.quickCard.activeDisk">
       <Setter Property="Background" Value="{DynamicResource QuickActiveDiskBgBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource SharedDiskBrush}" />
       <Setter Property="BorderThickness" Value="1.5" />
-      <Setter Property="BoxShadow" Value="0 0 14 0 #44FF8A34" />
+      <Setter Property="BoxShadow" Value="{DynamicResource QuickActiveDiskShadow}" />
       <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="Border.quickCard.activeNet">
       <Setter Property="Background" Value="{DynamicResource QuickActiveNetBgBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource SharedNetworkBrush}" />
       <Setter Property="BorderThickness" Value="1.5" />
-      <Setter Property="BoxShadow" Value="0 0 14 0 #4466A4FF" />
+      <Setter Property="BoxShadow" Value="{DynamicResource QuickActiveNetShadow}" />
       <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="Border.memoryTopRow:pointerover">
@@ -216,13 +216,13 @@
         <!-- B: a small curved tab, flush with the screen edge instead of a square strip. -->
         <Grid x:Name="ContourTabHandle" IsVisible="False" IsHitTestVisible="False">
           <Path x:Name="ContourTabBody" Width="26" Height="80" Stretch="Fill"
-                Fill="#D80B1924" Stroke="#725F7D92" StrokeThickness="1" Opacity="0.86"
+                Fill="{DynamicResource PanelDeepBrush}" Stroke="{DynamicResource HairlineBrush}" StrokeThickness="1" Opacity="0.92"
                 Data="M26,0 C22,0 20,4 20,10 L20,17 C20,23 18,25 12,28 C3,32 1,35 1,40 C1,45 3,48 12,52 C18,55 20,57 20,63 L20,70 C20,76 22,80 26,80 Z"
                 HorizontalAlignment="Right" VerticalAlignment="Center">
             <Path.Transitions><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.16" /></Transitions></Path.Transitions>
           </Path>
           <Path x:Name="ContourTabAccent" Width="26" Height="80" Stretch="Fill"
-                Fill="Transparent" Stroke="#E052E6FF" StrokeThickness="1.8" Opacity="0.78"
+                Fill="Transparent" Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.8" Opacity="0.82"
                 Data="M20,17 C20,23 18,25 12,28 C3,32 1,35 1,40 C1,45 3,48 12,52 C18,55 20,57 20,63"
                 HorizontalAlignment="Right" VerticalAlignment="Center">
             <Path.Transitions><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.16" /></Transitions></Path.Transitions>

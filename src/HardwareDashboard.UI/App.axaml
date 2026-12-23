@@ -77,6 +77,12 @@
             <SolidColorBrush x:Key="QuickActiveMemBgBrush" Color="#122A1E" />
             <SolidColorBrush x:Key="QuickActiveDiskBgBrush" Color="#2B1C12" />
             <SolidColorBrush x:Key="QuickActiveNetBgBrush" Color="#122238" />
+            <SolidColorBrush x:Key="LogoTileBgBrush" Color="#102029" />
+            <BoxShadows x:Key="QuickActiveCpuShadow">0 0 14 0 #4400D9FF</BoxShadows>
+            <BoxShadows x:Key="QuickActiveGpuShadow">0 0 14 0 #44B66CFF</BoxShadows>
+            <BoxShadows x:Key="QuickActiveMemShadow">0 0 14 0 #3D5EF29A</BoxShadows>
+            <BoxShadows x:Key="QuickActiveDiskShadow">0 0 14 0 #44FF8A34</BoxShadows>
+            <BoxShadows x:Key="QuickActiveNetShadow">0 0 14 0 #445CA8FF</BoxShadows>
             <!-- 6-dimension ThemePack geometry & elevation defaults (LabScope) -->
             <CornerRadius x:Key="ThemeCardCornerRadius">4</CornerRadius>
             <CornerRadius x:Key="ThemeControlCornerRadius">4</CornerRadius>

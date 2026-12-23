@@ -29,6 +29,8 @@ public enum ThemeSurfaceKind
     AuroraGlass = 2,
     OledBlack = 3,
     FlatTerminal = 4,
+    LightPaperClean = 5,
+    LightAuroraGlass = 6,
 }
 
 public sealed record ThemePackDefinition(
@@ -55,7 +57,9 @@ public sealed record ThemePackDefinition(
     string? BackdropGradientStart = null,
     string? BackdropGradientEnd = null,
     string QuickPanelBlurredHex = "#FA0B1319",
-    string QuickPanelOpaqueHex = "#FC0B1319");
+    string QuickPanelOpaqueHex = "#FC0B1319",
+    bool UseRoundBarMarker = false,
+    byte AreaFillTopAlpha = 0);
 
 /// <summary>
 /// Process-wide live visual rendering state for custom Skia controls (backdrop, gauges, meters, charts)
@@ -74,6 +78,8 @@ public static class ThemeVisualState
     public static double CurrentControlCornerRadius { get; private set; } = 4d;
     public static bool CurrentIsLight { get; private set; }
     public static bool CurrentEnableGlowEffects { get; private set; } = true;
+    public static bool CurrentUseRoundBarMarker { get; private set; }
+    public static byte CurrentAreaFillTopAlpha { get; private set; }
     public static Color CurrentAccentColor { get; private set; } = Color.Parse("#00D9FF");
     public static Color CurrentHairlineColor { get; private set; } = Color.Parse("#1E3847");
     public static Color CurrentQuickPanelBlurredColor { get; private set; } = Color.Parse("#FA0B1319");
@@ -91,6 +97,8 @@ public static class ThemeVisualState
         CurrentControlCornerRadius = pack.ControlCornerRadius;
         CurrentIsLight = pack.IsLight;
         CurrentEnableGlowEffects = pack.EnableGlowEffects;
+        CurrentUseRoundBarMarker = pack.UseRoundBarMarker;
+        CurrentAreaFillTopAlpha = pack.AreaFillTopAlpha;
         CurrentAccentColor = Color.Parse(pack.SurfaceColors["AccentBrush"]);
         CurrentHairlineColor = Color.Parse(pack.SurfaceColors["HairlineBrush"]);
         CurrentQuickPanelBlurredColor = Color.Parse(pack.QuickPanelBlurredHex);
@@ -109,12 +117,12 @@ public static class ThemePackCatalog
         // A · 工业示波器 (LabScope) — sharp precision dark hardware lab with subtle micro-grid & ticked dials
         new(
             Id: "LabScope",
-            NameZh: "工业示波器",
-            NameEn: "LabScope",
-            TagZh: "精密仪器",
-            TagEn: "Instrument",
-            SummaryZh: "4px 锐角 · 示波微格 · 洁净圆环 · 渐变面积",
-            SummaryEn: "4px sharp · micro-grid · clean rings · area fill",
+            NameZh: "深海青",
+            NameEn: "Dark Cyan",
+            TagZh: "默认深色",
+            TagEn: "Default Dark",
+            SummaryZh: "4px 锐角 · 暗色网格 · 洁净圆环 · 渐变面积",
+            SummaryEn: "4px sharp · dark grid · clean rings · area fill",
             IsLight: false,
             SurfaceKind: ThemeSurfaceKind.MicroGrid,
             GaugeStyle: ThemeGaugeStyle.ClassicRing,
@@ -185,15 +193,15 @@ public static class ThemePackCatalog
             QuickPanelBlurredHex: "#F5091218",
             QuickPanelOpaqueHex: "#FC091218"),
 
-        // B · 极简磨砂浅色 (ArcticPaper) — TRUE crisp daylight porcelain Light theme
+        // B · 冷雾白 (ArcticPaper) — refined frosted cool-slate daylight theme (upgraded!)
         new(
             Id: "ArcticPaper",
-            NameZh: "极简磨砂浅色",
-            NameEn: "ArcticPaper",
-            TagZh: "亮色办公",
-            TagEn: "Light",
-            SummaryZh: "10px 柔角 · 瓷白浮卡 · 柔和阴影 · 面积填充",
-            SummaryEn: "10px soft · white cards · elevation · area fill",
+            NameZh: "冷雾白",
+            NameEn: "Mist Light",
+            TagZh: "磨砂浅色",
+            TagEn: "Frosted Light",
+            SummaryZh: "10px 柔角 · 哑光雾灰 · 护眼高对比 · 轻透面积",
+            SummaryEn: "10px soft · anti-glare mist · deep slate · airy fill",
             IsLight: true,
             SurfaceKind: ThemeSurfaceKind.PaperLight,
             GaugeStyle: ThemeGaugeStyle.ClassicRing,
@@ -207,70 +215,239 @@ public static class ThemePackCatalog
             EnableGlowEffects: false,
             SurfaceColors: new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["AppBackgroundBrush"] = "#EDF2F7",
-                ["SidebarBrush"] = "#E3EAF2",
+                ["AppBackgroundBrush"] = "#E2E8F0",
+                ["SidebarBrush"] = "#D8E0EA",
+                ["PanelBrush"] = "#F0F3F7",
+                ["PanelDeepBrush"] = "#E8EDF3",
+                ["HeaderBrush"] = "#DCE3EC",
+                ["InteractiveBrush"] = "#DAE2EC",
+                ["HairlineBrush"] = "#C5D0DE",
+                ["TextBrush"] = "#162032",
+                ["MutedBrush"] = "#415167",
+                ["DimBrush"] = "#4E5F75",
+                ["AccentBrush"] = "#1F4B99",
+                ["AccentDimBrush"] = "#D6E2F5",
+                ["ActiveTextBrush"] = "#FFFFFF",
+                ["MetricTrackBrush"] = "#DCE3EC",
+                ["ThermalTrackBrush"] = "#CED8E4",
+                ["PageAltBrush"] = "#EAEEF4",
+                ["TableHeaderBrush"] = "#E1E7EF",
+                ["InputBrush"] = "#F6F8FB",
+                ["SettingsFieldBrush"] = "#F6F8FB",
+                ["SettingsOutlineBrush"] = "#B0BECE",
+                ["SettingsHoverOutlineBrush"] = "#52647A",
+                ["SettingsForegroundBrush"] = "#162032",
+                ["SettingsPlaceholderBrush"] = "#52647A",
+                ["SubtleHoverBrush"] = "#140F172A",
+                ["PowerPillBgBrush"] = "#EFE8D8",
+                ["PowerPillBorderBrush"] = "#D2BD93",
+                ["WarningBadgeBgBrush"] = "#EFE7D6",
+                ["WarningBadgeBorderBrush"] = "#D1BA8C",
+                ["MemoryBadgeBgBrush"] = "#DDEBE5",
+                ["MemoryBadgeBorderBrush"] = "#9CC2B2",
+                ["MemoryBadgeFgBrush"] = "#155742",
+                ["TooltipBgBrush"] = "#FAF2F5F9",
+                ["QuickActiveCpuBgBrush"] = "#E3EAF6",
+                ["QuickActiveGpuBgBrush"] = "#E9E5F4",
+                ["QuickActiveMemBgBrush"] = "#DFECE6",
+                ["QuickActiveDiskBgBrush"] = "#F0E6DE",
+                ["QuickActiveNetBgBrush"] = "#E0ECF3",
+                ["LogoTileBgBrush"] = "#263548",
+            },
+            SemanticColors: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["SharedCpuBrush"] = "#1F4B99",
+                ["SharedGpuBrush"] = "#5B3E9E",
+                ["SharedMemoryBrush"] = "#14634C",
+                ["SharedDiskBrush"] = "#A34314",
+                ["SharedNetworkBrush"] = "#0E5B85",
+                ["SharedFanBrush"] = "#992E5C",
+                ["SharedPowerBrush"] = "#8C4E07",
+                ["SharedHealthyBrush"] = "#14634C",
+                ["SharedWarningBrush"] = "#8C4E07",
+                ["SharedCriticalBrush"] = "#A62630",
+                ["SuccessBrush"] = "#14634C",
+                ["WarningBrush"] = "#8C4E07",
+                ["ErrorBrush"] = "#A62630",
+            },
+            QuickPanelBlurredHex: "#F7E8EDF3",
+            QuickPanelOpaqueHex: "#FCE8EDF3",
+            UseRoundBarMarker: true,
+            AreaFillTopAlpha: 22),
+
+        // B2 · 纯白 (CloudPaper) — clean crisp daylight theme
+        new(
+            Id: "CloudPaper",
+            NameZh: "纯白",
+            NameEn: "Pure Light",
+            TagZh: "简约办公",
+            TagEn: "Clean Light",
+            SummaryZh: "10px 柔角 · 雾白无噪 · 双层柔影 · 轻透面积",
+            SummaryEn: "10px soft · pure white · dual shadow · airy fill",
+            IsLight: true,
+            SurfaceKind: ThemeSurfaceKind.LightPaperClean,
+            GaugeStyle: ThemeGaugeStyle.ClassicRing,
+            ChartStyle: ThemeChartStyle.AreaFill,
+            SegmentedBars: false,
+            CardCornerRadius: 10,
+            ControlCornerRadius: 7,
+            NavCornerRadius: 10,
+            PanelBorderWidth: 1,
+            HasCardShadow: true,
+            EnableGlowEffects: false,
+            SurfaceColors: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["AppBackgroundBrush"] = "#F6F8FB",
+                ["SidebarBrush"] = "#EEF2F7",
                 ["PanelBrush"] = "#FFFFFF",
-                ["PanelDeepBrush"] = "#F8FAFC",
-                ["HeaderBrush"] = "#E9EFF6",
-                ["InteractiveBrush"] = "#E2E8F0",
-                ["HairlineBrush"] = "#CBD5E1",
+                ["PanelDeepBrush"] = "#FAFBFD",
+                ["HeaderBrush"] = "#F2F5F9",
+                ["InteractiveBrush"] = "#E8EEF5",
+                ["HairlineBrush"] = "#E2E8F0",
                 ["TextBrush"] = "#0F172A",
                 ["MutedBrush"] = "#475569",
                 ["DimBrush"] = "#64748B",
                 ["AccentBrush"] = "#2563EB",
-                ["AccentDimBrush"] = "#DBEAFE",
+                ["AccentDimBrush"] = "#EFF6FF",
                 ["ActiveTextBrush"] = "#FFFFFF",
-                ["MetricTrackBrush"] = "#E2E8F0",
-                ["ThermalTrackBrush"] = "#D5DFEB",
-                ["PageAltBrush"] = "#F4F7FB",
-                ["TableHeaderBrush"] = "#E9EFF6",
+                ["MetricTrackBrush"] = "#EDF1F7",
+                ["ThermalTrackBrush"] = "#E2E8F0",
+                ["PageAltBrush"] = "#F8FAFC",
+                ["TableHeaderBrush"] = "#F1F5F9",
                 ["InputBrush"] = "#FFFFFF",
                 ["SettingsFieldBrush"] = "#FFFFFF",
-                ["SettingsOutlineBrush"] = "#B8C5D6",
+                ["SettingsOutlineBrush"] = "#CBD5E1",
                 ["SettingsHoverOutlineBrush"] = "#64748B",
                 ["SettingsForegroundBrush"] = "#0F172A",
                 ["SettingsPlaceholderBrush"] = "#64748B",
-                ["SubtleHoverBrush"] = "#140F172A",
-                ["PowerPillBgBrush"] = "#FEF3C7",
-                ["PowerPillBorderBrush"] = "#D97706",
-                ["WarningBadgeBgBrush"] = "#FEF3C7",
-                ["WarningBadgeBorderBrush"] = "#D97706",
-                ["MemoryBadgeBgBrush"] = "#DCFCE7",
-                ["MemoryBadgeBorderBrush"] = "#16A34A",
-                ["MemoryBadgeFgBrush"] = "#166534",
-                ["TooltipBgBrush"] = "#FAFFFFFF",
+                ["SubtleHoverBrush"] = "#0F0F172A",
+                ["PowerPillBgBrush"] = "#FFFBEB",
+                ["PowerPillBorderBrush"] = "#FCD34D",
+                ["WarningBadgeBgBrush"] = "#FFFBEB",
+                ["WarningBadgeBorderBrush"] = "#FCD34D",
+                ["MemoryBadgeBgBrush"] = "#ECFDF5",
+                ["MemoryBadgeBorderBrush"] = "#6EE7B7",
+                ["MemoryBadgeFgBrush"] = "#047857",
+                ["TooltipBgBrush"] = "#FCFFFFFF",
                 ["QuickActiveCpuBgBrush"] = "#EFF6FF",
                 ["QuickActiveGpuBgBrush"] = "#F5F3FF",
                 ["QuickActiveMemBgBrush"] = "#ECFDF5",
                 ["QuickActiveDiskBgBrush"] = "#FFF7ED",
                 ["QuickActiveNetBgBrush"] = "#F0F9FF",
+                ["LogoTileBgBrush"] = "#0F172A",
             },
             SemanticColors: new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["SharedCpuBrush"] = "#1D4ED8",
+                ["SharedCpuBrush"] = "#2563EB",
                 ["SharedGpuBrush"] = "#7C3AED",
                 ["SharedMemoryBrush"] = "#059669",
-                ["SharedDiskBrush"] = "#C2410C",
-                ["SharedNetworkBrush"] = "#0369A1",
-                ["SharedFanBrush"] = "#BE185D",
-                ["SharedPowerBrush"] = "#B45309",
-                ["SharedHealthyBrush"] = "#047857",
-                ["SharedWarningBrush"] = "#B45309",
+                ["SharedDiskBrush"] = "#EA580C",
+                ["SharedNetworkBrush"] = "#0284C7",
+                ["SharedFanBrush"] = "#DB2777",
+                ["SharedPowerBrush"] = "#D97706",
+                ["SharedHealthyBrush"] = "#059669",
+                ["SharedWarningBrush"] = "#D97706",
                 ["SharedCriticalBrush"] = "#DC2626",
-                ["SuccessBrush"] = "#047857",
-                ["WarningBrush"] = "#B45309",
+                ["SuccessBrush"] = "#059669",
+                ["WarningBrush"] = "#D97706",
                 ["ErrorBrush"] = "#DC2626",
             },
-            QuickPanelBlurredHex: "#F7F8FAFC",
-            QuickPanelOpaqueHex: "#FCF8FAFC"),
+            QuickPanelBlurredHex: "#F8F8FAFC",
+            QuickPanelOpaqueHex: "#FCF8FAFC",
+            UseRoundBarMarker: true,
+            AreaFillTopAlpha: 34),
+
+        // B3 · 冰晶磨砂 (IceGlass) — macOS translucent aurora frosted daylight glass
+        new(
+            Id: "IceGlass",
+            NameZh: "浅蓝玻璃",
+            NameEn: "Sky Glass",
+            TagZh: "通透浅色",
+            TagEn: "Airy Glass",
+            SummaryZh: "14px 圆角 · 浅彩透底 · 冰白玻璃 · 轻透面积",
+            SummaryEn: "14px round · pastel glass · frosted white · airy fill",
+            IsLight: true,
+            SurfaceKind: ThemeSurfaceKind.LightAuroraGlass,
+            GaugeStyle: ThemeGaugeStyle.ClassicRing,
+            ChartStyle: ThemeChartStyle.AreaFill,
+            SegmentedBars: false,
+            CardCornerRadius: 14,
+            ControlCornerRadius: 9,
+            NavCornerRadius: 12,
+            PanelBorderWidth: 1,
+            HasCardShadow: true,
+            EnableGlowEffects: false,
+            SurfaceColors: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["AppBackgroundBrush"] = "#EEF5FF",
+                ["SidebarBrush"] = "#B8F1F6FE",
+                ["PanelBrush"] = "#D4FFFFFF",
+                ["PanelDeepBrush"] = "#E6FFFFFF",
+                ["HeaderBrush"] = "#BCF3F6FF",
+                ["InteractiveBrush"] = "#E0E8F2FC",
+                ["HairlineBrush"] = "#CFE0F5",
+                ["TextBrush"] = "#0F172A",
+                ["MutedBrush"] = "#475569",
+                ["DimBrush"] = "#5B6B82",
+                ["AccentBrush"] = "#0284C7",
+                ["AccentDimBrush"] = "#E0F2FE",
+                ["ActiveTextBrush"] = "#FFFFFF",
+                ["MetricTrackBrush"] = "#DCE7F5",
+                ["ThermalTrackBrush"] = "#D2E0F2",
+                ["PageAltBrush"] = "#C8F5F8FF",
+                ["TableHeaderBrush"] = "#CCEBF2FC",
+                ["InputBrush"] = "#E6FFFFFF",
+                ["SettingsFieldBrush"] = "#E6FFFFFF",
+                ["SettingsOutlineBrush"] = "#BFD3EB",
+                ["SettingsHoverOutlineBrush"] = "#0284C7",
+                ["SettingsForegroundBrush"] = "#0F172A",
+                ["SettingsPlaceholderBrush"] = "#5B6B82",
+                ["SubtleHoverBrush"] = "#140284C7",
+                ["PowerPillBgBrush"] = "#FFF7ED",
+                ["PowerPillBorderBrush"] = "#FDBA74",
+                ["WarningBadgeBgBrush"] = "#FFF7ED",
+                ["WarningBadgeBorderBrush"] = "#FDBA74",
+                ["MemoryBadgeBgBrush"] = "#E6FBF7",
+                ["MemoryBadgeBorderBrush"] = "#5EEAD4",
+                ["MemoryBadgeFgBrush"] = "#0F766E",
+                ["TooltipBgBrush"] = "#F5FFFFFF",
+                ["QuickActiveCpuBgBrush"] = "#E0F2FE",
+                ["QuickActiveGpuBgBrush"] = "#F3E8FF",
+                ["QuickActiveMemBgBrush"] = "#CCFBF1",
+                ["QuickActiveDiskBgBrush"] = "#FFEDD5",
+                ["QuickActiveNetBgBrush"] = "#DBEAFE",
+                ["LogoTileBgBrush"] = "#0C2447",
+            },
+            SemanticColors: new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["SharedCpuBrush"] = "#0284C7",
+                ["SharedGpuBrush"] = "#7C3AED",
+                ["SharedMemoryBrush"] = "#0D9488",
+                ["SharedDiskBrush"] = "#EA580C",
+                ["SharedNetworkBrush"] = "#2563EB",
+                ["SharedFanBrush"] = "#DB2777",
+                ["SharedPowerBrush"] = "#C2410C",
+                ["SharedHealthyBrush"] = "#0D9488",
+                ["SharedWarningBrush"] = "#D97706",
+                ["SharedCriticalBrush"] = "#DC2626",
+                ["SuccessBrush"] = "#0D9488",
+                ["WarningBrush"] = "#D97706",
+                ["ErrorBrush"] = "#DC2626",
+            },
+            BackdropGradientStart: "#EEF5FF",
+            BackdropGradientEnd: "#ECFDF7",
+            QuickPanelBlurredHex: "#ECF4F8FF",
+            QuickPanelOpaqueHex: "#FAF4F8FF",
+            UseRoundBarMarker: true,
+            AreaFillTopAlpha: 40),
 
         // C · 液态玻璃浮层 (FrostGlass) — aurora radial glow + translucent frosted glass panels
         new(
             Id: "FrostGlass",
-            NameZh: "液态玻璃浮层",
-            NameEn: "FrostGlass",
-            TagZh: "现代毛玻璃",
-            TagEn: "Glass",
+            NameZh: "深蓝玻璃",
+            NameEn: "Night Glass",
+            TagZh: "极光暗色",
+            TagEn: "Dark Glass",
             SummaryZh: "14px 圆角 · 极光透底 · 柔光面积",
             SummaryEn: "14px round · aurora glass · soft glow",
             IsLight: false,
@@ -348,12 +525,12 @@ public static class ThemePackCatalog
         // D · 航天仪表舱 (AeroHUD) — pure OLED pitch-black tactical cockpit with amber reticle brackets
         new(
             Id: "AeroHUD",
-            NameZh: "航天仪表舱",
-            NameEn: "AeroHUD",
-            TagZh: "OLED 战术",
-            TagEn: "OLED HUD",
-            SummaryZh: "2px 切角 · 准星边框 · 虚线环 · LED 阶梯波",
-            SummaryEn: "2px angular · HUD reticles · dashed · LED steps",
+            NameZh: "曜石黑",
+            NameEn: "OLED Amber",
+            TagZh: "纯黑高对比",
+            TagEn: "Pure Black",
+            SummaryZh: "2px 锐角 · 纯黑底色 · 虚线圆环 · 分段阶梯波",
+            SummaryEn: "2px angular · OLED black · dashed · LED steps",
             IsLight: false,
             SurfaceKind: ThemeSurfaceKind.OledBlack,
             GaugeStyle: ThemeGaugeStyle.DashedHudRing,
@@ -427,10 +604,10 @@ public static class ThemePackCatalog
         // E · 终端极客 (MonoTerm) — 0px square calm phosphor-green engineering TUI with dot-matrix
         new(
             Id: "MonoTerm",
-            NameZh: "终端极客",
-            NameEn: "MonoTerm",
-            TagZh: "零干扰 TUI",
-            TagEn: "Minimal",
+            NameZh: "极简灰",
+            NameEn: "Terminal",
+            TagZh: "直角素色",
+            TagEn: "Minimal Flat",
             SummaryZh: "0px 直角 · 点阵底纹 · 方块格 · 素色阶梯波",
             SummaryEn: "0px square · dot-matrix · blocks · calm TUI",
             IsLight: false,
@@ -506,7 +683,7 @@ public static class ThemePackCatalog
 
     public static string NormalizeId(string? rawId) => rawId switch
     {
-        "LabScope" or "ArcticPaper" or "FrostGlass" or "AeroHUD" or "MonoTerm" => rawId,
+        "LabScope" or "ArcticPaper" or "CloudPaper" or "IceGlass" or "FrostGlass" or "AeroHUD" or "MonoTerm" => rawId,
         "Cyan" => "LabScope",
         "Midnight" => "FrostGlass",
         "Violet" => "AeroHUD",
@@ -573,6 +750,12 @@ public static class ThemePackCatalog
         SetBrush("FrameBrush", pack.IsLight ? "#0F172A" : "#F4F7FB", windowResources, app?.Resources);
         SetBrush("NoDataBrush", pack.IsLight ? "#64748B" : "#718590", windowResources, app?.Resources);
 
+        // Ensure LogoTileBgBrush defaults gracefully to InteractiveBrush on dark themes that omit it
+        if (!pack.SurfaceColors.ContainsKey("LogoTileBgBrush"))
+        {
+            SetBrush("LogoTileBgBrush", pack.SurfaceColors["InteractiveBrush"], windowResources, app?.Resources);
+        }
+
         // Apply geometry & elevation tokens
         SetObject("ThemeCardCornerRadius", new CornerRadius(pack.CardCornerRadius), windowResources, app?.Resources);
         SetObject("ThemeControlCornerRadius", new CornerRadius(pack.ControlCornerRadius), windowResources, app?.Resources);
@@ -580,15 +763,48 @@ public static class ThemePackCatalog
         SetObject("ThemePanelBorderThickness", new Thickness(pack.PanelBorderWidth), windowResources, app?.Resources);
         SetObject("ThemeCardShadow",
             pack.HasCardShadow
-                ? (pack.IsLight
-                    ? BoxShadows.Parse("0 2 10 0 #140F172A, 0 1 2 0 #0C0F172A")
-                    : BoxShadows.Parse("0 6 24 0 #48000000"))
+                ? pack.SurfaceKind switch
+                {
+                    ThemeSurfaceKind.PaperLight => BoxShadows.Parse("0 1 2 0 #100F172A, 0 6 16 0 #0A0F172A"),
+                    ThemeSurfaceKind.LightPaperClean => BoxShadows.Parse("0 1 3 0 #0D0F172A, 0 8 24 0 #0A0F172A"),
+                    ThemeSurfaceKind.LightAuroraGlass => BoxShadows.Parse("0 2 8 0 #121E3A8A, 0 10 28 0 #121E3A8A"),
+                    _ => pack.IsLight
+                        ? BoxShadows.Parse("0 2 10 0 #140F172A, 0 1 2 0 #0C0F172A")
+                        : BoxShadows.Parse("0 6 24 0 #48000000"),
+                }
                 : default(BoxShadows),
             windowResources,
             app?.Resources);
 
+        // QuickOverview active card shadows: subtle neutral elevation on Light themes (no neon cyan leak!)
+        SetQuickActiveShadow("QuickActiveCpuShadow", sem["SharedCpuBrush"], pack, windowResources, app?.Resources);
+        SetQuickActiveShadow("QuickActiveGpuShadow", sem["SharedGpuBrush"], pack, windowResources, app?.Resources);
+        SetQuickActiveShadow("QuickActiveMemShadow", sem["SharedMemoryBrush"], pack, windowResources, app?.Resources);
+        SetQuickActiveShadow("QuickActiveDiskShadow", sem["SharedDiskBrush"], pack, windowResources, app?.Resources);
+        SetQuickActiveShadow("QuickActiveNetShadow", sem["SharedNetworkBrush"], pack, windowResources, app?.Resources);
+
         ThemeVisualState.Apply(pack);
         return pack;
+    }
+
+    private static void SetQuickActiveShadow(string key, string colorHex, ThemePackDefinition pack, IResourceDictionary? windowRes, IResourceDictionary? appRes)
+    {
+        BoxShadows shadow;
+        if (pack.IsLight)
+        {
+            var c = Color.Parse(colorHex);
+            shadow = BoxShadows.Parse($"0 2 10 0 #1C{c.R:X2}{c.G:X2}{c.B:X2}");
+        }
+        else if (pack.EnableGlowEffects)
+        {
+            var c = Color.Parse(colorHex);
+            shadow = BoxShadows.Parse($"0 0 14 0 #44{c.R:X2}{c.G:X2}{c.B:X2}");
+        }
+        else
+        {
+            shadow = default;
+        }
+        SetObject(key, shadow, windowRes, appRes);
     }
 
     private static void SetBrush(string key, string hex, IResourceDictionary? windowRes, IResourceDictionary? appRes)

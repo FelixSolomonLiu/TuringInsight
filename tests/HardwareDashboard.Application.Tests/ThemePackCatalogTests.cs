@@ -11,11 +11,19 @@ public sealed class ThemePackCatalogTests
     public void Catalog_ContainsFiveDistinctDesignLanguages()
     {
         var all = ThemePackCatalog.All;
-        Assert.Equal(5, all.Count);
-        Assert.Equal(["LabScope", "ArcticPaper", "FrostGlass", "AeroHUD", "MonoTerm"], all.Select(t => t.Id).ToArray());
+        Assert.Equal(7, all.Count);
+        Assert.Equal(["LabScope", "ArcticPaper", "CloudPaper", "IceGlass", "FrostGlass", "AeroHUD", "MonoTerm"], all.Select(t => t.Id).ToArray());
 
-        // True light theme exists with dark ink; OLED theme is pitch black; MonoTerm is 0px square.
+        // Three distinct light themes exist: legacy ArcticPaper + CloudPaper (Linear) + IceGlass (macOS frost).
         Assert.True(ThemePackCatalog.Get("ArcticPaper").IsLight);
+        Assert.True(ThemePackCatalog.Get("CloudPaper").IsLight);
+        Assert.True(ThemePackCatalog.Get("IceGlass").IsLight);
+        Assert.True(ThemePackCatalog.Get("CloudPaper").UseRoundBarMarker);
+        Assert.True(ThemePackCatalog.Get("IceGlass").UseRoundBarMarker);
+        Assert.Equal((byte)34, ThemePackCatalog.Get("CloudPaper").AreaFillTopAlpha);
+        Assert.Equal((byte)40, ThemePackCatalog.Get("IceGlass").AreaFillTopAlpha);
+        Assert.Equal("#0F172A", ThemePackCatalog.Get("CloudPaper").SurfaceColors["LogoTileBgBrush"]);
+        Assert.Equal("#0C2447", ThemePackCatalog.Get("IceGlass").SurfaceColors["LogoTileBgBrush"]);
         Assert.Equal("#000000", ThemePackCatalog.Get("AeroHUD").SurfaceColors["AppBackgroundBrush"]);
         Assert.Equal(0d, ThemePackCatalog.Get("MonoTerm").CardCornerRadius);
         Assert.True(ThemePackCatalog.Get("AeroHUD").SegmentedBars);
@@ -32,6 +40,8 @@ public sealed class ThemePackCatalogTests
     [InlineData("Midnight", "FrostGlass")]
     [InlineData("Violet", "AeroHUD")]
     [InlineData("ArcticPaper", "ArcticPaper")]
+    [InlineData("CloudPaper", "CloudPaper")]
+    [InlineData("IceGlass", "IceGlass")]
     [InlineData("MonoTerm", "MonoTerm")]
     [InlineData("UnknownTheme", "LabScope")]
     [InlineData(null, "LabScope")]

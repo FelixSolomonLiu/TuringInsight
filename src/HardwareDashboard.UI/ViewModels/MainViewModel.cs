@@ -1966,6 +1966,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public bool IsLabScopeTheme => ThemePackCatalog.NormalizeId(SelectedTheme) == "LabScope";
     public bool IsArcticPaperTheme => ThemePackCatalog.NormalizeId(SelectedTheme) == "ArcticPaper";
+    public bool IsCloudPaperTheme => ThemePackCatalog.NormalizeId(SelectedTheme) == "CloudPaper";
+    public bool IsIceGlassTheme => ThemePackCatalog.NormalizeId(SelectedTheme) == "IceGlass";
     public bool IsFrostGlassTheme => ThemePackCatalog.NormalizeId(SelectedTheme) == "FrostGlass";
     public bool IsAeroHudTheme => ThemePackCatalog.NormalizeId(SelectedTheme) == "AeroHUD";
     public bool IsMonoTermTheme => ThemePackCatalog.NormalizeId(SelectedTheme) == "MonoTerm";
@@ -2629,12 +2631,16 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     {
         OnPropertyChanged(nameof(IsLabScopeTheme));
         OnPropertyChanged(nameof(IsArcticPaperTheme));
+        OnPropertyChanged(nameof(IsCloudPaperTheme));
+        OnPropertyChanged(nameof(IsIceGlassTheme));
         OnPropertyChanged(nameof(IsFrostGlassTheme));
         OnPropertyChanged(nameof(IsAeroHudTheme));
         OnPropertyChanged(nameof(IsMonoTermTheme));
         OnPropertyChanged(nameof(ThemePackCards));
         OnPropertyChanged(nameof(AboutActiveThemeText));
         OnPropertyChanged(nameof(TaskbarNetworkLabelText));
+        OnPropertyChanged(nameof(QuickOverviewMemoryRingBrush));
+        OnPropertyChanged(nameof(QuickOverviewDetailAccentBrush));
     }
 
     partial void OnSelectedMetricMotionProfileChanged(string value)
@@ -2930,6 +2936,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(ThemePackCards));
         OnPropertyChanged(nameof(AboutActiveThemeText));
         OnPropertyChanged(nameof(TaskbarNetworkLabelText));
+        OnPropertyChanged(nameof(QuickOverviewMemoryRingBrush));
+        OnPropertyChanged(nameof(QuickOverviewDetailAccentBrush));
         NotifyGameHudPresentation();
         NotifyInsightsProperties();
         RelocalizeAlerts();
