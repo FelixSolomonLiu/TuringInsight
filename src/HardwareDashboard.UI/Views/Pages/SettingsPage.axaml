@@ -264,6 +264,25 @@
                             </WrapPanel>
                         </controls:SettingsRowPanel></Border>
                         <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1"><controls:SettingsRowPanel StackDescription="True" Classes="preference-row">
+                            <TextBlock Text="{Binding Text[QuickOverviewTrendSizeSetting]}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[QuickOverviewTrendSizeDescription]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                            <WrapPanel Grid.Column="2">
+                                <Button Content="{Binding Text[QuickOverviewTrendSizeSmall]}" Classes="profile" Classes.active="{Binding IsQuickOverviewTrendSizeSmall}" Command="{Binding SelectQuickOverviewTrendHeightPresetCommand}" CommandParameter="Small" Margin="0,0,6,4" />
+                                <Button Content="{Binding Text[QuickOverviewTrendSizeMedium]}" Classes="profile" Classes.active="{Binding IsQuickOverviewTrendSizeMedium}" Command="{Binding SelectQuickOverviewTrendHeightPresetCommand}" CommandParameter="Medium" Margin="0,0,6,4" />
+                                <Button Content="{Binding Text[QuickOverviewTrendSizeLarge]}" Classes="profile" Classes.active="{Binding IsQuickOverviewTrendSizeLarge}" Command="{Binding SelectQuickOverviewTrendHeightPresetCommand}" CommandParameter="Large" Margin="0,0,10,4" />
+                                <CheckBox Classes="settings-check" Content="{Binding Text[QuickOverviewTrendDefaultExpanded]}" IsChecked="{Binding QuickOverviewTrendExpanded, Mode=TwoWay}" Margin="0,0,0,4" />
+                            </WrapPanel>
+                        </controls:SettingsRowPanel></Border>
+                        <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1"><controls:SettingsRowPanel StackDescription="True" Classes="preference-row">
+                            <TextBlock Text="{Binding Text[QuickOverviewEnergyScope]}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            <TextBlock Grid.Column="1" Text="{Binding Text[QuickOverviewEnergyScopeDescription]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                            <WrapPanel Grid.Column="2">
+                                <Button Content="{Binding Text[QuickOverviewEnergyScopeSession]}" Classes="profile" Classes.active="{Binding IsQuickOverviewEnergySession}" Command="{Binding SelectQuickOverviewEnergyTrackingScopeCommand}" CommandParameter="Session" Margin="0,0,6,4" />
+                                <Button Content="{Binding Text[QuickOverviewEnergyScopeDaily]}" Classes="profile" Classes.active="{Binding IsQuickOverviewEnergyDaily}" Command="{Binding SelectQuickOverviewEnergyTrackingScopeCommand}" CommandParameter="Daily" Margin="0,0,6,4" />
+                                <Button Content="{Binding Text[QuickOverviewEnergyResetDaily]}" Classes="profile" IsVisible="{Binding IsQuickOverviewEnergyDaily}" Command="{Binding ResetQuickOverviewDailyEnergyCommand}" Margin="0,0,0,4" />
+                            </WrapPanel>
+                        </controls:SettingsRowPanel></Border>
+                        <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1"><controls:SettingsRowPanel StackDescription="True" Classes="preference-row">
                             <TextBlock Text="{Binding Text[QuickOverviewMemoryTopSetting]}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
                             <TextBlock Grid.Column="1" Text="{Binding Text[QuickOverviewMemoryTopSettingDescription]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                             <ToggleSwitch Grid.Column="2" IsChecked="{Binding QuickOverviewShowMemoryTopProcesses, Mode=TwoWay}" OnContent="" OffContent="" AutomationProperties.Name="{Binding Text[QuickOverviewMemoryTopSetting]}" />
@@ -286,6 +305,15 @@
                                 <Button Content="{Binding Text[QuickOverviewMemoryTopPrivateBytes]}" Classes="profile" Classes.active="{Binding IsQuickOverviewMemoryPrivateBytes}" Command="{Binding SelectQuickOverviewMemoryTopProcessMetricCommand}" CommandParameter="PrivateBytes" Margin="0,0,10,4" />
                                 <CheckBox Classes="settings-check" Content="{Binding Text[QuickOverviewMemoryTopGroupByName]}" IsChecked="{Binding QuickOverviewGroupMemoryTopProcessesByName, Mode=TwoWay}" Margin="0,0,10,4" />
                                 <CheckBox Classes="settings-check" Content="{Binding Text[QuickOverviewMemoryTopDefaultExpanded]}" IsChecked="{Binding QuickOverviewMemoryTopProcessesExpanded, Mode=TwoWay}" Margin="0,0,0,4" />
+                            </WrapPanel>
+                        </controls:SettingsRowPanel></Border>
+                        <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" IsVisible="{Binding QuickOverviewShowMemoryTopProcesses}"><controls:SettingsRowPanel StackDescription="True" Classes="preference-row">
+                            <TextBlock Text="{Binding Text[QuickOverviewMemoryBarScale]}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" />
+                            <Border IsVisible="False" />
+                            <WrapPanel Grid.Column="2">
+                                <Button Content="{Binding Text[QuickOverviewMemoryBarUsed]}" Classes="profile" Classes.active="{Binding IsQuickOverviewMemoryBarUsedShare}" Command="{Binding SelectQuickOverviewMemoryTopProcessBarScaleCommand}" CommandParameter="UsedShare" Margin="0,0,6,4" />
+                                <Button Content="{Binding Text[QuickOverviewMemoryBarTotal]}" Classes="profile" Classes.active="{Binding IsQuickOverviewMemoryBarTotalShare}" Command="{Binding SelectQuickOverviewMemoryTopProcessBarScaleCommand}" CommandParameter="TotalShare" Margin="0,0,6,4" />
+                                <Button Content="{Binding Text[QuickOverviewMemoryBarRelative]}" Classes="profile" Classes.active="{Binding IsQuickOverviewMemoryBarRelativeTop1}" Command="{Binding SelectQuickOverviewMemoryTopProcessBarScaleCommand}" CommandParameter="RelativeTop1" Margin="0,0,0,4" />
                             </WrapPanel>
                         </controls:SettingsRowPanel></Border>
                     </StackPanel>

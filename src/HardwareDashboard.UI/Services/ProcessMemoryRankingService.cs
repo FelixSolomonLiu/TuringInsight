@@ -19,7 +19,8 @@ public sealed record RankedMemoryProcess(
     int PrimaryProcessId,
     ulong Bytes,
     double PercentOfTotal,
-    string DetailSummary);
+    string DetailSummary,
+    string? ExecutablePath = null);
 
 /// <summary>
 /// Fast, low-allocation Windows process memory snapshot reader using Toolhelp32 +
@@ -44,7 +45,21 @@ public static class ProcessMemoryRankingService
         }
 
         var samples = EnumerateWindowsProcessMemory();
-        return RankSnapshots(samples, totalPhysicalBytes, topCount, groupByName, usePrivateBytes);
+        var ranked = RankSnapshots(samples, totalPhysicalBytes, topCount, groupByName, usePrivateBytes);
+        if (ranked.Count == 0)
+        {
+            return ranked;
+        }
+
+        // Resolve executable paths strictly for the winning Top N entries.
+        var enriched = new RankedMemoryProcess[ranked.Count];
+        for (var i = 0; i < ranked.Count; i++)
+        {
+            var item = ranked[i];
+            enriched[i] = item with { ExecutablePath = TryGetProcessExecutablePath((uint)item.PrimaryProcessId) };
+        }
+
+        return enriched;
     }
 
     public static IReadOnlyList<RankedMemoryProcess> RankSnapshots(
@@ -286,6 +301,36 @@ public static class ProcessMemoryRankingService
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool K32GetProcessMemoryInfo(IntPtr hProcess, out ProcessMemoryCountersEx ppsmemCounters, uint cb);
+
+    private static string? TryGetProcessExecutablePath(uint processId)
+    {
+        var handle = OpenProcess(ProcessQueryLimitedInformation, false, processId);
+        if (handle == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        try
+        {
+            var buffer = new char[1024];
+            var size = (uint)buffer.Length;
+            return QueryFullProcessImageNameW(handle, 0, buffer, ref size) && size > 0
+                ? new string(buffer, 0, (int)size)
+                : null;
+        }
+        finally
+        {
+            CloseHandle(handle);
+        }
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryFullProcessImageNameW(
+        IntPtr hProcess,
+        uint dwFlags,
+        [Out] char[] lpExeName,
+        ref uint lpdwSize);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

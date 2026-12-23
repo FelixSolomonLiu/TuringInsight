@@ -2,6 +2,7 @@
 
 using System.Collections.ObjectModel;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using HardwareDashboard.Overlay.Controls;
@@ -18,18 +19,41 @@ public sealed partial class QuickOverviewMemoryProcessItemViewModel : Observable
     [ObservableProperty] private double _percentValue;
     [ObservableProperty] private string _detailTooltip = string.Empty;
     [ObservableProperty] private IBrush _barBrush = Brush.Parse("#7CFF6B");
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasIcon))]
+    [NotifyPropertyChangedFor(nameof(HasNoIcon))]
+    private Bitmap? _icon;
 
-    public void UpdateFrom(RankedMemoryProcess ranked, double barMaxPercent, IBrush accentBrush)
+    public bool HasIcon => Icon is not null;
+    public bool HasNoIcon => Icon is null;
+
+    public void UpdateFrom(
+        RankedMemoryProcess ranked,
+        double barMaxPercent,
+        double usedMemoryBytes,
+        string barScaleMode,
+        IBrush accentBrush,
+        Bitmap? icon)
     {
         Rank = ranked.Rank;
         DisplayName = ranked.DisplayName;
         SizeText = ProcessMemoryRankingService.FormatCompactBytes(ranked.Bytes);
         PercentText = $"{ranked.PercentOfTotal:0.0}%";
-        PercentValue = barMaxPercent > 0d
-            ? Math.Clamp(ranked.PercentOfTotal / barMaxPercent * 100d, 4d, 100d)
-            : Math.Clamp(ranked.PercentOfTotal, 0d, 100d);
-        DetailTooltip = ranked.DetailSummary;
+        PercentValue = barScaleMode switch
+        {
+            "TotalShare" => Math.Clamp(ranked.PercentOfTotal, 1.5d, 100d),
+            "RelativeTop1" => barMaxPercent > 0d
+                ? Math.Clamp(ranked.PercentOfTotal / barMaxPercent * 92d, 3d, 92d)
+                : Math.Clamp(ranked.PercentOfTotal, 0d, 92d),
+            _ => usedMemoryBytes > 0d
+                ? Math.Clamp(ranked.Bytes / usedMemoryBytes * 100d, 2d, 100d)
+                : Math.Clamp(ranked.PercentOfTotal, 1.5d, 100d),
+        };
+        DetailTooltip = string.IsNullOrWhiteSpace(ranked.ExecutablePath)
+            ? ranked.DetailSummary
+            : $"{ranked.DetailSummary}\n{ranked.ExecutablePath}";
         BarBrush = accentBrush;
+        Icon = icon;
     }
 }
 
@@ -56,6 +80,8 @@ public partial class MainViewModel
     [ObservableProperty] private bool _quickOverviewHotkeyRegistered = true;
     [ObservableProperty] private string _quickOverviewLayout = "Compact";
     [ObservableProperty] private bool _quickOverviewShowExtraMetrics = true;
+    private readonly QuickOverviewEnergyTracker _quickOverviewEnergyTracker = new(QuickOverviewEnergyTracker.DefaultDailyFilePath);
+    private QuickOverviewEnergySnapshot _quickOverviewEnergySnapshot = new(null, null, null, 0d, 0d, 0d, 0d, DateOnly.FromDateTime(DateTime.Now));
     private ObservableCollection<QuickOverviewMemoryProcessItemViewModel>? _quickOverviewMemoryTopProcesses;
     private int _memoryTopScanGate;
 
@@ -65,6 +91,10 @@ public partial class MainViewModel
     [ObservableProperty] private int _quickOverviewMemoryTopProcessCount = 5;
     [ObservableProperty] private bool _quickOverviewGroupMemoryTopProcessesByName = true;
     [ObservableProperty] private string _quickOverviewMemoryTopProcessMetric = "WorkingSet";
+    [ObservableProperty] private string _quickOverviewMemoryTopProcessBarScale = "UsedShare";
+    [ObservableProperty] private bool _quickOverviewTrendExpanded = true;
+    [ObservableProperty] private double _quickOverviewTrendHeight = 186d;
+    [ObservableProperty] private string _quickOverviewEnergyTrackingScope = "Session";
 
     public ObservableCollection<QuickOverviewMemoryProcessItemViewModel> QuickOverviewMemoryTopProcesses =>
         _quickOverviewMemoryTopProcesses ??= [];
@@ -79,18 +109,64 @@ public partial class MainViewModel
     public int QuickOverviewMiddleRow => IsQuickOverviewTrendFirst ? 2 : 1;
     public int QuickOverviewBottomRow => IsQuickOverviewTrendFirst ? 3 : 2;
     public int QuickOverviewTrendRow => IsQuickOverviewTrendFirst ? 1 : 3;
-    public double QuickOverviewPrimaryCardHeight => 154d;
-    public double QuickOverviewMiddleCardHeight => 140d;
-    public double QuickOverviewBottomCardHeight => 104d;
-    public double QuickOverviewTrendCardHeight => IsQuickOverviewTrendFirst ? 236d : 190d;
+    public double QuickOverviewPrimaryCardHeight => 90d;
+    public double QuickOverviewMiddleCardHeight => 90d;
+    public double QuickOverviewBottomCardHeight => 86d;
+    public double QuickOverviewTrendCardHeight => QuickOverviewTrendExpanded
+        ? Math.Clamp(Math.Round(QuickOverviewTrendHeight), 120d, 340d)
+        : 38d;
+    public string QuickOverviewTrendChevronText => QuickOverviewTrendExpanded ? "▾" : "▸";
+    public bool IsQuickOverviewTrendSizeSmall => Math.Abs(QuickOverviewTrendHeight - 136d) < 12d;
+    public bool IsQuickOverviewTrendSizeMedium => Math.Abs(QuickOverviewTrendHeight - 186d) < 18d;
+    public bool IsQuickOverviewTrendSizeLarge => Math.Abs(QuickOverviewTrendHeight - 260d) < 20d;
+    public string QuickOverviewTrendSummaryCpuText => $"CPU {CpuGaugeValueText}";
+    public string QuickOverviewTrendSummaryGpuText => $"GPU {GpuGaugeValueText}";
+    public string QuickOverviewTrendSummaryMemText => $"{Text.Get("QuickShortMemCard")} {MemoryUsageText}";
+    public string QuickOverviewTrendSummaryDiskText => $"{Text.Get("QuickShortDiskCard")} {StorageActiveText}";
     public double QuickOverviewMemoryTopCardHeight => !QuickOverviewShowMemoryTopProcesses
         ? 0d
         : QuickOverviewMemoryTopProcessesExpanded
-            ? 46d + Math.Clamp(QuickOverviewMemoryTopProcessCount, 3, 10) * 26d + 14d
-            : 44d;
+            ? 42d + Math.Clamp(QuickOverviewMemoryTopProcessCount, 3, 10) * 23d + 14d
+            : 40d;
     public double QuickOverviewExpandedHeight =>
-        (IsQuickOverviewTrendFirst ? 768d : 742d) +
+        388d + QuickOverviewTrendCardHeight +
         (QuickOverviewShowMemoryTopProcesses ? QuickOverviewMemoryTopCardHeight + 10d : 0d);
+    public bool IsQuickOverviewMemoryBarUsedShare => QuickOverviewMemoryTopProcessBarScale is not ("TotalShare" or "RelativeTop1");
+    public bool IsQuickOverviewMemoryBarTotalShare => QuickOverviewMemoryTopProcessBarScale == "TotalShare";
+    public bool IsQuickOverviewMemoryBarRelativeTop1 => QuickOverviewMemoryTopProcessBarScale == "RelativeTop1";
+    public string QuickOverviewMemoryTopBarScaleBadgeText => QuickOverviewMemoryTopProcessBarScale switch
+    {
+        "TotalShare" => Text.Get("QuickOverviewMemoryBarTotalShort"),
+        "RelativeTop1" => Text.Get("QuickOverviewMemoryBarRelativeShort"),
+        _ => Text.Get("QuickOverviewMemoryBarUsedShort"),
+    };
+    public bool IsQuickOverviewEnergySession => QuickOverviewEnergyTrackingScope != "Daily";
+    public bool IsQuickOverviewEnergyDaily => QuickOverviewEnergyTrackingScope == "Daily";
+    public string QuickOverviewTotalPowerText => QuickOverviewEnergyTracker.FormatWatts(_quickOverviewEnergySnapshot.TotalWatts);
+    public string QuickOverviewEnergyText => QuickOverviewEnergyTracker.FormatEnergy(
+        IsQuickOverviewEnergyDaily
+            ? _quickOverviewEnergySnapshot.DailyWattHours
+            : _quickOverviewEnergySnapshot.SessionWattHours);
+    public string QuickOverviewPowerEnergyTooltipText
+    {
+        get
+        {
+            var snap = _quickOverviewEnergySnapshot;
+            var cpu = snap.CpuWatts is { } c ? $"{c:0.0} W" : Text.Get("QuickOverviewNotRead");
+            var gpu = snap.GpuWatts is { } g ? $"{g:0.0} W" : Text.Get("QuickOverviewNotRead");
+            var total = snap.TotalWatts is { } t ? $"{t:0.0} W" : "-- W";
+            var wh = IsQuickOverviewEnergyDaily ? snap.DailyWattHours : snap.SessionWattHours;
+            var elapsed = IsQuickOverviewEnergyDaily ? snap.DailyElapsedSeconds : snap.SessionElapsedSeconds;
+            var minutes = Math.Max(0, (int)(elapsed / 60d));
+            var cost = wh / 1000d * QuickOverviewEnergyTracker.ReferenceYuanPerKwh;
+            var scopeLabel = IsQuickOverviewEnergyDaily
+                ? Text.Get("QuickOverviewEnergyScopeDaily")
+                : Text.Get("QuickOverviewEnergyScopeSession");
+            return IsEnglishLanguage
+                ? $"CPU Package: {cpu}\nGPU Board: {gpu}\nCore Total: {total} (excludes motherboard/RAM/SSD/PSU loss)\n{scopeLabel}: {QuickOverviewEnergyTracker.FormatEnergy(wh)} ({minutes} min)\nEst. cost @ ¥{QuickOverviewEnergyTracker.ReferenceYuanPerKwh:0.00}/kWh: ¥{cost:0.000}"
+                : $"CPU 封装功耗：{cpu}\nGPU 板卡功耗：{gpu}\n核心合计：{total}（不含主板/内存/硬盘/电源损耗）\n{scopeLabel}：{QuickOverviewEnergyTracker.FormatEnergy(wh)}（已统计 {minutes} 分钟）\n参考电费（按 ¥{QuickOverviewEnergyTracker.ReferenceYuanPerKwh:0.00}/kWh）：¥{cost:0.000}";
+        }
+    }
     public string QuickOverviewMemoryTopBadgeText => $"Top {QuickOverviewMemoryTopProcessCount}";
     public string QuickOverviewMemoryTopChevronText => QuickOverviewMemoryTopProcessesExpanded ? "▾" : "▸";
     public string QuickOverviewMemoryTopSummaryText => IsCurrentReading(MemoryUsedBytesSensorId) && IsCurrentReading(MemoryTotalBytesSensorId)
@@ -119,7 +195,10 @@ public partial class MainViewModel
         : IsEnglishLanguage ? "N/A" : "未暴露";
 
     public string QuickOverviewGpuMemoryText =>
-        GpuMemoryCompactText.Replace(" / ", "/", StringComparison.Ordinal);
+        GpuMemoryCompactText
+            .Replace(" / ", "/", StringComparison.Ordinal)
+            .Replace(" GiB", "G", StringComparison.Ordinal)
+            .Replace(".0G", "G", StringComparison.Ordinal);
 
     public string QuickOverviewMemoryCapacityText =>
         MemoryCapacityUsageText.Replace(" / ", "/", StringComparison.Ordinal);
@@ -307,11 +386,16 @@ public partial class MainViewModel
             QuickOverviewMemoryTopProcessCount = preferences.MemoryTopProcessCount;
             QuickOverviewGroupMemoryTopProcessesByName = preferences.GroupMemoryTopProcessesByName;
             QuickOverviewMemoryTopProcessMetric = preferences.MemoryTopProcessMetric;
+            QuickOverviewMemoryTopProcessBarScale = preferences.MemoryTopProcessBarScale;
+            QuickOverviewTrendExpanded = preferences.TrendExpanded;
+            QuickOverviewTrendHeight = preferences.TrendHeight;
+            QuickOverviewEnergyTrackingScope = preferences.EnergyTrackingScope;
         }
         finally
         {
             _initializingQuickOverview = false;
         }
+        _quickOverviewEnergySnapshot = _quickOverviewEnergyTracker.GetSnapshot();
     }
 
     private QuickOverviewPreferences CaptureQuickOverviewPreferences() => new(
@@ -332,7 +416,11 @@ public partial class MainViewModel
         QuickOverviewMemoryTopProcessesExpanded,
         QuickOverviewMemoryTopProcessCount,
         QuickOverviewGroupMemoryTopProcessesByName,
-        QuickOverviewMemoryTopProcessMetric);
+        QuickOverviewMemoryTopProcessMetric,
+        QuickOverviewTrendExpanded,
+        QuickOverviewTrendHeight,
+        QuickOverviewMemoryTopProcessBarScale,
+        QuickOverviewEnergyTrackingScope);
 
     public string QuickOverviewHoverDelayText => QuickOverviewHoverDelayMilliseconds switch
     {
@@ -435,6 +523,62 @@ public partial class MainViewModel
     }
 
     [RelayCommand]
+    private void SelectQuickOverviewMemoryTopProcessBarScale(string? scale)
+    {
+        QuickOverviewMemoryTopProcessBarScale = scale is "TotalShare" or "RelativeTop1" ? scale : "UsedShare";
+        if (QuickOverviewMemoryTopProcessesExpanded)
+        {
+            RefreshQuickOverviewMemoryTopProcesses();
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleQuickOverviewTrendExpanded() =>
+        QuickOverviewTrendExpanded = !QuickOverviewTrendExpanded;
+
+    [RelayCommand]
+    private void SelectQuickOverviewTrendHeightPreset(string? preset)
+    {
+        QuickOverviewTrendHeight = preset switch
+        {
+            "Small" => 136d,
+            "Large" => 260d,
+            _ => 186d,
+        };
+        if (!QuickOverviewTrendExpanded)
+        {
+            QuickOverviewTrendExpanded = true;
+        }
+    }
+
+    [RelayCommand]
+    private void SelectQuickOverviewEnergyTrackingScope(string? scope) =>
+        QuickOverviewEnergyTrackingScope = scope == "Daily" ? "Daily" : "Session";
+
+    [RelayCommand]
+    private void ResetQuickOverviewDailyEnergy()
+    {
+        _quickOverviewEnergyTracker.ResetDaily();
+        _quickOverviewEnergySnapshot = _quickOverviewEnergyTracker.GetSnapshot();
+        NotifyQuickOverviewPowerEnergy();
+    }
+
+    private void RecordQuickOverviewEnergySample(DateTimeOffset capturedAt, double? cpuWatts, double? gpuWatts)
+    {
+        _quickOverviewEnergySnapshot = _quickOverviewEnergyTracker.RecordSample(capturedAt, cpuWatts, gpuWatts);
+        NotifyQuickOverviewPowerEnergy();
+    }
+
+    private void NotifyQuickOverviewPowerEnergy()
+    {
+        OnPropertyChanged(nameof(QuickOverviewTotalPowerText));
+        OnPropertyChanged(nameof(QuickOverviewEnergyText));
+        OnPropertyChanged(nameof(QuickOverviewPowerEnergyTooltipText));
+    }
+
+    private void FlushQuickOverviewEnergyTracker() => _quickOverviewEnergyTracker.FlushDaily();
+
+    [RelayCommand]
     public void RefreshQuickOverviewMemoryTopProcesses()
     {
         if (!QuickOverviewShowMemoryTopProcesses || !QuickOverviewMemoryTopProcessesExpanded)
@@ -448,6 +592,8 @@ public partial class MainViewModel
         }
 
         var totalBytes = MemoryTotalBytes > 0 ? ToByteCount(MemoryTotalBytes) : 0UL;
+        var usedBytes = MemoryUsedBytes > 0 ? MemoryUsedBytes : 0d;
+        var barScaleMode = QuickOverviewMemoryTopProcessBarScale;
         var count = QuickOverviewMemoryTopProcessCount;
         var groupByName = QuickOverviewGroupMemoryTopProcessesByName;
         var usePrivate = QuickOverviewMemoryTopProcessMetric == "PrivateBytes";
@@ -462,6 +608,11 @@ public partial class MainViewModel
                     count,
                     groupByName,
                     usePrivate);
+                var icons = new Avalonia.Media.Imaging.Bitmap?[ranked.Count];
+                for (var i = 0; i < ranked.Count; i++)
+                {
+                    icons[i] = ProcessIconCacheService.GetIcon(ranked[i].ExecutablePath);
+                }
 
                 void Apply()
                 {
@@ -471,12 +622,12 @@ public partial class MainViewModel
                     {
                         if (i < items.Count)
                         {
-                            items[i].UpdateFrom(ranked[i], maxPct, accentBrush);
+                            items[i].UpdateFrom(ranked[i], maxPct, usedBytes, barScaleMode, accentBrush, icons[i]);
                         }
                         else
                         {
                             var vm = new QuickOverviewMemoryProcessItemViewModel();
-                            vm.UpdateFrom(ranked[i], maxPct, accentBrush);
+                            vm.UpdateFrom(ranked[i], maxPct, usedBytes, barScaleMode, accentBrush, icons[i]);
                             items.Add(vm);
                         }
                     }
@@ -555,6 +706,41 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(IsQuickOverviewMemoryWorkingSet));
         OnPropertyChanged(nameof(IsQuickOverviewMemoryPrivateBytes));
         OnPropertyChanged(nameof(QuickOverviewMemoryTopMetricLabelText));
+        PersistQuickOverviewChange();
+    }
+
+    partial void OnQuickOverviewMemoryTopProcessBarScaleChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsQuickOverviewMemoryBarUsedShare));
+        OnPropertyChanged(nameof(IsQuickOverviewMemoryBarTotalShare));
+        OnPropertyChanged(nameof(IsQuickOverviewMemoryBarRelativeTop1));
+        OnPropertyChanged(nameof(QuickOverviewMemoryTopBarScaleBadgeText));
+        PersistQuickOverviewChange();
+    }
+
+    partial void OnQuickOverviewTrendExpandedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(QuickOverviewTrendChevronText));
+        OnPropertyChanged(nameof(QuickOverviewTrendCardHeight));
+        OnPropertyChanged(nameof(QuickOverviewExpandedHeight));
+        PersistQuickOverviewChange();
+    }
+
+    partial void OnQuickOverviewTrendHeightChanged(double value)
+    {
+        OnPropertyChanged(nameof(QuickOverviewTrendCardHeight));
+        OnPropertyChanged(nameof(QuickOverviewExpandedHeight));
+        OnPropertyChanged(nameof(IsQuickOverviewTrendSizeSmall));
+        OnPropertyChanged(nameof(IsQuickOverviewTrendSizeMedium));
+        OnPropertyChanged(nameof(IsQuickOverviewTrendSizeLarge));
+        PersistQuickOverviewChange();
+    }
+
+    partial void OnQuickOverviewEnergyTrackingScopeChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsQuickOverviewEnergySession));
+        OnPropertyChanged(nameof(IsQuickOverviewEnergyDaily));
+        NotifyQuickOverviewPowerEnergy();
         PersistQuickOverviewChange();
     }
 

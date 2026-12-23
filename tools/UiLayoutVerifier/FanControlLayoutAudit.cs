@@ -51,6 +51,7 @@ internal static class FanControlLayoutAudit
             var buttons = panel.GetLogicalDescendants().OfType<Button>().ToArray();
             for (var i = 0; i < sourceButtons.Length; i++) buttons[i].Content = Resolve(sourceButtons[i].Attribute("Content")?.Value ?? "");
             panel.FindControl<TextBlock>("FanControlStatus")!.Text = english ? "LAYOUT TEST FIXTURE — Not live readings or a control command." : "排版测试样本：以下并非实测读数或控制命令。";
+            panel.FindControl<TextBlock>("FanControlStepGuide")!.Text = english ? "Step 2/3 — Select a writable channel and click Validate." : "步骤 2/3 — 已检测到可控风扇通道，选中后点击“验证安全控制”。";
             panel.FindControl<TextBlock>("FanSelectedDetail")!.Text = "NVAPI / Automatic / 40–100%\nLayout fixture · validation required";
             panel.FindControl<ListBox>("FanChannelList")!.ItemsSource = new[] {
                 new FanControlChannelItem(new FanChannel("fixture/gpu", "GPU FAN 1", "NVIDIA GeForce / Long adapter name layout fixture", "NVAPI", 50, 1280, 40, 40, 100, true, false, "Fixture")),

@@ -86,4 +86,25 @@ public sealed class ProcessMemoryRankingServiceTests
         Assert.False(valid.GroupMemoryTopProcessesByName);
         Assert.Equal("PrivateBytes", valid.MemoryTopProcessMetric);
     }
+
+    [Fact]
+    public void ProcessIconCacheService_HandlesMissingAndNullPathsSafely()
+    {
+        Assert.Null(ProcessIconCacheService.GetIcon(null));
+        Assert.Null(ProcessIconCacheService.GetIcon(string.Empty));
+        Assert.Null(ProcessIconCacheService.GetIcon(@"C:\DefinitelyMissing\NoSuchApp.exe"));
+    }
+
+    [Fact]
+    public void FanControlReadinessProbe_AllowsNonLegacyDesktopBoardsAsCandidatesWithoutGrantingWrites()
+    {
+        var readiness = FanControlReadinessProbe.Evaluate("H470M K", "F3", pawnIoRegistered: false);
+        Assert.True(readiness.IsCandidateModel);
+        Assert.False(readiness.HasVerifiedWriteBackend);
+        Assert.False(readiness.CanWrite);
+
+        var unknown = FanControlReadinessProbe.Evaluate(null, null, pawnIoRegistered: false);
+        Assert.False(unknown.IsCandidateModel);
+        Assert.False(unknown.CanWrite);
+    }
 }

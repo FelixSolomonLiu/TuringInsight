@@ -18,13 +18,16 @@ namespace HardwareDashboard.UI.Views;
 public partial class QuickOverviewWindow : Window
 {
     private const int GwlExStyle = -20;
+    private const long WsExTopmost = 0x00000008L;
     private const long WsExTransparent = 0x00000020L;
+    private const long WsExToolWindow = 0x00000080L;
+    private static readonly IntPtr HwndTopmost = new(-1);
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
     private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpFrameChanged = 0x0020;
-    private const double ExpandedWidth = 580d;
+    private const double ExpandedWidth = 640d;
     private const double HoverDeadZonePixels = 6d;
     private const double CollapsedScreenInset = 0d;
     // A reserves the full 144 px fade with its luminous core against the edge;
@@ -76,6 +79,7 @@ public partial class QuickOverviewWindow : Window
     private readonly DispatcherTimer _hoverTimer = new() { Interval = TimeSpan.FromMilliseconds(30) };
     private readonly QuickOverviewHoverDwell _hoverDwell = new();
     private readonly DispatcherTimer _leaveTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly DispatcherTimer _edgeGuardTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private readonly DispatcherTimer _trendHoverSettleTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
     private readonly DispatcherTimer _trendHoverLeaveTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly DispatcherTimer _memoryTopTimer = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -96,6 +100,9 @@ public partial class QuickOverviewWindow : Window
     private bool _suppressHoverUntilPointerLeaves;
     private bool _draggingHandle;
     private double _dragOffset;
+    private bool _resizingTrend;
+    private double _trendResizeStartY;
+    private double _trendResizeStartHeight;
     private PixelPoint _handlePressPoint;
     private bool _disposed;
     private QuickOverviewIslandFrame _currentMorphFrame;
@@ -195,12 +202,18 @@ public partial class QuickOverviewWindow : Window
                 Collapse();
             }
         };
+        _edgeGuardTimer.Tick += OnEdgeGuardTimerTick;
+        Screens.Changed += OnScreensChanged;
+        Resized += OnWindowResized;
+        Deactivated += OnWindowDeactivated;
         Opened += (_, _) =>
         {
             SelectScreenAtCursor();
+            EnsureWindowStyles();
             ApplyBackdropMaterial();
             ApplyGeometry();
             UpdateVisibility();
+            Dispatcher.UIThread.Post(EnsureEdgeAnchored, DispatcherPriority.Render);
             _suppressHoverUntilPointerLeaves = IsPointerInsideWindow();
         };
     }
@@ -297,11 +310,20 @@ public partial class QuickOverviewWindow : Window
         if (!_viewModel.QuickOverviewEnabled || IsGameBlocked() ||
             (!_expanded && !_viewModel.QuickOverviewEdgeDockEnabled))
         {
+            _edgeGuardTimer.Stop();
             Hide();
         }
         else
         {
             ShowIfNeeded();
+            if (!_edgeGuardTimer.IsEnabled)
+            {
+                _edgeGuardTimer.Start();
+            }
+            if (!_expanded && !_motionActive)
+            {
+                Dispatcher.UIThread.Post(EnsureEdgeAnchored, DispatcherPriority.Render);
+            }
         }
     }
 
@@ -472,7 +494,9 @@ public partial class QuickOverviewWindow : Window
             or nameof(MainViewModel.QuickOverviewEdgeHandleStyle)
             or nameof(MainViewModel.QuickOverviewShowMemoryTopProcesses)
             or nameof(MainViewModel.QuickOverviewMemoryTopProcessesExpanded)
-            or nameof(MainViewModel.QuickOverviewMemoryTopProcessCount))
+            or nameof(MainViewModel.QuickOverviewMemoryTopProcessCount)
+            or nameof(MainViewModel.QuickOverviewTrendExpanded)
+            or nameof(MainViewModel.QuickOverviewTrendHeight))
         {
             ApplyGeometry();
             SyncMemoryTopTimer();
@@ -553,12 +577,12 @@ public partial class QuickOverviewWindow : Window
             : _viewModel.QuickOverviewEdge == "Top"
                 ? HandleCrossLength
                 : HandleNormalLength;
+        ApplyCardColumns(sheetVisible && Width < 525d);
         Height = sheetVisible
-            ? Math.Min(_viewModel.QuickOverviewExpandedHeight, maxHeight)
+            ? MeasureTargetExpandedHeight(Width, maxHeight)
             : _viewModel.QuickOverviewEdge == "Top"
                 ? HandleNormalLength
                 : HandleCrossLength;
-        ApplyCardColumns(sheetVisible && Width < 525d);
         if (!sheetVisible)
         {
             _seamShift.X = _contourShift.X = 0d;
@@ -580,9 +604,35 @@ public partial class QuickOverviewWindow : Window
     internal void PreviewCardColumns(bool singleColumn, bool trendFirst, double panelWidth) =>
         ApplyCardColumns(singleColumn, trendFirst, panelWidth);
 
+    private double MeasureTargetExpandedHeight(double panelWidth, double maxHeight)
+    {
+        if (PanelMainGrid is null || _viewModel is null)
+        {
+            return Math.Min(_viewModel?.QuickOverviewExpandedHeight ?? 620d, maxHeight);
+        }
+
+        // Measure the real content grid so the bottom border hugs the footer
+        // symmetrically (~10 px) instead of reserving hardcoded extra space.
+        TrendCard.Height = _viewModel.QuickOverviewTrendCardHeight;
+        var innerWidth = Math.Max(220d, panelWidth - 30d);
+        PanelMainGrid.Measure(new Size(innerWidth, double.PositiveInfinity));
+        var measured = PanelMainGrid.DesiredSize.Height;
+        const double chromeVertical = 11d + 10d + 2d; // PanelRoot top + bottom padding + border
+        if (!double.IsFinite(measured) || measured < 180d)
+        {
+            return Math.Min(_viewModel.QuickOverviewExpandedHeight, maxHeight);
+        }
+
+        return Math.Min(Math.Ceiling(measured + chromeVertical), maxHeight);
+    }
+
     private void ApplyCardColumns(bool singleColumn, bool trendFirst, double panelWidth)
     {
         PinButton.IsVisible = !singleColumn || panelWidth >= 360d;
+        PowerEnergyPill.IsVisible = !singleColumn && panelWidth >= 560d;
+        TrendCard.Height = _viewModel is null
+            ? (singleColumn ? 216d : trendFirst ? 226d : 186d)
+            : _viewModel.QuickOverviewTrendCardHeight;
         if (_cardLayoutConfigured && _cardLayoutSingleColumn == singleColumn &&
             _cardLayoutTrendFirst == trendFirst)
         {
@@ -594,10 +644,9 @@ public partial class QuickOverviewWindow : Window
         TrendHeader.RowDefinitions = new RowDefinitions(singleColumn ? "Auto,Auto" : "Auto");
         Grid.SetRow(TrendLegend, singleColumn ? 1 : 0);
         Grid.SetColumn(TrendLegend, singleColumn ? 0 : 1);
-        Grid.SetColumnSpan(TrendLegend, singleColumn ? 3 : 1);
-        TrendCard.Height = singleColumn ? 216d : trendFirst ? 236d : 190d;
-        NetworkCard.Height = singleColumn ? 92d : 104d;
-        StatusCard.Height = 104d;
+        Grid.SetColumnSpan(TrendLegend, singleColumn ? 4 : 1);
+        NetworkCard.Height = 86d;
+        StatusCard.Height = 86d;
         CardGrid.ColumnDefinitions = new ColumnDefinitions(singleColumn ? "*" : "*,*");
         CardGrid.RowDefinitions = new RowDefinitions(singleColumn
             ? "Auto,Auto,Auto,Auto,Auto,Auto,Auto"
@@ -794,6 +843,7 @@ public partial class QuickOverviewWindow : Window
         ApplyGeometry();
         SetAnimationClickThrough(false);
         UpdateVisibility();
+        Dispatcher.UIThread.Post(EnsureEdgeAnchored, DispatcherPriority.Render);
     }
 
     private QuickOverviewIslandFrame HiddenFrame()
@@ -969,8 +1019,29 @@ public partial class QuickOverviewWindow : Window
 
         var pixelWidth = (int)Math.Ceiling(Width * _screenScale);
         var pixelHeight = (int)Math.Ceiling(Height * _screenScale);
-        var offset = Math.Clamp(_draggingHandle ? _dragOffset : _viewModel.QuickOverviewEdgeOffset, 0d, 1d);
         var collapsed = !_expanded && !MorphSurface.IsVisible;
+        if (collapsed && OperatingSystem.IsWindows())
+        {
+            var handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (handle != IntPtr.Zero && GetWindowRect(handle, out var rect))
+            {
+                var actualWidth = rect.Right - rect.Left;
+                var actualHeight = rect.Bottom - rect.Top;
+                // Win32 can enforce a minimum window width (e.g. 32 px on 100% DPI)
+                // wider than our 22 px seam. Only adopt it when already collapsed so
+                // a pre-resize expanded rect is never mistaken for the edge handle.
+                if (actualWidth > pixelWidth && actualWidth <= pixelWidth + 32)
+                {
+                    pixelWidth = actualWidth;
+                }
+                if (actualHeight > pixelHeight && actualHeight <= pixelHeight + 32)
+                {
+                    pixelHeight = actualHeight;
+                }
+            }
+        }
+
+        var offset = Math.Clamp(_draggingHandle ? _dragOffset : _viewModel.QuickOverviewEdgeOffset, 0d, 1d);
         var inset = collapsed
             ? (int)Math.Ceiling(CollapsedScreenInset * _screenScale)
             : 0;
@@ -982,11 +1053,159 @@ public partial class QuickOverviewWindow : Window
             inset);
     }
 
+    private void EnsureWindowStyles()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var oldStyle = GetWindowLongPtr(handle, GwlExStyle).ToInt64();
+        var newStyle = oldStyle | WsExToolWindow | WsExTopmost;
+        if (newStyle != oldStyle)
+        {
+            _ = SetWindowLongPtr(handle, GwlExStyle, new IntPtr(newStyle));
+            _ = SetWindowPos(handle, HwndTopmost, 0, 0, 0, 0,
+                SwpNoSize | SwpNoMove | SwpNoActivate | SwpFrameChanged);
+        }
+        else
+        {
+            _ = SetWindowPos(handle, HwndTopmost, 0, 0, 0, 0,
+                SwpNoSize | SwpNoMove | SwpNoActivate);
+        }
+    }
+
+    private void RefreshWorkingAreaForCurrentWindow()
+    {
+        var anchor = Position;
+        if (OperatingSystem.IsWindows())
+        {
+            var handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (handle != IntPtr.Zero && GetWindowRect(handle, out var rect))
+            {
+                anchor = new PixelPoint(
+                    (rect.Left + rect.Right) / 2,
+                    (rect.Top + rect.Bottom) / 2);
+            }
+        }
+
+        var screen = Screens.ScreenFromPoint(anchor) ?? Screens.Primary;
+        if (screen is not null)
+        {
+            _workingArea = screen.WorkingArea;
+            _screenScale = Math.Max(0.5d, screen.Scaling);
+        }
+    }
+
+    private bool IsWorkingAreaStillValid() =>
+        _workingArea.Width > 0 && _workingArea.Height > 0 &&
+        Screens.All.Any(screen => screen.WorkingArea == _workingArea);
+
+    private void EnsureEdgeAnchored()
+    {
+        if (!OperatingSystem.IsWindows() || _disposed || !IsVisible ||
+            _expanded || _motionActive || MorphSurface.IsVisible || _draggingHandle)
+        {
+            return;
+        }
+
+        var handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        if (handle == IntPtr.Zero || !GetWindowRect(handle, out var rect))
+        {
+            return;
+        }
+
+        if (!IsWorkingAreaStillValid())
+        {
+            RefreshWorkingAreaForCurrentWindow();
+            if (_workingArea.Width <= 0 || _workingArea.Height <= 0)
+            {
+                return;
+            }
+        }
+
+        var expectedWidth = (int)Math.Ceiling(Width * _screenScale);
+        var expectedHeight = (int)Math.Ceiling(Height * _screenScale);
+        var actualWidth = rect.Right - rect.Left;
+        var actualHeight = rect.Bottom - rect.Top;
+        if (actualWidth <= 0 || actualHeight <= 0 ||
+            actualWidth > expectedWidth + 32 || actualHeight > expectedHeight + 32)
+        {
+            return;
+        }
+
+        var offset = Math.Clamp(_viewModel.QuickOverviewEdgeOffset, 0d, 1d);
+        var inset = (int)Math.Ceiling(CollapsedScreenInset * _screenScale);
+        var target = QuickOverviewEdgePlacement.Calculate(
+            _workingArea,
+            new PixelSize(actualWidth, actualHeight),
+            _viewModel.QuickOverviewEdge,
+            offset,
+            inset);
+        var exStyle = GetWindowLongPtr(handle, GwlExStyle).ToInt64();
+        var needsTopmost = (exStyle & WsExTopmost) == 0;
+        var needsMove = rect.Left != target.X || rect.Top != target.Y;
+        if (needsMove || needsTopmost)
+        {
+            _ = SetWindowPos(
+                handle,
+                HwndTopmost,
+                target.X,
+                target.Y,
+                0,
+                0,
+                SwpNoSize | SwpNoActivate | (needsMove ? 0u : SwpNoMove));
+        }
+    }
+
+    private void OnEdgeGuardTimerTick(object? sender, EventArgs args) => EnsureEdgeAnchored();
+
+    private void OnScreensChanged(object? sender, EventArgs args)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        RefreshWorkingAreaForCurrentWindow();
+        ApplyGeometry();
+        EnsureEdgeAnchored();
+    }
+
+    private void OnWindowResized(object? sender, WindowResizedEventArgs args)
+    {
+        if (!_expanded && !_motionActive && !MorphSurface.IsVisible)
+        {
+            Dispatcher.UIThread.Post(EnsureEdgeAnchored, DispatcherPriority.Render);
+        }
+    }
+
+    private void OnWindowDeactivated(object? sender, EventArgs args)
+    {
+        if (!_expanded && !_motionActive)
+        {
+            EnsureEdgeAnchored();
+        }
+    }
+
     private bool IsPointerInsideWindow()
     {
         if (!OperatingSystem.IsWindows() || !GetCursorPos(out var cursor))
         {
             return false;
+        }
+
+        var handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        if (handle != IntPtr.Zero && GetWindowRect(handle, out var rect))
+        {
+            return cursor.X >= rect.Left && cursor.X < rect.Right &&
+                cursor.Y >= rect.Top && cursor.Y < rect.Bottom;
         }
 
         var pixelWidth = (int)Math.Ceiling(Width * _screenScale);
@@ -1019,6 +1238,65 @@ public partial class QuickOverviewWindow : Window
         _viewModel.ToggleQuickOverviewMemoryTopProcessesExpandedCommand.Execute(null);
         ApplyGeometry();
         SyncMemoryTopTimer();
+        args.Handled = true;
+    }
+
+    private void OnTrendHeaderPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (args.Source is Visual source)
+        {
+            for (Visual? cur = source; cur is not null && !ReferenceEquals(cur, TrendHeader); cur = cur.Parent as Visual)
+            {
+                if (cur is Button or ComboBox)
+                {
+                    return;
+                }
+            }
+        }
+
+        _viewModel.ToggleQuickOverviewTrendExpandedCommand.Execute(null);
+        ApplyGeometry();
+        args.Handled = true;
+    }
+
+    private void OnTrendResizeGripPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (!args.GetCurrentPoint(TrendResizeGrip).Properties.IsLeftButtonPressed || !_viewModel.QuickOverviewTrendExpanded)
+        {
+            return;
+        }
+
+        _resizingTrend = true;
+        _trendResizeStartY = args.GetPosition(this).Y;
+        _trendResizeStartHeight = _viewModel.QuickOverviewTrendCardHeight;
+        args.Pointer.Capture(TrendResizeGrip);
+        args.Handled = true;
+    }
+
+    private void OnTrendResizeGripMoved(object? sender, PointerEventArgs args)
+    {
+        if (!_resizingTrend)
+        {
+            return;
+        }
+
+        var deltaY = args.GetPosition(this).Y - _trendResizeStartY;
+        var next = Math.Clamp(Math.Round(_trendResizeStartHeight + deltaY), 120d, 340d);
+        TrendCard.Height = next;
+        _viewModel.QuickOverviewTrendHeight = next;
+        args.Handled = true;
+    }
+
+    private void OnTrendResizeGripReleased(object? sender, PointerReleasedEventArgs args)
+    {
+        if (!_resizingTrend)
+        {
+            return;
+        }
+
+        _resizingTrend = false;
+        args.Pointer.Capture(null);
+        ApplyGeometry();
         args.Handled = true;
     }
 
@@ -1194,6 +1472,11 @@ public partial class QuickOverviewWindow : Window
         _disposed = true;
         CancelHoverExpansion();
         _leaveTimer.Stop();
+        _edgeGuardTimer.Stop();
+        _edgeGuardTimer.Tick -= OnEdgeGuardTimerTick;
+        Screens.Changed -= OnScreensChanged;
+        Resized -= OnWindowResized;
+        Deactivated -= OnWindowDeactivated;
         _memoryTopTimer.Stop();
         ClearTrendHover();
         _motionActive = false;
@@ -1219,6 +1502,19 @@ public partial class QuickOverviewWindow : Window
         public int X;
         public int Y;
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(IntPtr window, out NativeRect rect);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

@@ -16,11 +16,13 @@
                 <TextBlock Text="{Binding Text[FanControlTitle]}" FontSize="18" FontWeight="SemiBold" />
                 <TextBlock Text="{Binding Text[FanControlFlow]}" Classes="muted" TextWrapping="Wrap" />
                 <TextBlock x:Name="FanControlStatus" Text="{Binding FanControlMessage}" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" />
+                <TextBlock x:Name="FanControlStepGuide" Text="{Binding FanControlStepGuideText}" Classes="mono muted" TextWrapping="Wrap" />
                 <WrapPanel>
                     <Button Classes="profile" Content="{Binding Text[FanDetect]}" Command="{Binding DetectFanChannelsCommand}" IsEnabled="{Binding IsFanControlIdle}" Margin="0,0,8,4" />
                     <Button Classes="profile" Content="{Binding Text[FanValidate]}" Command="{Binding ValidateFanChannelCommand}" IsEnabled="{Binding CanValidateFanChannel}" Margin="0,0,8,4" />
                     <Button Classes="profile" Content="{Binding Text[FanRestore]}" Command="{Binding RestoreFanControlCommand}" IsEnabled="{Binding CanRestoreFanControl}" Margin="0,0,8,4" />
                     <Button Classes="profile" Content="{Binding Text[FanElevate]}" Command="{Binding RequestElevatedAgentCommand}" IsEnabled="{Binding CanRequestElevatedAgent}" Margin="0,0,8,4" />
+                    <Button Classes="profile" Content="{Binding Text[FanOpenEnvDeps]}" Command="{Binding OpenEnvironmentSettingsCommand}" Margin="0,0,8,4" />
                 </WrapPanel>
             </StackPanel>
         </Border>

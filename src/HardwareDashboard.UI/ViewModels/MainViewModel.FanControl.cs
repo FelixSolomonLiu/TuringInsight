@@ -44,6 +44,39 @@ public partial class MainViewModel
             return [new Avalonia.Point(0, y), new Avalonia.Point(1000, y)];
         }
     }
+    public string FanControlStepGuideText
+    {
+        get
+        {
+            var hasChannel = FanControlChannels.Count > 0;
+            var hasWritable = FanControlChannels.Any(c => c.Channel.HasWriteInterface);
+            var hasVerified = SelectedFanControlChannel is { Channel.Verified: true };
+            var hasOwned = FanControlChannels.Any(c => c.Channel.Owned);
+            var pawnNote = _fanControlReadiness.PawnIoRegistered
+                ? string.Empty
+                : (IsEnglishLanguage ? " · Motherboard fans need PawnIO driver" : " · 主板风扇需安装 PawnIO 驱动");
+
+            if (hasOwned)
+                return IsEnglishLanguage
+                    ? "Step 3/3 Active — Guarded by independent watchdog. Click Restore Auto anytime."
+                    : "步骤 3/3 控制中 — 独立看门狗监护中，可随时点击“恢复固件自动”。";
+            if (hasVerified)
+                return IsEnglishLanguage
+                    ? "Step 3/3 Ready — Validation passed; adjust duty or curve and click Apply."
+                    : "步骤 3/3 就绪 — 安全验证已通过，可设置固定转速或曲线后点击“应用”。";
+            if (hasWritable)
+                return IsEnglishLanguage
+                    ? $"Step 2/3 — Writable channel detected. Select it and click Validate{pawnNote}."
+                    : $"步骤 2/3 — 已检测到可控风扇通道，选中后点击“验证安全控制”{pawnNote}。";
+            if (hasChannel)
+                return IsEnglishLanguage
+                    ? $"Step 1/3 — Read-only channels only{pawnNote}."
+                    : $"步骤 1/3 — 当前仅为只读通道{pawnNote}。";
+            return IsEnglishLanguage
+                ? $"Step 1/3 — Click Detect Channels to scan GPU & motherboard fans{pawnNote}."
+                : $"步骤 1/3 — 点击“检测通道”扫描显卡与主板风扇{pawnNote}。";
+        }
+    }
     public bool CanValidateFanChannel => !IsFanControlBusy && SelectedFanControlChannel is { Channel: { HasWriteInterface: true, Verified: false, Rpm: > 0, Mode: "Automatic" } };
     public bool CanApplyFanControl => !IsFanControlBusy && SelectedFanControlChannel is { Channel: { Verified: true, HasWriteInterface: true, Rpm: > 0, Temperature: > 0 and < 85 } };
     public bool CanRestoreFanControl => !IsFanControlBusy && FanControlChannels.Any(c => c.Channel.Owned);
@@ -53,12 +86,35 @@ public partial class MainViewModel
     private void SelectThermalTab(string? tab)
     {
         SelectedThermalTab = tab is "Trends" or "Control" ? tab : "Zones";
-        if (IsFanControlPageVisible && _fanPoll is null)
+        SyncFanControlPolling();
+    }
+
+    private void SyncFanControlPolling()
+    {
+        var shouldPoll = IsThermalPage && IsFanControlPageVisible && !IsDisposed;
+        if (shouldPoll)
         {
-            _fanPoll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-            _fanPoll.Tick += async (_, _) => { if (!IsFanControlBusy && !IsDisposed) await RunFanRequestAsync(new("probe")); };
-            _fanPoll.Start();
-            _ = RunFanRequestAsync(new("probe"));
+            if (_fanPoll is null)
+            {
+                _fanPoll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                _fanPoll.Tick += async (_, _) =>
+                {
+                    if (!IsFanControlBusy && !IsDisposed && IsThermalPage && IsFanControlPageVisible)
+                    {
+                        await RunFanRequestAsync(new("probe"));
+                    }
+                };
+            }
+
+            if (!_fanPoll.IsEnabled)
+            {
+                _fanPoll.Start();
+                _ = RunFanRequestAsync(new("probe"));
+            }
+        }
+        else if (_fanPoll is { IsEnabled: true })
+        {
+            _fanPoll.Stop();
         }
     }
     partial void OnSelectedThermalTabChanged(string value)
@@ -66,6 +122,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(IsThermalZonesVisible));
         OnPropertyChanged(nameof(IsThermalTrendsVisible));
         OnPropertyChanged(nameof(IsFanControlPageVisible));
+        SyncFanControlPolling();
     }
     partial void OnSelectedFanControlChannelChanged(FanControlChannelItem? value)
     {
@@ -91,6 +148,7 @@ public partial class MainViewModel
     private void NotifyFanControls()
     {
         OnPropertyChanged(nameof(FanControlSelectionText));
+        OnPropertyChanged(nameof(FanControlStepGuideText));
         OnPropertyChanged(nameof(FanEffectivePlotPoints));
         OnPropertyChanged(nameof(CanValidateFanChannel));
         OnPropertyChanged(nameof(CanApplyFanControl));

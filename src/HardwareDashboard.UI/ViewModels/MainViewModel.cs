@@ -2169,12 +2169,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         {
             EnsureEnvironmentChecksLoadedOnSettingsVisit();
         }
+        SyncFanControlPolling();
     }
 
     partial void OnCpuUsageChanged(double value)
     {
         OnPropertyChanged(nameof(CpuUsageText));
         OnPropertyChanged(nameof(CpuGaugeValueText));
+        OnPropertyChanged(nameof(QuickOverviewTrendSummaryCpuText));
         OnPropertyChanged(nameof(CpuGaugeNumberText));
         OnPropertyChanged(nameof(CpuGaugeUnitText));
         OnPropertyChanged(nameof(CpuUsageValueText));
@@ -2225,6 +2227,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     {
         OnPropertyChanged(nameof(GpuUsageText));
         OnPropertyChanged(nameof(GpuGaugeValueText));
+        OnPropertyChanged(nameof(QuickOverviewTrendSummaryGpuText));
         OnPropertyChanged(nameof(GpuGaugeNumberText));
         OnPropertyChanged(nameof(GpuGaugeUnitText));
         OnPropertyChanged(nameof(GpuUsageValueText));
@@ -2303,6 +2306,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     partial void OnMemoryUsageChanged(int value)
     {
         OnPropertyChanged(nameof(MemoryUsageText));
+        OnPropertyChanged(nameof(QuickOverviewTrendSummaryMemText));
         OnPropertyChanged(nameof(MemoryUsageValueText));
         OnPropertyChanged(nameof(MemoryGaugeNumberText));
         OnPropertyChanged(nameof(MemoryGaugeUnitText));
@@ -2393,6 +2397,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     {
         OnPropertyChanged(nameof(StorageSummaryText));
         OnPropertyChanged(nameof(StorageActiveText));
+        OnPropertyChanged(nameof(QuickOverviewTrendSummaryDiskText));
         OnPropertyChanged(nameof(StorageGaugeNumberText));
         OnPropertyChanged(nameof(StorageGaugeUnitText));
         OnPropertyChanged(nameof(IsStorageActiveMeterAvailable));
@@ -2812,6 +2817,12 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(TaskbarAcknowledgeAlertsText));
         OnPropertyChanged(nameof(QuickOverviewDiskLegendSeriesText));
         OnPropertyChanged(nameof(QuickOverviewLastSampleText));
+        OnPropertyChanged(nameof(QuickOverviewMemoryTopBarScaleBadgeText));
+        OnPropertyChanged(nameof(QuickOverviewPowerEnergyTooltipText));
+        OnPropertyChanged(nameof(QuickOverviewTrendSummaryCpuText));
+        OnPropertyChanged(nameof(QuickOverviewTrendSummaryGpuText));
+        OnPropertyChanged(nameof(QuickOverviewTrendSummaryMemText));
+        OnPropertyChanged(nameof(QuickOverviewTrendSummaryDiskText));
         OnPropertyChanged(nameof(SystemUptimeText));
         OnPropertyChanged(nameof(SessionUptimeText));
         OnPropertyChanged(nameof(SystemUptimeExplanationText));
@@ -3633,6 +3644,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         DisposeMetricMotion();
+        FlushQuickOverviewEnergyTracker();
         _fanPoll?.Stop();
         _fanClient.Dispose();
         _systemResumeMonitor.Resumed -= OnSystemResumed;
@@ -4362,6 +4374,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         MemoryTrendPoints = ToTrendPoints(_memoryHistory);
         StorageActivityTrendPoints = ToTrendPoints(_storageActivityHistory);
         UpdateLiveLoadTrendPoints();
+        RecordQuickOverviewEnergySample(
+            snapshot.CapturedAt,
+            CurrentSnapshotValue(snapshot, _activeCpuPowerSensorId),
+            CurrentSnapshotValue(snapshot, _activeGpuPowerSensorId));
         UpdateStorageTrendPoints();
         UpdateNetworkTrendPoints();
         HistorySampleCountText = $"{_historySamples.Count} / {MaximumLiveLoadSamples} POINTS";
@@ -4981,6 +4997,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     {
         OnPropertyChanged(nameof(CpuUsageText));
         OnPropertyChanged(nameof(CpuGaugeValueText));
+        OnPropertyChanged(nameof(QuickOverviewTrendSummaryCpuText));
         OnPropertyChanged(nameof(CpuGaugeNumberText));
         OnPropertyChanged(nameof(CpuGaugeUnitText));
         OnPropertyChanged(nameof(CpuUsageValueText));
@@ -5012,6 +5029,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CpuPowerSourceValueText));
         OnPropertyChanged(nameof(GpuUsageText));
         OnPropertyChanged(nameof(GpuGaugeValueText));
+        OnPropertyChanged(nameof(QuickOverviewTrendSummaryGpuText));
         OnPropertyChanged(nameof(GpuGaugeNumberText));
         OnPropertyChanged(nameof(GpuGaugeUnitText));
         OnPropertyChanged(nameof(GpuUsageValueText));
@@ -5042,6 +5060,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsGpuMemoryMeterAvailable));
         OnPropertyChanged(nameof(GpuMemoryMeterMaximum));
         OnPropertyChanged(nameof(MemoryUsageText));
+        OnPropertyChanged(nameof(QuickOverviewTrendSummaryMemText));
         OnPropertyChanged(nameof(MemoryTemperatureText));
         OnPropertyChanged(nameof(IsMemoryTemperatureAvailable));
         OnPropertyChanged(nameof(IsMemoryTemperatureUnavailable));
@@ -5076,6 +5095,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsStorageTemperatureAvailable));
         OnPropertyChanged(nameof(StorageSensorSourceText));
         OnPropertyChanged(nameof(StorageActiveText));
+        OnPropertyChanged(nameof(QuickOverviewTrendSummaryDiskText));
         OnPropertyChanged(nameof(StorageGaugeNumberText));
         OnPropertyChanged(nameof(StorageGaugeUnitText));
         OnPropertyChanged(nameof(StorageReadText));

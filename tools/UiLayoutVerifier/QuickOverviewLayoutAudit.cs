@@ -53,9 +53,12 @@ internal static class QuickOverviewLayoutAudit
                 ["GpuClockText"] = "2.49 GHz",
                 ["CpuPowerText"] = "125 W",
                 ["GpuPowerText"] = "83 W",
-                ["QuickOverviewGpuMemoryText"] = "10.5/12.0 GiB",
+                ["QuickOverviewGpuMemoryText"] = "10.5/12G",
                 ["MemoryUsedBytesText"] = "30.4 GiB",
+                ["MemoryAvailableBytesText"] = "4.8 GiB",
+                ["MemoryCommitPercentText"] = "71%",
                 ["MemoryCapacityText"] = "32.0 GiB",
+                ["StorageQueueLengthText"] = "0.42",
                 ["QuickOverviewMemoryCapacityText"] = "30.4/32.0 GiB",
                 ["QuickOverviewMemoryCapacityFullText"] = "30.4/32.0 GiB",
                 ["MemoryConfiguredDataRateText"] = "3.2 GT/s",
@@ -95,10 +98,18 @@ internal static class QuickOverviewLayoutAudit
                 ["LiveLoadHoverStorageText"] = "0%",
                 ["OverviewActiveNetworkLinkText"] = "2.5 Gbps",
                 ["QuickOverviewMemoryTopBadgeText"] = "Top 5",
+                ["QuickOverviewMemoryTopBarScaleBadgeText"] = english ? "Of Used" : "占已用",
                 ["QuickOverviewMemoryTopSummaryText"] = "11.6 / 15.9 GiB",
                 ["QuickOverviewMemoryTopChevronText"] = "▸",
+                ["QuickOverviewTotalPowerText"] = "208 W",
+                ["QuickOverviewEnergyText"] = "0.084 Wh",
+                ["QuickOverviewTrendChevronText"] = "▾",
+                ["QuickOverviewTrendSummaryCpuText"] = "CPU 98%",
+                ["QuickOverviewTrendSummaryGpuText"] = "GPU 87%",
+                ["QuickOverviewTrendSummaryMemText"] = english ? "RAM 95%" : "内存 95%",
+                ["QuickOverviewTrendSummaryDiskText"] = english ? "Disk 82%" : "磁盘 82%",
             };
-            var window = new QuickOverviewWindow { Width = 580, Height = layout == "Compact" ? 810 : 836 };
+            var window = new QuickOverviewWindow { Width = 640, Height = 648 };
             window.FindControl<Border>("EdgeHandle")!.IsVisible = false;
             window.FindControl<Border>("PanelRoot")!.IsVisible = true;
             var controls = window.GetLogicalDescendants().OfType<TextBlock>().ToArray();
@@ -175,15 +186,19 @@ internal static class QuickOverviewLayoutAudit
             var cards = cardGrid.Children.OfType<Border>().Where(border => border.Classes.Contains("quickCard")).ToArray();
             if (cards.Length == 7)
             {
-                cards[0].Height = cards[1].Height = 154;
-                cards[2].Height = cards[3].Height = 140;
-                cards[4].Height = cards[5].Height = 104;
-                cards[6].Height = layout == "Compact" ? 190 : 236;
+                cards[0].Height = cards[1].Height = 90;
+                cards[2].Height = cards[3].Height = 90;
+                cards[4].Height = cards[5].Height = 86;
+                cards[6].Height = 186;
                 Grid.SetRow(cards[2], layout == "Compact" ? 1 : 2);
                 Grid.SetRow(cards[3], layout == "Compact" ? 1 : 2);
                 Grid.SetRow(cards[4], layout == "Compact" ? 2 : 3);
                 Grid.SetRow(cards[5], layout == "Compact" ? 2 : 3);
                 Grid.SetRow(cards[6], layout == "Compact" ? 3 : 1);
+            }
+            if (window.FindControl<StackPanel>("TrendCollapsedSummary") is { } collapsedSummary)
+            {
+                collapsedSummary.IsVisible = false;
             }
             if (window.FindControl<Border>("MemoryTopCard") is { Child: StackPanel memoryTopStack } && memoryTopStack.Children.Count >= 2)
             {
@@ -212,7 +227,12 @@ internal static class QuickOverviewLayoutAudit
             {
                 startDivider.IsVisible = false;
             }
-            if (window.FindControl<Grid>("CpuCoreLoadFallbackRow") is { } coreFallback)
+            foreach (var meter in window.GetLogicalDescendants().OfType<MetricScaleMeter>())
+            {
+                meter.Value = meter.Maximum * 0.62;
+                meter.IsValueAvailable = true;
+            }
+            if (window.FindControl<StackPanel>("CpuCoreLoadFallbackRow") is { } coreFallback)
             {
                 coreFallback.IsVisible = false;
             }
@@ -274,7 +294,9 @@ internal static class QuickOverviewLayoutAudit
             {
                 errors.Add("The trend range dropdown must expose and select all five time ranges.");
             }
-            if (sourceButtons.Any(button => button.Attribute("CommandParameter") is not null))
+            if (sourceButtons.Any(button =>
+                    button.Attribute("CommandParameter") is not null &&
+                    !(button.Attribute("Command")?.Value.Contains("SelectQuickOverviewTrendHeightPresetCommand", StringComparison.Ordinal) ?? false)))
             {
                 errors.Add("The trend range still uses separate buttons instead of the dropdown.");
             }
@@ -665,7 +687,7 @@ internal static class QuickOverviewLayoutAudit
             ["CpuCoreLoadText"] = "48.0% / 42.0%",
             ["QuickOverviewDiskLegendSeriesText"] = "━ 磁盘",
         };
-        if (window.FindControl<Grid>("CpuCoreLoadFallbackRow") is { } morphCoreFallback)
+        if (window.FindControl<StackPanel>("CpuCoreLoadFallbackRow") is { } morphCoreFallback)
         {
             morphCoreFallback.IsVisible = false;
         }

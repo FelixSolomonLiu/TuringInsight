@@ -22,7 +22,11 @@ public sealed record QuickOverviewPreferences(
     bool MemoryTopProcessesExpanded = false,
     int MemoryTopProcessCount = 5,
     bool GroupMemoryTopProcessesByName = true,
-    string MemoryTopProcessMetric = "WorkingSet")
+    string MemoryTopProcessMetric = "WorkingSet",
+    bool TrendExpanded = true,
+    double TrendHeight = 186d,
+    string MemoryTopProcessBarScale = "UsedShare",
+    string EnergyTrackingScope = "Session")
 {
     public static QuickOverviewPreferences Default { get; } = new();
 
@@ -37,6 +41,11 @@ public sealed record QuickOverviewPreferences(
         EdgeHandleStyle = EdgeHandleStyle is "ContourTab" ? "ContourTab" : "LightSeam",
         MemoryTopProcessCount = MemoryTopProcessCount is 3 or 5 or 8 or 10 ? MemoryTopProcessCount : 5,
         MemoryTopProcessMetric = MemoryTopProcessMetric is "PrivateBytes" ? "PrivateBytes" : "WorkingSet",
+        TrendHeight = double.IsFinite(TrendHeight) ? Math.Clamp(Math.Round(TrendHeight), 120d, 340d) : 186d,
+        MemoryTopProcessBarScale = MemoryTopProcessBarScale is "TotalShare" or "RelativeTop1"
+            ? MemoryTopProcessBarScale
+            : "UsedShare",
+        EnergyTrackingScope = EnergyTrackingScope is "Daily" ? "Daily" : "Session",
     };
 }
 

@@ -49,10 +49,9 @@ public static class FanControlReadinessProbe
     {
         var machine = string.IsNullOrWhiteSpace(machineType) ? "UNKNOWN" : machineType.Trim();
         var bios = string.IsNullOrWhiteSpace(biosVersion) ? "UNKNOWN" : biosVersion.Trim();
-        var candidate = machine.Equals("82JQ", StringComparison.OrdinalIgnoreCase);
-        // Registry-only discovery cannot authorize writes. The optional control
-        // session separately discovers and validates each real channel, including
-        // an independent recovery guardian; this legacy diagnostic never grants access.
+        // Do not lock candidate discovery to a single legacy laptop ID (82JQ); real channel
+        // capability is verified dynamically by the isolated control session.
+        var candidate = !machine.Equals("UNKNOWN", StringComparison.OrdinalIgnoreCase);
         return new FanControlReadiness(machine, bios, pawnIoRegistered,
             candidate, HasVerifiedWriteBackend: false);
     }
