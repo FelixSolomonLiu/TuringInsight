@@ -90,7 +90,7 @@
                         </Grid>
                         <Grid Grid.Column="1">
                             <Grid RowDefinitions="*,*"><Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" /><Border Grid.Row="1" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,1" /></Grid>
-                            <Viewbox Stretch="Fill"><Canvas Width="1000" Height="100"><Polyline x:Name="FanCurvePlot" Points="{Binding FanEffectivePlotPoints}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.2" /></Canvas></Viewbox>
+                            <Viewbox Stretch="Fill"><Canvas Width="1000" Height="100"><controls:GapAwarePolyline x:Name="FanCurvePlot" Points="{Binding FanEffectivePlotPoints}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.2" /></Canvas></Viewbox>
                         </Grid>
                         <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,*,*"><TextBlock Text="20°C" Classes="mono muted" FontSize="12" /><TextBlock Grid.Column="1" Text="65°C" Classes="mono muted" FontSize="12" HorizontalAlignment="Center" /><TextBlock Grid.Column="2" Text="110°C" Classes="mono muted" FontSize="12" HorizontalAlignment="Right" /></Grid>
                     </Grid>

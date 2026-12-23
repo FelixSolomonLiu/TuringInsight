@@ -1,11 +1,7 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Styles.Resources>
-        <SolidColorBrush x:Key="SettingsFieldBrush" Color="#0A1319" />
-        <SolidColorBrush x:Key="SettingsOutlineBrush" Color="#48606C" />
-        <SolidColorBrush x:Key="SettingsHoverOutlineBrush" Color="#88A4B2" />
-        <SolidColorBrush x:Key="SettingsForegroundBrush" Color="#E8F4F8" />
-        <SolidColorBrush x:Key="SettingsPlaceholderBrush" Color="#849BA6" />
+        <!-- Theme tokens inherit dynamically from App.axaml / ThemePackCatalog.Apply -->
     </Styles.Resources>
 
     <!-- =========================================================================
@@ -29,7 +25,7 @@
         <Setter Property="Background" Value="{DynamicResource InputBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ThemeControlCornerRadius}" />
         <Setter Property="Padding" Value="10,7" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="CaretBrush" Value="{DynamicResource AccentBrush}" />
@@ -62,7 +58,7 @@
         <Setter Property="Background" Value="{DynamicResource SettingsFieldBrush}" />
     </Style>
     <Style Selector="TextBox:error /template/ Border#PART_BorderElement">
-        <Setter Property="BorderBrush" Value="#E27979" />
+        <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
         <Setter Property="BorderThickness" Value="1" />
     </Style>
     <Style Selector="TextBox.clearButton /template/ Button#PART_ClearButton">
@@ -87,7 +83,7 @@
         <Setter Property="Background" Value="{DynamicResource InputBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ThemeControlCornerRadius}" />
     </Style>
     <Style Selector="NumericUpDown:pointerover">
         <Setter Property="BorderBrush" Value="{DynamicResource SettingsHoverOutlineBrush}" />
@@ -106,7 +102,7 @@
         <Setter Property="Background" Value="{DynamicResource InputBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ThemeControlCornerRadius}" />
         <Setter Property="Padding" Value="10,6" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
@@ -134,7 +130,7 @@
         <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ThemeControlCornerRadius}" />
         <Setter Property="Padding" Value="4" />
     </Style>
     <Style Selector="ComboBoxItem">
@@ -262,9 +258,9 @@
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
         <Setter Property="Background" Value="{DynamicResource InputBrush}" />
-        <Setter Property="BorderBrush" Value="#2D4350" />
+        <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ThemeControlCornerRadius}" />
         <Setter Property="FontWeight" Value="Medium" />
     </Style>
     <Style Selector="Button.profile:pointerover">
@@ -314,7 +310,7 @@
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ThemeControlCornerRadius}" />
     </Style>
     <Style Selector="Button.settings-select:pointerover /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource InteractiveBrush}" />
@@ -338,7 +334,7 @@
         <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource SettingsOutlineBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ThemeControlCornerRadius}" />
         <Setter Property="Padding" Value="4" />
         <Setter Property="MinWidth" Value="210" />
     </Style>
@@ -379,7 +375,7 @@
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
     <Style Selector="MenuItem.settings-menu-item.danger /template/ ContentPresenter#PART_HeaderPresenter">
-        <Setter Property="Foreground" Value="#FF8D76" />
+        <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
     </Style>
 
     <!-- =========================================================================

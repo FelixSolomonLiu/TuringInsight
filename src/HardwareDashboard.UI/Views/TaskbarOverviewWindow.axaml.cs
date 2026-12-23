@@ -33,6 +33,8 @@ public partial class TaskbarOverviewWindow : Window
 
     public event EventHandler? OpenEdgeOverviewRequested;
 
+    public event EventHandler? ExitApplicationRequested;
+
     public void ToggleAt(TaskbarOverviewAnchor anchor)
     {
         if (IsVisible)
@@ -59,7 +61,7 @@ public partial class TaskbarOverviewWindow : Window
                 point = new PixelPoint(screen.WorkingArea.Right - 24,
                     screen.Bounds.Bottom - 4);
             }
-            Height = Math.Min(428d, Math.Max(300d,
+            Height = Math.Min(462d, Math.Max(320d,
                 (screen.WorkingArea.Height - 16d) / Math.Max(1d, screen.Scaling)));
             var size = new PixelSize(
                 (int)Math.Ceiling(Width * screen.Scaling),
@@ -82,6 +84,12 @@ public partial class TaskbarOverviewWindow : Window
     {
         Hide();
         OpenEdgeOverviewRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnExitClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    {
+        Hide();
+        ExitApplicationRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnCloseClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs args) =>

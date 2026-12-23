@@ -7,7 +7,7 @@
              x:DataType="vm:MainViewModel">
     <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="12" MinHeight="790">
         <!-- Top query bar: sensor & range + timeline navigation + Min/Avg/Max stats. -->
-        <Border Classes="panel" Padding="14,11" Background="{StaticResource PageAltBrush}">
+        <Border Classes="panel" Padding="14,11" Background="{DynamicResource PageAltBrush}">
             <StackPanel Spacing="8">
                 <WrapPanel VerticalAlignment="Center">
                     <ComboBox ItemsSource="{Binding PersistentHistorySensors}" SelectedItem="{Binding SelectedPersistentHistorySensor, Mode=TwoWay}" PlaceholderText="{Binding Text[PersistentHistoryNoSensor]}" MinWidth="260" Height="38" FontSize="{StaticResource TypeBodySize}" Margin="0,0,7,4"><ComboBox.ItemTemplate><DataTemplate x:DataType="vm:PersistentHistorySensorItemViewModel"><TextBlock Text="{Binding SelectorText}" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap"/></DataTemplate></ComboBox.ItemTemplate></ComboBox>
@@ -28,11 +28,11 @@
                     <Button Classes="profile" Command="{Binding NavigateHistoryTimelineCommand}" CommandParameter="ZoomOut" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconZoomOut}" /><TextBlock Text="{Binding Text[HistoryZoomOut]}" /></StackPanel></Button>
                     <Button Classes="profile" Command="{Binding NavigateHistoryTimelineCommand}" CommandParameter="Live" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconPlay}" /><TextBlock Text="{Binding Text[HistoryLive]}" /></StackPanel></Button>
                 </WrapPanel>
-                <TextBlock Text="{Binding HistoryRangeError}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" FontSize="{StaticResource TypeBodySize}" IsVisible="{Binding HasHistoryRangeError}" />
+                <TextBlock Text="{Binding HistoryRangeError}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" FontSize="{StaticResource TypeBodySize}" IsVisible="{Binding HasHistoryRangeError}" />
                 <WrapPanel ItemHeight="32" VerticalAlignment="Center">
                     <TextBlock Text="{Binding PersistentHistoryPointCountText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" Margin="0,0,18,0" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding PersistentHistoryMinimumText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" Margin="0,0,18,0" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding PersistentHistoryAverageText}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="{StaticResource TypeBodySize}" Margin="0,0,18,0" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding PersistentHistoryAverageText}" Classes="mono" Foreground="{DynamicResource AccentBrush}" FontSize="{StaticResource TypeBodySize}" Margin="0,0,18,0" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding PersistentHistoryMaximumText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                 </WrapPanel>
             </StackPanel>
@@ -44,12 +44,12 @@
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="3">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                            <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconDatabase}" VerticalAlignment="Center" />
+                            <Path Width="15" Height="15" Stretch="Uniform" Fill="{DynamicResource AccentBrush}" Data="{StaticResource IconDatabase}" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding Text[PersistentHistoryTitle]}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
                         </Grid>
                         <TextBlock Text="{Binding PersistentHistorySelectedSensorText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                     </StackPanel>
-                    <TextBlock Grid.Column="1" Text="{Binding PersistentHistorySeriesStatus}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="1" Text="{Binding PersistentHistorySeriesStatus}" Classes="mono" Foreground="{DynamicResource AccentBrush}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
                 </Grid>
                 <Grid Grid.Row="1" Margin="0,12,0,8" ColumnDefinitions="84,*">
                     <Grid RowDefinitions="Auto,*,Auto,*,Auto" Margin="0,0,8,0">
@@ -59,13 +59,13 @@
                     </Grid>
                     <Grid Grid.Column="1">
                         <Grid RowDefinitions="*,*,*">
-                            <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" />
-                            <Border Grid.Row="1" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" />
-                            <Border Grid.Row="2" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,1" />
+                            <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" />
+                            <Border Grid.Row="1" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" />
+                            <Border Grid.Row="2" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,1" />
                         </Grid>
                         <Viewbox Stretch="Fill">
                             <Canvas Width="1000" Height="220">
-                                <Polyline Points="{Binding PersistentHistoryTrendPoints}" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" Classes="glow-accent" />
+                                <controls:GapAwarePolyline Points="{Binding PersistentHistoryTrendPoints}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" Classes="glow-accent" />
                             </Canvas>
                         </Viewbox>
                     </Grid>
@@ -85,7 +85,7 @@
                     <Grid ColumnDefinitions="*,Auto" Margin="16,12,16,6">
                         <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
-                                <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource WarningBrush}" Data="{StaticResource IconBell}" VerticalAlignment="Center" />
+                                <Path Width="15" Height="15" Stretch="Uniform" Fill="{DynamicResource WarningBrush}" Data="{StaticResource IconBell}" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="1" Text="{Binding Text[HistoryEventHeading]}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
                             </Grid>
                             <TextBlock Text="{Binding Text[HistoryClickAlertHint]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
@@ -97,7 +97,7 @@
                             <Button Classes="profile" Command="{Binding AcknowledgeActiveAlertsCommand}"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconHealthy}" /><TextBlock Text="{Binding Text[AlertAcknowledge]}" /></StackPanel></Button>
                         </WrapPanel>
                     </Grid>
-                    <Grid Grid.Row="1" Background="{StaticResource TableHeaderBrush}" ColumnDefinitions="92,102,*,24" Margin="16,6">
+                    <Grid Grid.Row="1" Background="{DynamicResource TableHeaderBrush}" ColumnDefinitions="92,102,*,24" Margin="16,6">
                         <TextBlock Text="{Binding Text[Time]}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" />
                         <TextBlock Grid.Column="1" Text="{Binding Text[Severity]}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" />
                         <TextBlock Grid.Column="2" Text="{Binding Text[StateEvents]}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" />
@@ -106,7 +106,7 @@
                     <ItemsControl ItemsSource="{Binding FilteredRecentAlertEvents}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:AlertEventItemViewModel">
-                                <Border Classes="interactive-row" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="16,8" PointerPressed="OnAlertRowPointerPressed">
+                                <Border Classes="interactive-row" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="16,8" PointerPressed="OnAlertRowPointerPressed">
                                     <Grid ColumnDefinitions="92,102,*,24" ColumnSpacing="8">
                                         <TextBlock Text="{Binding TimeText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
                                         <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="5" VerticalAlignment="Center">
@@ -114,7 +114,7 @@
                                             <TextBlock Grid.Column="1" Text="{Binding SeverityDisplayText}" Classes="mono alert-state" Classes.normal="{Binding IsNormal}" Classes.warning="{Binding IsWarning}" Classes.critical="{Binding IsCritical}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
                                         </Grid>
                                         <TextBlock Grid.Column="2" Text="{Binding Message}" Classes="muted" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                                        <TextBlock Grid.Column="3" Text="›" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="{StaticResource TypeBodySize}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="3" Text="›" Classes="mono" Foreground="{DynamicResource AccentBrush}" FontSize="{StaticResource TypeBodySize}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                     </Grid>
                                 </Border>
                             </DataTemplate>
@@ -128,7 +128,7 @@
                 <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10">
                     <StackPanel Spacing="4">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                            <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconSliders}" VerticalAlignment="Center" />
+                            <Path Width="15" Height="15" Stretch="Uniform" Fill="{DynamicResource AccentBrush}" Data="{StaticResource IconSliders}" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding Text[CustomAlertRules]}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
                         </Grid>
                         <TextBlock Text="{Binding AlertRuleTargetText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
@@ -161,12 +161,12 @@
                             <Button Classes="profile" IsEnabled="{Binding HasAlertRuleTarget}" Command="{Binding DeleteAlertRuleCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconTrash}" /><TextBlock Text="{Binding Text[AlertDelete]}" /></StackPanel></Button>
                             <Button Classes="profile" IsEnabled="{Binding HasAlertRuleTarget}" Command="{Binding MuteAlertRuleOneHourCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconMute}" /><TextBlock Text="{Binding Text[AlertMuteHour]}" /></StackPanel></Button>
                         </WrapPanel>
-                        <TextBlock Text="{Binding AlertRuleStatusSummaryText}" IsVisible="{Binding HasAlertRuleStatusSummary}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding AlertRuleStatusSummaryText}" IsVisible="{Binding HasAlertRuleStatusSummary}" Classes="mono" Foreground="{DynamicResource AccentBrush}" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel Grid.Row="3" Spacing="6">
-                        <Border Height="1" Background="{StaticResource HairlineBrush}" />
+                        <Border Height="1" Background="{DynamicResource HairlineBrush}" />
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
-                            <Path Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconBell}" VerticalAlignment="Center" />
+                            <Path Width="12" Height="12" Stretch="Uniform" Fill="{DynamicResource AccentBrush}" Data="{StaticResource IconBell}" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding Text[HistorySavedRulesTitle]}" Classes="kicker" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                         </Grid>
                         <ItemsControl ItemsSource="{Binding SavedAlertRuleItems}" IsVisible="{Binding HasSavedAlertRules}">
@@ -179,7 +179,7 @@
                                                 <TextBlock Text="{Binding SensorName}" FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                                 <TextBlock Text="{Binding ThresholdSummary}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                                             </StackPanel>
-                                            <TextBlock Grid.Column="1" Text="{Binding StatusText}" Classes="mono" Foreground="{StaticResource AccentBrush}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{Binding StatusText}" Classes="mono" Foreground="{DynamicResource AccentBrush}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" />
                                         </Grid>
                                     </Button>
                                 </DataTemplate>
@@ -196,7 +196,7 @@
             <Border Classes="panel" Padding="14">
                 <StackPanel Spacing="8">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
-                        <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconExport}" VerticalAlignment="Center" />
+                        <Path Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource AccentBrush}" Data="{StaticResource IconExport}" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" Text="{Binding Text[HistoryExportUnifiedTitle]}" Classes="kicker" TextWrapping="Wrap" />
                     </Grid>
                     <TextBlock Text="{Binding UnifiedHistoryExportStatusText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
@@ -212,7 +212,7 @@
                 <StackPanel Spacing="8">
                     <Grid ColumnDefinitions="*,Auto">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
-                            <Path Width="16" Height="16" Stretch="Uniform" Fill="{StaticResource GpuBrush}" Data="{StaticResource IconGamepad}" VerticalAlignment="Center" />
+                            <Path Width="16" Height="16" Stretch="Uniform" Fill="{DynamicResource GpuBrush}" Data="{StaticResource IconGamepad}" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding Text[HistoryGameSessionTitle]}" Classes="kicker" VerticalAlignment="Center" TextWrapping="Wrap" />
                         </Grid>
                         <Button Grid.Column="1" Classes="profile" IsEnabled="{Binding HasLastGameSession}" Command="{Binding ExportGameSessionCommand}"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconExport}" /><TextBlock Text="{Binding Text[GameSessionExport]}" /></StackPanel></Button>

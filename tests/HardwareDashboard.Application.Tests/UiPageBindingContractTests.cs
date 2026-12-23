@@ -73,7 +73,7 @@ public sealed class UiPageBindingContractTests
             "RequestPresentMonAccessCommand",
         })
         {
-            Assert.Contains("{Binding " + command + "}", commands);
+            Assert.Contains(commands, c => c != null && (c == "{Binding " + command + "}" || c.EndsWith("." + command + "}", StringComparison.Ordinal)));
         }
 
         Assert.Contains(Source("SettingsPage").Descendants(), element => element.Attribute("Click")?.Value == "OnImportConfigurationBackupClick");
@@ -88,7 +88,7 @@ public sealed class UiPageBindingContractTests
             .Where(element => element.Name.LocalName == "GapAwarePolyline")
             .Select(element => element.Attribute("Points")?.Value)
             .ToArray();
-        Assert.Equal(7, points.Length);
+        Assert.Equal(11, points.Length);
         foreach (var series in new[]
         {
             "LiveCpuTrendPoints",
@@ -98,6 +98,10 @@ public sealed class UiPageBindingContractTests
             "GpuEngineEncodeTrendPoints",
             "LiveMemoryTrendPoints",
             "LiveStorageActivityTrendPoints",
+            "StorageReadTrendPoints",
+            "StorageWriteTrendPoints",
+            "NetworkReceiveTrendPoints",
+            "NetworkTransmitTrendPoints",
         })
         {
             Assert.Single(points, point => point == "{Binding " + series + "}");

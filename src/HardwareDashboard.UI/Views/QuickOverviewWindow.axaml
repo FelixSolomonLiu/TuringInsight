@@ -9,25 +9,10 @@
         TransparencyLevelHint="Transparent" WindowDecorations="None"
         ShowInTaskbar="False" ShowActivated="False" Topmost="True"
         CanResize="False">
-  <Window.Resources>
-    <SolidColorBrush x:Key="QuickText" Color="#E8F4F8" />
-    <SolidColorBrush x:Key="QuickMuted" Color="#A1B7C1" />
-    <SolidColorBrush x:Key="QuickLine" Color="#33444E" />
-    <SolidColorBrush x:Key="QuickTrack" Color="#23333B" />
-    <SolidColorBrush x:Key="QuickCpu" Color="#00D9FF" />
-    <SolidColorBrush x:Key="QuickGpu" Color="#B66CFF" />
-    <SolidColorBrush x:Key="QuickMemory" Color="#7CFF6B" />
-    <SolidColorBrush x:Key="QuickDisk" Color="#FF8A34" />
-    <SolidColorBrush x:Key="QuickNetwork" Color="#66A4FF" />
-    <SolidColorBrush x:Key="QuickFan" Color="#FF4FA3" />
-    <SolidColorBrush x:Key="QuickWarning" Color="#FFB020" />
-    <SolidColorBrush x:Key="QuickCritical" Color="#FF3B5C" />
-    <SolidColorBrush x:Key="QuickHealthy" Color="#45E6A8" />
-  </Window.Resources>
   <Window.Styles>
     <Style Selector="TextBlock">
       <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
-      <Setter Property="Foreground" Value="{StaticResource QuickText}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
       <Setter Property="FontSize" Value="{StaticResource TypeMetadataSize}" />
     </Style>
     <Style Selector="TextBlock.mono">
@@ -39,7 +24,7 @@
     </Style>
     <Style Selector="Button.quickAction">
       <Setter Property="Background" Value="{DynamicResource InteractiveBrush}" />
-      <Setter Property="Foreground" Value="{StaticResource QuickText}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource HairlineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
@@ -49,7 +34,7 @@
     <Style Selector="Button.quickAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AccentDimBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-      <Setter Property="Foreground" Value="{StaticResource QuickText}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
     <Style Selector="Button.quickAction.active">
       <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
@@ -72,19 +57,19 @@
     <Style Selector="Button.quickInlineAction">
       <Setter Property="BorderThickness" Value="0" />
       <Setter Property="Padding" Value="6,2" />
-      <Setter Property="Foreground" Value="{StaticResource QuickWarning}" />
-      <Setter Property="Background" Value="#24352B1C" />
+      <Setter Property="Foreground" Value="{DynamicResource SharedWarningBrush}" />
+      <Setter Property="Background" Value="{DynamicResource WarningBadgeBgBrush}" />
       <Setter Property="CornerRadius" Value="5" />
       <Setter Property="FontSize" Value="{StaticResource TypeMetadataSize}" />
     </Style>
     <Style Selector="Button.quickInlineAction:pointerover">
-      <Setter Property="Foreground" Value="{StaticResource QuickText}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     </Style>
     <Style Selector="Border.quickCard">
       <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource HairlineBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="BorderThickness" Value="{DynamicResource ThemePanelBorderThickness}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ThemeControlCornerRadius}" />
       <Setter Property="Padding" Value="11,10" />
       <Setter Property="Opacity" Value="1" />
       <Setter Property="Transitions">
@@ -105,36 +90,36 @@
       <Setter Property="Opacity" Value="0.96" />
     </Style>
     <Style Selector="Border.quickCard.activeCpu">
-      <Setter Property="Background" Value="#132938" />
-      <Setter Property="BorderBrush" Value="{StaticResource QuickCpu}" />
+      <Setter Property="Background" Value="{DynamicResource QuickActiveCpuBgBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SharedCpuBrush}" />
       <Setter Property="BorderThickness" Value="1.5" />
       <Setter Property="BoxShadow" Value="0 0 14 0 #4400D9FF" />
       <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="Border.quickCard.activeGpu">
-      <Setter Property="Background" Value="#211834" />
-      <Setter Property="BorderBrush" Value="{StaticResource QuickGpu}" />
+      <Setter Property="Background" Value="{DynamicResource QuickActiveGpuBgBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SharedGpuBrush}" />
       <Setter Property="BorderThickness" Value="1.5" />
       <Setter Property="BoxShadow" Value="0 0 14 0 #44B66CFF" />
       <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="Border.quickCard.activeMem">
-      <Setter Property="Background" Value="#132B1D" />
-      <Setter Property="BorderBrush" Value="{StaticResource QuickMemory}" />
+      <Setter Property="Background" Value="{DynamicResource QuickActiveMemBgBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SharedMemoryBrush}" />
       <Setter Property="BorderThickness" Value="1.5" />
       <Setter Property="BoxShadow" Value="0 0 14 0 #3D7CFF6B" />
       <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="Border.quickCard.activeDisk">
-      <Setter Property="Background" Value="#2B1D13" />
-      <Setter Property="BorderBrush" Value="{StaticResource QuickDisk}" />
+      <Setter Property="Background" Value="{DynamicResource QuickActiveDiskBgBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SharedDiskBrush}" />
       <Setter Property="BorderThickness" Value="1.5" />
       <Setter Property="BoxShadow" Value="0 0 14 0 #44FF8A34" />
       <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="Border.quickCard.activeNet">
-      <Setter Property="Background" Value="#132238" />
-      <Setter Property="BorderBrush" Value="{StaticResource QuickNetwork}" />
+      <Setter Property="Background" Value="{DynamicResource QuickActiveNetBgBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SharedNetworkBrush}" />
       <Setter Property="BorderThickness" Value="1.5" />
       <Setter Property="BoxShadow" Value="0 0 14 0 #4466A4FF" />
       <Setter Property="Opacity" Value="1" />
@@ -150,7 +135,7 @@
       <Setter Property="MinHeight" Value="0" />
       <Setter Property="MinWidth" Value="0" />
       <Setter Property="FontSize" Value="10" />
-      <Setter Property="Foreground" Value="{StaticResource QuickMuted}" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
     <Style Selector="Button.trendSizeChip.active">
       <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
@@ -170,14 +155,14 @@
       <Setter Property="Padding" Value="5,3" />
     </Style>
     <Style Selector="Border.legendChip:pointerover">
-      <Setter Property="Background" Value="#1EFFFFFF" />
+      <Setter Property="Background" Value="{DynamicResource SubtleHoverBrush}" />
     </Style>
     <Style Selector="TextBlock.quickCardTitle">
       <Setter Property="FontSize" Value="14" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="TextBlock.quickLabel">
-      <Setter Property="Foreground" Value="{StaticResource QuickMuted}" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
       <Setter Property="FontSize" Value="{StaticResource TypeMetadataSize}" />
     </Style>
     <Style Selector="Path.quickIcon">
@@ -189,20 +174,20 @@
       <Setter Property="Height" Value="29" />
       <Setter Property="FontSize" Value="{StaticResource TypeMetadataSize}" />
       <Setter Property="Background" Value="{DynamicResource InteractiveBrush}" />
-      <Setter Property="Foreground" Value="{StaticResource QuickText}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource HairlineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="6" />
       <Setter Property="Padding" Value="8,3" />
     </Style>
     <Style Selector="TextBlock.quickStatus.normal">
-      <Setter Property="Foreground" Value="{StaticResource QuickHealthy}" />
+      <Setter Property="Foreground" Value="{DynamicResource SharedHealthyBrush}" />
     </Style>
     <Style Selector="TextBlock.quickStatus.warning">
-      <Setter Property="Foreground" Value="{StaticResource QuickWarning}" />
+      <Setter Property="Foreground" Value="{DynamicResource SharedWarningBrush}" />
     </Style>
     <Style Selector="TextBlock.quickStatus.critical">
-      <Setter Property="Foreground" Value="{StaticResource QuickCritical}" />
+      <Setter Property="Foreground" Value="{DynamicResource SharedCriticalBrush}" />
     </Style>
   </Window.Styles>
   <Grid x:Name="Root">
@@ -246,7 +231,7 @@
       </Grid>
     </Border>
     <Border x:Name="PanelRoot" ZIndex="2" IsVisible="False" Background="{DynamicResource PanelDeepBrush}"
-            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" CornerRadius="12"
+            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="{DynamicResource ThemePanelBorderThickness}" CornerRadius="{DynamicResource ThemeCardCornerRadius}"
             Padding="14,11,14,10" ClipToBounds="True">
       <ScrollViewer x:Name="PanelContent" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <Grid x:Name="PanelMainGrid" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
@@ -258,8 +243,8 @@
             </StackPanel>
             <Border Grid.Column="1" x:Name="PowerEnergyPill"
                     Cursor="Hand"
-                    Background="{DynamicResource InteractiveBrush}"
-                    BorderBrush="#5A4A1C" BorderThickness="1" CornerRadius="12"
+                    Background="{DynamicResource PowerPillBgBrush}"
+                    BorderBrush="{DynamicResource PowerPillBorderBrush}" BorderThickness="1" CornerRadius="12"
                     Padding="9,3" Margin="0,0,2,0" VerticalAlignment="Center"
                     PointerPressed="OnPowerEnergyPillPressed"
                     ToolTip.Tip="{Binding QuickOverviewPowerEnergyTooltipText}">
@@ -270,10 +255,10 @@
                 </ContextMenu>
               </Border.ContextMenu>
               <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                <TextBlock Text="⚡" FontSize="11" Foreground="#FFE066" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding QuickOverviewTotalPowerText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" Foreground="#FFE066" VerticalAlignment="Center" />
-                <TextBlock Text="·" FontSize="11" Foreground="{StaticResource QuickMuted}" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding QuickOverviewEnergyText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" FontWeight="Medium" Foreground="#A8DAE8" VerticalAlignment="Center" />
+                <Path Width="11" Height="11" Stretch="Uniform" Fill="{DynamicResource SharedPowerBrush}" Data="{StaticResource IconBolt}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding QuickOverviewTotalPowerText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" Foreground="{DynamicResource SharedPowerBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="·" FontSize="11" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding QuickOverviewEnergyText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" FontWeight="Medium" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
               </StackPanel>
             </Border>
             <Button Grid.Column="2" x:Name="PinButton" Classes="quickAction" Classes.active="{Binding QuickOverviewPinned}" Click="OnPinClicked"
@@ -295,11 +280,11 @@
               <Grid ColumnDefinitions="56,*" ColumnSpacing="9">
                 <StackPanel Spacing="2" VerticalAlignment="Center" HorizontalAlignment="Center">
                   <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
-                    <Viewbox Width="13" Height="13" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="M12 20v2" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M12 2v2" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M17 20v2" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M17 2v2" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M2 12h2" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M2 17h2" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M2 7h2" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M20 12h2" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M20 17h2" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M20 7h2" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M7 20v2" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M7 2v2" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Rectangle Canvas.Left="4" Canvas.Top="4" Width="16" Height="16" RadiusX="2" RadiusY="2" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" Fill="Transparent" /><Rectangle Canvas.Left="8" Canvas.Top="8" Width="8" Height="8" RadiusX="1" RadiusY="1" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" Fill="Transparent" /></Canvas></Viewbox>
-                    <TextBlock Text="CPU" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" Foreground="{StaticResource QuickCpu}" />
+                    <Path Width="13" Height="13" Stretch="Uniform" Fill="{DynamicResource SharedCpuBrush}" Data="{StaticResource IconCpu}" VerticalAlignment="Center" />
+                    <TextBlock Text="CPU" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" Foreground="{DynamicResource SharedCpuBrush}" />
                   </StackPanel>
                   <Grid Width="48" Height="48">
-                    <controls:MetricRingGauge Width="48" Height="48" Value="{Binding DisplayCpuUsage}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{StaticResource QuickCpu}" />
+                    <controls:MetricRingGauge Width="48" Height="48" Value="{Binding DisplayCpuUsage}" TrackBrush="{DynamicResource MetricTrackBrush}" FillBrush="{DynamicResource SharedCpuBrush}" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="0">
                       <TextBlock Text="{Binding CpuGaugeNumberText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" />
                       <TextBlock Text="{Binding CpuGaugeUnitText}" Classes="mono" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -309,24 +294,24 @@
                 <Grid Grid.Column="1" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6" VerticalAlignment="Center">
                   <StackPanel Spacing="1">
                     <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickShortTemp]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding QuickOverviewCpuTemperatureText}" Classes="mono" Foreground="{Binding HudCpuTemperatureBrush}" HorizontalAlignment="Right" /></Grid>
-                    <controls:TemperatureMeter Height="6" Value="{Binding DisplayCpuTemperature}" IsValueAvailable="{Binding IsCpuTemperatureAvailable}" TrackBrush="{StaticResource QuickTrack}" NormalBrush="#45E6A8" WarningBrush="#FFB020" CriticalBrush="#FF3B5C" MarkerBrush="{StaticResource QuickText}" />
+                    <controls:TemperatureMeter Height="6" Value="{Binding DisplayCpuTemperature}" IsValueAvailable="{Binding IsCpuTemperatureAvailable}" TrackBrush="{DynamicResource MetricTrackBrush}" NormalBrush="{DynamicResource SharedHealthyBrush}" WarningBrush="{DynamicResource SharedWarningBrush}" CriticalBrush="{DynamicResource SharedCriticalBrush}" MarkerBrush="{DynamicResource TextBrush}" />
                   </StackPanel>
                   <StackPanel Grid.Column="1" Spacing="1">
                     <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickShortClock]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding CpuClockText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
-                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayCpuClockMegahertz}" Maximum="6000" IsValueAvailable="{Binding IsCpuClockAvailable}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{StaticResource QuickCpu}" MarkerBrush="{StaticResource QuickText}" />
+                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayCpuClockMegahertz}" Maximum="6000" IsValueAvailable="{Binding IsCpuClockAvailable}" TrackBrush="{DynamicResource MetricTrackBrush}" FillBrush="{DynamicResource SharedCpuBrush}" MarkerBrush="{DynamicResource TextBrush}" />
                   </StackPanel>
                   <StackPanel Grid.Row="1" Spacing="1">
                     <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickShortPower]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding CpuPowerText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
-                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayCpuPower}" Maximum="{Binding CpuPowerMeterMaximum}" IsValueAvailable="{Binding IsCpuPowerAvailable}" TrackBrush="{StaticResource QuickTrack}" FillBrush="#FFE066" MarkerBrush="{StaticResource QuickText}" />
+                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayCpuPower}" Maximum="{Binding CpuPowerMeterMaximum}" IsValueAvailable="{Binding IsCpuPowerAvailable}" TrackBrush="{DynamicResource MetricTrackBrush}" FillBrush="{DynamicResource SharedPowerBrush}" MarkerBrush="{DynamicResource TextBrush}" />
                   </StackPanel>
                   <Grid Grid.Row="1" Grid.Column="1">
                     <StackPanel Spacing="1" IsVisible="{Binding ShowQuickOverviewCpuFan}">
                       <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickShortFan]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding CpuCoolingFanRpmText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
-                      <controls:MetricScaleMeter Height="6" Value="{Binding DisplayCpuFanRpm}" Maximum="6000" IsValueAvailable="{Binding IsCpuCoolingFanRpmAvailable}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{StaticResource QuickFan}" MarkerBrush="{StaticResource QuickText}" />
+                      <controls:MetricScaleMeter Height="6" Value="{Binding DisplayCpuFanRpm}" Maximum="6000" IsValueAvailable="{Binding IsCpuCoolingFanRpmAvailable}" TrackBrush="{DynamicResource MetricTrackBrush}" FillBrush="{DynamicResource SharedFanBrush}" MarkerBrush="{DynamicResource TextBrush}" />
                     </StackPanel>
                     <StackPanel x:Name="CpuCoreLoadFallbackRow" Spacing="1" IsVisible="{Binding ShowQuickOverviewCpuCoreLoad}" ToolTip.Tip="{Binding CpuCoreLoadTooltipText}">
                       <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickShortPeak]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding CpuCoreLoadText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
-                      <controls:MetricScaleMeter Height="6" Value="{Binding DisplayCpuUsage}" Maximum="100" IsValueAvailable="{Binding IsCpuCoreLoadAvailable}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{StaticResource QuickCpu}" MarkerBrush="{StaticResource QuickText}" />
+                      <controls:MetricScaleMeter Height="6" Value="{Binding DisplayCpuUsage}" Maximum="100" IsValueAvailable="{Binding IsCpuCoreLoadAvailable}" TrackBrush="{DynamicResource MetricTrackBrush}" FillBrush="{DynamicResource SharedCpuBrush}" MarkerBrush="{DynamicResource TextBrush}" />
                     </StackPanel>
                   </Grid>
                 </Grid>
@@ -341,11 +326,11 @@
               <Grid ColumnDefinitions="56,*" ColumnSpacing="9">
                 <StackPanel Spacing="2" VerticalAlignment="Center" HorizontalAlignment="Center">
                   <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
-                    <Viewbox Width="13" Height="13" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="M2 17h18a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H2m0 16V3m5 14v3a1 1 0 0 0 1 1h5a1 1 0 0 0 1-1v-3 M18.0 11.0 A2.0 2.0 0 1 1 14.0 11.0 A2.0 2.0 0 1 1 18.0 11.0 Z M10.0 11.0 A2.0 2.0 0 1 1 6.0 11.0 A2.0 2.0 0 1 1 10.0 11.0 Z" Stroke="{StaticResource QuickGpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
-                    <TextBlock Text="GPU" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" Foreground="{StaticResource QuickGpu}" />
+                    <Path Width="13" Height="13" Stretch="Uniform" Fill="{DynamicResource SharedGpuBrush}" Data="{StaticResource IconGpu}" VerticalAlignment="Center" />
+                    <TextBlock Text="GPU" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" Foreground="{DynamicResource SharedGpuBrush}" />
                   </StackPanel>
                   <Grid Width="48" Height="48">
-                    <controls:MetricRingGauge Width="48" Height="48" Value="{Binding DisplayGpuUsage}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{StaticResource QuickGpu}" />
+                    <controls:MetricRingGauge Width="48" Height="48" Value="{Binding DisplayGpuUsage}" TrackBrush="{DynamicResource MetricTrackBrush}" FillBrush="{DynamicResource SharedGpuBrush}" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="0">
                       <TextBlock Text="{Binding GpuGaugeNumberText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" />
                       <TextBlock Text="{Binding GpuGaugeUnitText}" Classes="mono" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -355,19 +340,19 @@
                 <Grid Grid.Column="1" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6" VerticalAlignment="Center">
                   <StackPanel Spacing="1">
                     <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickShortTemp]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding GpuTemperatureText}" Classes="mono" Foreground="{Binding HudGpuTemperatureBrush}" HorizontalAlignment="Right" /></Grid>
-                    <controls:TemperatureMeter Height="6" Value="{Binding DisplayGpuTemperature}" IsValueAvailable="{Binding IsGpuTemperatureAvailable}" TrackBrush="{StaticResource QuickTrack}" NormalBrush="#45E6A8" WarningBrush="#FFB020" CriticalBrush="#FF3B5C" MarkerBrush="{StaticResource QuickText}" />
+                    <controls:TemperatureMeter Height="6" Value="{Binding DisplayGpuTemperature}" IsValueAvailable="{Binding IsGpuTemperatureAvailable}" TrackBrush="{DynamicResource MetricTrackBrush}" NormalBrush="{DynamicResource SharedHealthyBrush}" WarningBrush="{DynamicResource SharedWarningBrush}" CriticalBrush="{DynamicResource SharedCriticalBrush}" MarkerBrush="{DynamicResource TextBrush}" />
                   </StackPanel>
                   <StackPanel Grid.Column="1" Spacing="1" ToolTip.Tip="{Binding GpuMemoryCompactText}">
                     <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickShortVram]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding QuickOverviewGpuMemoryText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
-                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayGpuDedicatedMemoryUsageBytes}" Maximum="{Binding GpuMemoryMeterMaximum}" IsValueAvailable="{Binding IsGpuMemoryMeterAvailable}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{StaticResource QuickGpu}" MarkerBrush="{StaticResource QuickText}" />
+                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayGpuDedicatedMemoryUsageBytes}" Maximum="{Binding GpuMemoryMeterMaximum}" IsValueAvailable="{Binding IsGpuMemoryMeterAvailable}" TrackBrush="{DynamicResource MetricTrackBrush}" FillBrush="{DynamicResource SharedGpuBrush}" MarkerBrush="{DynamicResource TextBrush}" />
                   </StackPanel>
                   <StackPanel Grid.Row="1" Spacing="1" IsVisible="{Binding ShowQuickOverviewGpuPower}">
                     <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickShortPower]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding GpuPowerText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
-                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayGpuPower}" Maximum="{Binding GpuPowerMeterMaximum}" IsValueAvailable="{Binding IsGpuPowerAvailable}" TrackBrush="{StaticResource QuickTrack}" FillBrush="#FFE066" MarkerBrush="{StaticResource QuickText}" />
+                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayGpuPower}" Maximum="{Binding GpuPowerMeterMaximum}" IsValueAvailable="{Binding IsGpuPowerAvailable}" TrackBrush="{DynamicResource MetricTrackBrush}" FillBrush="{DynamicResource SharedPowerBrush}" MarkerBrush="{DynamicResource TextBrush}" />
                   </StackPanel>
                   <StackPanel Grid.Row="1" Grid.Column="1" Spacing="1" IsVisible="{Binding ShowQuickOverviewGpuFan}">
                     <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickShortFan]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding GpuFanRpmOnlyText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
-                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayGpuFanRpm}" Maximum="6000" IsValueAvailable="{Binding IsGpuFanRpmAvailable}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{StaticResource QuickFan}" MarkerBrush="{StaticResource QuickText}" />
+                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayGpuFanRpm}" Maximum="6000" IsValueAvailable="{Binding IsGpuFanRpmAvailable}" TrackBrush="{DynamicResource MetricTrackBrush}" FillBrush="{DynamicResource SharedFanBrush}" MarkerBrush="{DynamicResource TextBrush}" />
                   </StackPanel>
                 </Grid>
               </Grid>
@@ -380,11 +365,11 @@
               <Grid ColumnDefinitions="56,*" ColumnSpacing="9">
                 <StackPanel Spacing="2" VerticalAlignment="Center" HorizontalAlignment="Center">
                   <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
-                    <Viewbox Width="13" Height="13" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="M12 12v-2" Stroke="{StaticResource QuickMemory}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M12 18v-2" Stroke="{StaticResource QuickMemory}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M16 12v-2" Stroke="{StaticResource QuickMemory}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M16 18v-2" Stroke="{StaticResource QuickMemory}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M2 11h1.5" Stroke="{StaticResource QuickMemory}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M20 18v-2" Stroke="{StaticResource QuickMemory}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M20.5 11H22" Stroke="{StaticResource QuickMemory}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M4 18v-2" Stroke="{StaticResource QuickMemory}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M8 12v-2" Stroke="{StaticResource QuickMemory}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M8 18v-2" Stroke="{StaticResource QuickMemory}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Rectangle Canvas.Left="2" Canvas.Top="6" Width="20" Height="10" RadiusX="2" RadiusY="2" Stroke="{StaticResource QuickMemory}" StrokeThickness="2" Fill="Transparent" /></Canvas></Viewbox>
-                    <TextBlock Text="{Binding Text[QuickShortMemCard]}" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" Foreground="{StaticResource QuickMemory}" />
+                    <Path Width="13" Height="13" Stretch="Uniform" Fill="{DynamicResource SharedMemoryBrush}" Data="{StaticResource IconMemory}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Text[QuickShortMemCard]}" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" Foreground="{DynamicResource SharedMemoryBrush}" />
                   </StackPanel>
                   <Grid Width="48" Height="48">
-                    <controls:MetricRingGauge Width="48" Height="48" Value="{Binding DisplayMemoryUsage}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{Binding QuickOverviewMemoryRingBrush}" />
+                    <controls:MetricRingGauge Width="48" Height="48" Value="{Binding DisplayMemoryUsage}" TrackBrush="{DynamicResource MetricTrackBrush}" FillBrush="{Binding QuickOverviewMemoryRingBrush}" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="0">
                       <TextBlock Text="{Binding MemoryGaugeNumberText}" Classes="mono" Foreground="{Binding HudMemoryUtilizationBrush}" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" />
                       <TextBlock Text="{Binding MemoryGaugeUnitText}" Classes="mono" Foreground="{Binding HudMemoryUtilizationBrush}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -394,19 +379,19 @@
                 <Grid Grid.Column="1" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6" VerticalAlignment="Center">
                   <StackPanel Spacing="1" ToolTip.Tip="{Binding QuickOverviewMemoryCapacityFullText}">
                     <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickShortUsed]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding MemoryUsedBytesText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
-                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayMemoryUsedBytes}" Maximum="{Binding MemoryTotalBytes}" IsValueAvailable="{Binding IsMemoryUsageAvailable}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{Binding QuickOverviewMemoryRingBrush}" MarkerBrush="{StaticResource QuickText}" />
+                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayMemoryUsedBytes}" Maximum="{Binding MemoryTotalBytes}" IsValueAvailable="{Binding IsMemoryUsageAvailable}" TrackBrush="{DynamicResource MetricTrackBrush}" FillBrush="{Binding QuickOverviewMemoryRingBrush}" MarkerBrush="{DynamicResource TextBrush}" />
                   </StackPanel>
                   <StackPanel Grid.Column="1" Spacing="1">
                     <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickShortFree]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding MemoryAvailableBytesText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
-                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayMemoryAvailableBytes}" Maximum="{Binding MemoryTotalBytes}" IsValueAvailable="{Binding IsMemoryAvailableMeterAvailable}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{StaticResource QuickMemory}" MarkerBrush="{StaticResource QuickText}" />
+                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayMemoryAvailableBytes}" Maximum="{Binding MemoryTotalBytes}" IsValueAvailable="{Binding IsMemoryAvailableMeterAvailable}" TrackBrush="{DynamicResource MetricTrackBrush}" FillBrush="{DynamicResource SharedMemoryBrush}" MarkerBrush="{DynamicResource TextBrush}" />
                   </StackPanel>
                   <StackPanel Grid.Row="1" Spacing="1">
                     <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickShortRate]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding MemoryConfiguredDataRateText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
-                    <controls:MetricScaleMeter Height="6" Value="{Binding MemoryConfiguredDataRate}" Maximum="8" IsValueAvailable="{Binding IsMemoryConfiguredDataRateAvailable}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{StaticResource QuickMemory}" MarkerBrush="{StaticResource QuickText}" />
+                    <controls:MetricScaleMeter Height="6" Value="{Binding MemoryConfiguredDataRate}" Maximum="8" IsValueAvailable="{Binding IsMemoryConfiguredDataRateAvailable}" TrackBrush="{DynamicResource MetricTrackBrush}" FillBrush="{DynamicResource SharedMemoryBrush}" MarkerBrush="{DynamicResource TextBrush}" />
                   </StackPanel>
                   <StackPanel Grid.Row="1" Grid.Column="1" Spacing="1">
                     <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickShortCommit]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding MemoryCommitPercentText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
-                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayMemoryCommittedBytes}" Maximum="{Binding MemoryCommitLimitBytes}" IsValueAvailable="{Binding IsMemoryCommitMeterAvailable}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{Binding QuickOverviewMemoryRingBrush}" MarkerBrush="{StaticResource QuickText}" />
+                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayMemoryCommittedBytes}" Maximum="{Binding MemoryCommitLimitBytes}" IsValueAvailable="{Binding IsMemoryCommitMeterAvailable}" TrackBrush="{DynamicResource MetricTrackBrush}" FillBrush="{Binding QuickOverviewMemoryRingBrush}" MarkerBrush="{DynamicResource TextBrush}" />
                   </StackPanel>
                 </Grid>
               </Grid>
@@ -419,11 +404,11 @@
               <Grid ColumnDefinitions="56,*" ColumnSpacing="9">
                 <StackPanel Spacing="2" VerticalAlignment="Center" HorizontalAlignment="Center">
                   <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
-                    <Viewbox Width="13" Height="13" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="M10 16h.01" Stroke="{StaticResource QuickDisk}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" Stroke="{StaticResource QuickDisk}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M21.946 12.013H2.054" Stroke="{StaticResource QuickDisk}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M6 16h.01" Stroke="{StaticResource QuickDisk}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /></Canvas></Viewbox>
-                    <TextBlock Text="{Binding Text[QuickShortDiskCard]}" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" Foreground="{StaticResource QuickDisk}" />
+                    <Path Width="13" Height="13" Stretch="Uniform" Fill="{DynamicResource SharedDiskBrush}" Data="{StaticResource IconHardDrive}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Text[QuickShortDiskCard]}" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" Foreground="{DynamicResource SharedDiskBrush}" />
                   </StackPanel>
                   <Grid Width="48" Height="48">
-                    <controls:MetricRingGauge Width="48" Height="48" Value="{Binding DisplayStorageActive}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{StaticResource QuickDisk}" />
+                    <controls:MetricRingGauge Width="48" Height="48" Value="{Binding DisplayStorageActive}" TrackBrush="{DynamicResource MetricTrackBrush}" FillBrush="{DynamicResource SharedDiskBrush}" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="0">
                       <TextBlock Text="{Binding StorageGaugeNumberText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" />
                       <TextBlock Text="{Binding StorageGaugeUnitText}" Classes="mono" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -433,19 +418,19 @@
                 <Grid Grid.Column="1" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="6" VerticalAlignment="Center">
                   <StackPanel Spacing="1">
                     <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickShortRead]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding QuickOverviewStorageReadText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
-                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayStorageReadBytesPerSecond}" Maximum="{Binding StorageThroughputMeterMaximum}" IsValueAvailable="{Binding IsStorageReadMeterAvailable}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{StaticResource QuickDisk}" MarkerBrush="{StaticResource QuickText}" />
+                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayStorageReadBytesPerSecond}" Maximum="{Binding StorageThroughputMeterMaximum}" IsValueAvailable="{Binding IsStorageReadMeterAvailable}" TrackBrush="{DynamicResource MetricTrackBrush}" FillBrush="{DynamicResource SharedDiskBrush}" MarkerBrush="{DynamicResource TextBrush}" />
                   </StackPanel>
                   <StackPanel Grid.Column="1" Spacing="1">
                     <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickShortWrite]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding QuickOverviewStorageWriteText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
-                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayStorageWriteBytesPerSecond}" Maximum="{Binding StorageThroughputMeterMaximum}" IsValueAvailable="{Binding IsStorageWriteMeterAvailable}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{StaticResource QuickDisk}" MarkerBrush="{StaticResource QuickText}" />
+                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayStorageWriteBytesPerSecond}" Maximum="{Binding StorageThroughputMeterMaximum}" IsValueAvailable="{Binding IsStorageWriteMeterAvailable}" TrackBrush="{DynamicResource MetricTrackBrush}" FillBrush="{DynamicResource SharedDiskBrush}" MarkerBrush="{DynamicResource TextBrush}" />
                   </StackPanel>
                   <StackPanel Grid.Row="1" Spacing="1">
                     <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickShortTemp]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding QuickOverviewStorageTemperatureText}" Classes="mono" Foreground="{Binding QuickStorageTemperatureBrush}" HorizontalAlignment="Right" /></Grid>
-                    <controls:TemperatureMeter Height="6" Value="{Binding DisplayStorageTemperature}" IsValueAvailable="{Binding IsStorageTemperatureAvailable}" TrackBrush="{StaticResource QuickTrack}" NormalBrush="#45E6A8" WarningBrush="#FFB020" CriticalBrush="#FF3B5C" MarkerBrush="{StaticResource QuickText}" />
+                    <controls:TemperatureMeter Height="6" Value="{Binding DisplayStorageTemperature}" IsValueAvailable="{Binding IsStorageTemperatureAvailable}" TrackBrush="{DynamicResource MetricTrackBrush}" NormalBrush="{DynamicResource SharedHealthyBrush}" WarningBrush="{DynamicResource SharedWarningBrush}" CriticalBrush="{DynamicResource SharedCriticalBrush}" MarkerBrush="{DynamicResource TextBrush}" />
                   </StackPanel>
                   <StackPanel Grid.Row="1" Grid.Column="1" Spacing="1">
                     <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickShortQueue]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding StorageQueueLengthText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
-                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayStorageQueueLength}" Maximum="32" IsValueAvailable="{Binding IsStorageQueueLengthAvailable}" TrackBrush="{StaticResource QuickTrack}" FillBrush="{StaticResource QuickDisk}" MarkerBrush="{StaticResource QuickText}" />
+                    <controls:MetricScaleMeter Height="6" Value="{Binding DisplayStorageQueueLength}" Maximum="32" IsValueAvailable="{Binding IsStorageQueueLengthAvailable}" TrackBrush="{DynamicResource MetricTrackBrush}" FillBrush="{DynamicResource SharedDiskBrush}" MarkerBrush="{DynamicResource TextBrush}" />
                   </StackPanel>
                 </Grid>
               </Grid>
@@ -457,22 +442,22 @@
                     Cursor="Hand" Tag="Network" PointerPressed="OnMetricCardPointerPressed" ToolTip.Tip="{Binding Text[QuickOverviewCardTipNet]}">
               <StackPanel Spacing="5" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="5">
-                  <Viewbox Width="13" Height="13" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Rectangle Canvas.Left="16" Canvas.Top="16" Width="6" Height="6" RadiusX="1" RadiusY="1" Stroke="{StaticResource QuickNetwork}" StrokeThickness="2" Fill="Transparent" /><Rectangle Canvas.Left="2" Canvas.Top="16" Width="6" Height="6" RadiusX="1" RadiusY="1" Stroke="{StaticResource QuickNetwork}" StrokeThickness="2" Fill="Transparent" /><Rectangle Canvas.Left="9" Canvas.Top="2" Width="6" Height="6" RadiusX="1" RadiusY="1" Stroke="{StaticResource QuickNetwork}" StrokeThickness="2" Fill="Transparent" /><Path Data="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" Stroke="{StaticResource QuickNetwork}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M12 12V8" Stroke="{StaticResource QuickNetwork}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /></Canvas></Viewbox>
-                  <TextBlock Text="{Binding Text[QuickOverviewNetwork]}" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" Foreground="{StaticResource QuickNetwork}" />
+                  <Path Width="13" Height="13" Stretch="Uniform" Fill="{DynamicResource SharedNetworkBrush}" Data="{StaticResource IconNetwork}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Text[QuickOverviewNetwork]}" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" Foreground="{DynamicResource SharedNetworkBrush}" />
                 </StackPanel>
                 <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="3">
                   <TextBlock Text="{Binding Text[QuickOverviewDownload]}" Classes="quickLabel" />
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
-                    <Viewbox Width="11" Height="11" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="M12 5v14m7-7l-7 7l-7-7" Stroke="{StaticResource QuickNetwork}" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
+                    <Path Width="10" Height="10" Stretch="Uniform" Fill="{DynamicResource SharedNetworkBrush}" Data="{StaticResource IconArrowDown}" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding NetworkReceiveText}" Classes="mono" />
                   </StackPanel>
                   <TextBlock Grid.Row="1" Text="{Binding Text[QuickOverviewUpload]}" Classes="quickLabel" />
                   <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
-                    <Viewbox Width="11" Height="11" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="m5 12l7-7l7 7m-7 7V5" Stroke="{StaticResource QuickNetwork}" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
+                    <Path Width="10" Height="10" Stretch="Uniform" Fill="{DynamicResource SharedNetworkBrush}" Data="{StaticResource IconArrowUp}" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding NetworkTransmitText}" Classes="mono" />
                   </StackPanel>
                   <TextBlock Grid.Row="2" Text="{Binding Text[QuickOverviewNetworkLink]}" Classes="quickLabel" />
-                  <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding OverviewActiveNetworkLinkText}" Classes="mono" Foreground="{StaticResource QuickNetwork}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding OverviewActiveNetworkLinkText}" Classes="mono" Foreground="{DynamicResource SharedNetworkBrush}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
                 </Grid>
               </StackPanel>
             </Border>
@@ -480,8 +465,8 @@
                     Cursor="Hand" PointerPressed="OnStatusCardPointerPressed" ToolTip.Tip="{Binding Text[QuickOverviewCardTipSys]}">
               <StackPanel Spacing="5" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="5">
-                  <Viewbox Width="13" Height="13" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /></Canvas></Viewbox>
-                  <TextBlock Text="{Binding Text[QuickOverviewSystem]}" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" Foreground="{StaticResource QuickCpu}" />
+                  <Path Width="13" Height="13" Stretch="Uniform" Fill="{DynamicResource SharedCpuBrush}" Data="{StaticResource IconWave}" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding Text[QuickOverviewSystem]}" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" Foreground="{DynamicResource SharedCpuBrush}" />
                 </StackPanel>
                 <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" RowSpacing="3">
                   <TextBlock Text="{Binding Text[QuickOverviewUptime]}" Classes="quickLabel" />
@@ -504,39 +489,39 @@
                       Background="Transparent" Cursor="Hand" PointerPressed="OnTrendHeaderPressed"
                       ToolTip.Tip="{Binding Text[QuickOverviewTrendExpandTip]}">
                   <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" Margin="0,0,2,0">
-                    <Viewbox Width="13" Height="13" VerticalAlignment="Center"><Canvas Width="24" Height="24"><Path Data="M12 16v5" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M16 14.639V21" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M20 10.656V21" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M4 18.463V21" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /><Path Data="M8 14.656V21" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent" /></Canvas></Viewbox>
+                    <Path Width="13" Height="13" Stretch="Uniform" Fill="{DynamicResource SharedCpuBrush}" Data="{StaticResource IconChartLine}" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding Text[QuickOverviewTrend]}" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" VerticalAlignment="Center" />
                   </StackPanel>
                   <StackPanel x:Name="TrendLegend" Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="2,0,0,0">
                     <Border x:Name="LegendCpu" Classes="legendChip" IsVisible="{Binding QuickOverviewTrendExpanded}" Cursor="Hand" Tag="Cpu" PointerPressed="OnTrendLegendPressed" ToolTip.Tip="{Binding Text[QuickOverviewTrendLegendTip]}">
                       <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                        <Border Width="11" Height="2.5" CornerRadius="1" Background="{StaticResource QuickCpu}" VerticalAlignment="Center" />
-                        <TextBlock Text="CPU" Classes="mono" Foreground="{StaticResource QuickCpu}" FontSize="11" VerticalAlignment="Center" />
+                        <Border Width="11" Height="2.5" CornerRadius="1" Background="{DynamicResource SharedCpuBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="CPU" Classes="mono" Foreground="{DynamicResource SharedCpuBrush}" FontSize="11" VerticalAlignment="Center" />
                       </StackPanel>
                     </Border>
                     <Border x:Name="LegendGpu" Classes="legendChip" IsVisible="{Binding QuickOverviewTrendExpanded}" Cursor="Hand" Tag="Gpu" PointerPressed="OnTrendLegendPressed" ToolTip.Tip="{Binding Text[QuickOverviewTrendLegendTip]}">
                       <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                        <Border Width="11" Height="2.5" CornerRadius="1" Background="{StaticResource QuickGpu}" VerticalAlignment="Center" />
-                        <TextBlock Text="GPU" Classes="mono" Foreground="{StaticResource QuickGpu}" FontSize="11" VerticalAlignment="Center" />
+                        <Border Width="11" Height="2.5" CornerRadius="1" Background="{DynamicResource SharedGpuBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="GPU" Classes="mono" Foreground="{DynamicResource SharedGpuBrush}" FontSize="11" VerticalAlignment="Center" />
                       </StackPanel>
                     </Border>
                     <Border x:Name="LegendMem" Classes="legendChip" IsVisible="{Binding QuickOverviewTrendExpanded}" Cursor="Hand" Tag="Mem" PointerPressed="OnTrendLegendPressed" ToolTip.Tip="{Binding Text[QuickOverviewTrendLegendTip]}">
                       <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                        <Border Width="11" Height="2.5" CornerRadius="1" Background="{StaticResource QuickMemory}" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding Text[Memory]}" Classes="mono" Foreground="{StaticResource QuickMemory}" FontSize="11" VerticalAlignment="Center" />
+                        <Border Width="11" Height="2.5" CornerRadius="1" Background="{DynamicResource SharedMemoryBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Text[Memory]}" Classes="mono" Foreground="{DynamicResource SharedMemoryBrush}" FontSize="11" VerticalAlignment="Center" />
                       </StackPanel>
                     </Border>
                     <Border x:Name="LegendDisk" Classes="legendChip" IsVisible="{Binding QuickOverviewTrendExpanded}" Cursor="Hand" Tag="Disk" PointerPressed="OnTrendLegendPressed" ToolTip.Tip="{Binding Text[QuickOverviewTrendLegendTip]}">
                       <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                        <Border Width="11" Height="2.5" CornerRadius="1" Background="{StaticResource QuickDisk}" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding Text[QuickOverviewDiskLegend]}" Classes="mono" Foreground="{StaticResource QuickDisk}" FontSize="11" VerticalAlignment="Center" />
+                        <Border Width="11" Height="2.5" CornerRadius="1" Background="{DynamicResource SharedDiskBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Text[QuickOverviewDiskLegend]}" Classes="mono" Foreground="{DynamicResource SharedDiskBrush}" FontSize="11" VerticalAlignment="Center" />
                       </StackPanel>
                     </Border>
                     <StackPanel x:Name="TrendCollapsedSummary" Orientation="Horizontal" Spacing="8" IsVisible="{Binding !QuickOverviewTrendExpanded}" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding QuickOverviewTrendSummaryCpuText}" Classes="mono" Foreground="{StaticResource QuickCpu}" FontSize="{StaticResource TypeMetadataSize}" />
-                      <TextBlock Text="{Binding QuickOverviewTrendSummaryGpuText}" Classes="mono" Foreground="{StaticResource QuickGpu}" FontSize="{StaticResource TypeMetadataSize}" />
-                      <TextBlock Text="{Binding QuickOverviewTrendSummaryMemText}" Classes="mono" Foreground="{StaticResource QuickMemory}" FontSize="{StaticResource TypeMetadataSize}" />
-                      <TextBlock Text="{Binding QuickOverviewTrendSummaryDiskText}" Classes="mono" Foreground="{StaticResource QuickDisk}" FontSize="{StaticResource TypeMetadataSize}" />
+                      <TextBlock Text="{Binding QuickOverviewTrendSummaryCpuText}" Classes="mono" Foreground="{DynamicResource SharedCpuBrush}" FontSize="{StaticResource TypeMetadataSize}" />
+                      <TextBlock Text="{Binding QuickOverviewTrendSummaryGpuText}" Classes="mono" Foreground="{DynamicResource SharedGpuBrush}" FontSize="{StaticResource TypeMetadataSize}" />
+                      <TextBlock Text="{Binding QuickOverviewTrendSummaryMemText}" Classes="mono" Foreground="{DynamicResource SharedMemoryBrush}" FontSize="{StaticResource TypeMetadataSize}" />
+                      <TextBlock Text="{Binding QuickOverviewTrendSummaryDiskText}" Classes="mono" Foreground="{DynamicResource SharedDiskBrush}" FontSize="{StaticResource TypeMetadataSize}" />
                     </StackPanel>
                   </StackPanel>
                   <Border Grid.Column="2" x:Name="TrendSizePresetPanel" IsVisible="{Binding QuickOverviewTrendExpanded}"
@@ -565,31 +550,31 @@
                       <Canvas x:Name="QuickTrendChart" Width="1000" Height="220" Margin="0,2,0,0" Background="Transparent" ClipToBounds="True" Focusable="True"
                               PointerMoved="OnQuickTrendPointerMoved" PointerPressed="OnQuickTrendPointerPressed"
                               PointerExited="OnQuickTrendPointerExited" KeyDown="OnQuickTrendKeyDown">
-                        <Rectangle Width="{Binding QuickOverviewTrendUncollectedWidth}" Height="200" Canvas.Top="10" Fill="#0A1822" Opacity="0.22" IsHitTestVisible="False" />
-                        <Border x:Name="QuickTrendStartDivider" Canvas.Left="{Binding QuickOverviewTrendUncollectedWidth}" Canvas.Top="10" Width="1" Height="200" Background="#4C7894" Opacity="0.55" IsVisible="{Binding IsQuickOverviewTrendCoverageVisible}" IsHitTestVisible="False" />
-                        <Line StartPoint="0,10" EndPoint="1000,10" Stroke="{StaticResource QuickLine}" StrokeThickness="1" IsHitTestVisible="False" />
-                        <Line StartPoint="0,110" EndPoint="1000,110" Stroke="{StaticResource QuickLine}" StrokeThickness="1" IsHitTestVisible="False" />
-                        <Line StartPoint="0,210" EndPoint="1000,210" Stroke="{StaticResource QuickLine}" StrokeThickness="1" IsHitTestVisible="False" />
-                        <controls:GapAwarePolyline x:Name="QuickCpuTrendLine" Stroke="{StaticResource QuickCpu}" StrokeThickness="2.5" IsHitTestVisible="False" />
-                        <controls:GapAwarePolyline x:Name="QuickGpuTrendLine" Stroke="{StaticResource QuickGpu}" StrokeThickness="2.5" IsHitTestVisible="False" />
-                        <controls:GapAwarePolyline x:Name="QuickMemoryTrendLine" Stroke="{StaticResource QuickMemory}" StrokeThickness="2.5" IsHitTestVisible="False" />
-                        <controls:GapAwarePolyline x:Name="QuickStorageTrendLine" Stroke="{StaticResource QuickDisk}" StrokeThickness="2.5" IsHitTestVisible="False" />
-                        <Line IsVisible="{Binding IsLiveLoadHoverActive}" StartPoint="{Binding LiveLoadHoverHorizontalStart}" EndPoint="{Binding LiveLoadHoverHorizontalEnd}" Stroke="{StaticResource QuickMuted}" StrokeThickness="2" Opacity="0.8" IsHitTestVisible="False" />
-                        <Line IsVisible="{Binding IsLiveLoadHoverActive}" StartPoint="{Binding LiveLoadHoverVerticalStart}" EndPoint="{Binding LiveLoadHoverVerticalEnd}" Stroke="{StaticResource QuickMuted}" StrokeThickness="2" Opacity="0.8" IsHitTestVisible="False" />
-                        <Ellipse IsVisible="{Binding IsLiveLoadHoverActive}" Canvas.Left="{Binding LiveLoadHoverMarkerLeft}" Canvas.Top="{Binding LiveLoadHoverCpuMarkerTop}" Width="8" Height="8" Fill="{StaticResource QuickText}" Stroke="{StaticResource QuickCpu}" StrokeThickness="2" IsHitTestVisible="False" />
-                        <Ellipse IsVisible="{Binding IsLiveLoadHoverActive}" Canvas.Left="{Binding LiveLoadHoverMarkerLeft}" Canvas.Top="{Binding LiveLoadHoverGpuMarkerTop}" Width="8" Height="8" Fill="{StaticResource QuickText}" Stroke="{StaticResource QuickGpu}" StrokeThickness="2" IsHitTestVisible="False" />
-                        <Ellipse IsVisible="{Binding IsLiveLoadHoverActive}" Canvas.Left="{Binding LiveLoadHoverMarkerLeft}" Canvas.Top="{Binding LiveLoadHoverMemoryMarkerTop}" Width="8" Height="8" Fill="{StaticResource QuickText}" Stroke="{StaticResource QuickMemory}" StrokeThickness="2" IsHitTestVisible="False" />
-                        <Ellipse IsVisible="{Binding IsLiveLoadHoverActive}" Canvas.Left="{Binding LiveLoadHoverMarkerLeft}" Canvas.Top="{Binding LiveLoadHoverStorageMarkerTop}" Width="8" Height="8" Fill="{StaticResource QuickText}" Stroke="{StaticResource QuickDisk}" StrokeThickness="2" IsHitTestVisible="False" />
+                        <Rectangle Width="{Binding QuickOverviewTrendUncollectedWidth}" Height="200" Canvas.Top="10" Fill="{DynamicResource HairlineBrush}" Opacity="0.22" IsHitTestVisible="False" />
+                        <Border x:Name="QuickTrendStartDivider" Canvas.Left="{Binding QuickOverviewTrendUncollectedWidth}" Canvas.Top="10" Width="1" Height="200" Background="{DynamicResource AccentBrush}" Opacity="0.55" IsVisible="{Binding IsQuickOverviewTrendCoverageVisible}" IsHitTestVisible="False" />
+                        <Line StartPoint="0,10" EndPoint="1000,10" Stroke="{DynamicResource HairlineBrush}" StrokeThickness="1" IsHitTestVisible="False" />
+                        <Line StartPoint="0,110" EndPoint="1000,110" Stroke="{DynamicResource HairlineBrush}" StrokeThickness="1" IsHitTestVisible="False" />
+                        <Line StartPoint="0,210" EndPoint="1000,210" Stroke="{DynamicResource HairlineBrush}" StrokeThickness="1" IsHitTestVisible="False" />
+                        <controls:GapAwarePolyline x:Name="QuickCpuTrendLine" Stroke="{DynamicResource SharedCpuBrush}" StrokeThickness="2.5" IsHitTestVisible="False" />
+                        <controls:GapAwarePolyline x:Name="QuickGpuTrendLine" Stroke="{DynamicResource SharedGpuBrush}" StrokeThickness="2.5" IsHitTestVisible="False" />
+                        <controls:GapAwarePolyline x:Name="QuickMemoryTrendLine" Stroke="{DynamicResource SharedMemoryBrush}" StrokeThickness="2.5" IsHitTestVisible="False" />
+                        <controls:GapAwarePolyline x:Name="QuickStorageTrendLine" Stroke="{DynamicResource SharedDiskBrush}" StrokeThickness="2.5" IsHitTestVisible="False" />
+                        <Line IsVisible="{Binding IsLiveLoadHoverActive}" StartPoint="{Binding LiveLoadHoverHorizontalStart}" EndPoint="{Binding LiveLoadHoverHorizontalEnd}" Stroke="{DynamicResource MutedBrush}" StrokeThickness="2" Opacity="0.8" IsHitTestVisible="False" />
+                        <Line IsVisible="{Binding IsLiveLoadHoverActive}" StartPoint="{Binding LiveLoadHoverVerticalStart}" EndPoint="{Binding LiveLoadHoverVerticalEnd}" Stroke="{DynamicResource MutedBrush}" StrokeThickness="2" Opacity="0.8" IsHitTestVisible="False" />
+                        <Ellipse IsVisible="{Binding IsLiveLoadHoverActive}" Canvas.Left="{Binding LiveLoadHoverMarkerLeft}" Canvas.Top="{Binding LiveLoadHoverCpuMarkerTop}" Width="8" Height="8" Fill="{DynamicResource TextBrush}" Stroke="{DynamicResource SharedCpuBrush}" StrokeThickness="2" IsHitTestVisible="False" />
+                        <Ellipse IsVisible="{Binding IsLiveLoadHoverActive}" Canvas.Left="{Binding LiveLoadHoverMarkerLeft}" Canvas.Top="{Binding LiveLoadHoverGpuMarkerTop}" Width="8" Height="8" Fill="{DynamicResource TextBrush}" Stroke="{DynamicResource SharedGpuBrush}" StrokeThickness="2" IsHitTestVisible="False" />
+                        <Ellipse IsVisible="{Binding IsLiveLoadHoverActive}" Canvas.Left="{Binding LiveLoadHoverMarkerLeft}" Canvas.Top="{Binding LiveLoadHoverMemoryMarkerTop}" Width="8" Height="8" Fill="{DynamicResource TextBrush}" Stroke="{DynamicResource SharedMemoryBrush}" StrokeThickness="2" IsHitTestVisible="False" />
+                        <Ellipse IsVisible="{Binding IsLiveLoadHoverActive}" Canvas.Left="{Binding LiveLoadHoverMarkerLeft}" Canvas.Top="{Binding LiveLoadHoverStorageMarkerTop}" Width="8" Height="8" Fill="{DynamicResource TextBrush}" Stroke="{DynamicResource SharedDiskBrush}" StrokeThickness="2" IsHitTestVisible="False" />
                       </Canvas>
                     </Viewbox>
                     <Border x:Name="QuickTrendHoverTooltip" IsVisible="{Binding IsLiveLoadHoverActive}" IsHitTestVisible="False" HorizontalAlignment="Right" VerticalAlignment="Top"
-                            Width="146" Padding="8,7" Margin="0,7,7,0" Background="#FA0A1721" BorderBrush="{StaticResource QuickLine}" BorderThickness="1" CornerRadius="7">
+                            Width="146" Padding="8,7" Margin="0,7,7,0" Background="{DynamicResource TooltipBgBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" CornerRadius="{DynamicResource ThemeControlCornerRadius}">
                       <StackPanel Spacing="3">
                         <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding LiveLoadHoverTimeText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverModeText}" Classes="quickLabel" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
-                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="CPU" Foreground="{StaticResource QuickCpu}" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverCpuText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
-                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="GPU" Foreground="{StaticResource QuickGpu}" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverGpuText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
-                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="RAM" Foreground="{StaticResource QuickMemory}" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverMemoryText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
-                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[QuickOverviewDiskLegend]}" Foreground="{StaticResource QuickDisk}" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverStorageText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
+                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="CPU" Foreground="{DynamicResource SharedCpuBrush}" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverCpuText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
+                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="GPU" Foreground="{DynamicResource SharedGpuBrush}" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverGpuText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
+                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="RAM" Foreground="{DynamicResource SharedMemoryBrush}" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverMemoryText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
+                        <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[QuickOverviewDiskLegend]}" Foreground="{DynamicResource SharedDiskBrush}" FontSize="{StaticResource TypeMetadataSize}" /><TextBlock Grid.Column="1" Text="{Binding LiveLoadHoverStorageText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" /></Grid>
                       </StackPanel>
                     </Border>
                   </Grid>
@@ -615,7 +600,7 @@
                         PointerMoved="OnTrendResizeGripMoved"
                         PointerReleased="OnTrendResizeGripReleased">
                   <Border x:Name="TrendGripBar" Width="56" Height="3" CornerRadius="1.5"
-                          Background="#355B70" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                          Background="{DynamicResource HairlineBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
               </Grid>
             </Border>
@@ -631,15 +616,16 @@
                 <Border Grid.Column="2" HorizontalAlignment="Left" Background="{DynamicResource InteractiveBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" CornerRadius="4" Padding="5,1" VerticalAlignment="Center" IsVisible="{Binding HasQuickOverviewDetailRefresh}">
                   <TextBlock Text="{Binding QuickOverviewMemoryTopBadgeText}" Classes="mono" Foreground="{Binding QuickOverviewDetailAccentBrush}" FontSize="{StaticResource TypeMetadataSize}" />
                 </Border>
-                <Border Grid.Column="3" HorizontalAlignment="Left" Background="#14281E" BorderBrush="#2F5A40" BorderThickness="1" CornerRadius="4" Padding="5,1" VerticalAlignment="Center" IsVisible="{Binding IsQuickOverviewDetailMemory}">
-                  <TextBlock Text="{Binding QuickOverviewMemoryTopBarScaleBadgeText}" Foreground="#9AE7B0" FontSize="10" />
+                <Border Grid.Column="3" HorizontalAlignment="Left" Background="{DynamicResource MemoryBadgeBgBrush}" BorderBrush="{DynamicResource MemoryBadgeBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="5,1" VerticalAlignment="Center" IsVisible="{Binding IsQuickOverviewDetailMemory}">
+                  <TextBlock Text="{Binding QuickOverviewMemoryTopBarScaleBadgeText}" Foreground="{DynamicResource MemoryBadgeFgBrush}" FontSize="10" />
                 </Border>
                 <TextBlock Grid.Column="4" Text="{Binding QuickOverviewDetailSummaryText}" Classes="mono quickLabel" VerticalAlignment="Center" Margin="0,0,4,0" />
                 <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                   <Button Classes="quickAction" Padding="5,2" IsVisible="{Binding HasQuickOverviewDetailRefresh}"
                           Command="{Binding RefreshQuickOverviewActiveDetailCommand}"
-                          ToolTip.Tip="{Binding Text[QuickOverviewMemoryTopRefresh]}"
-                          Content="↻" />
+                          ToolTip.Tip="{Binding Text[QuickOverviewMemoryTopRefresh]}">
+                    <Path Width="11" Height="11" Stretch="Uniform" Fill="{Binding $parent[Button].Foreground}" Data="{StaticResource IconRefresh}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                  </Button>
                   <TextBlock Text="{Binding QuickOverviewMemoryTopChevronText}" Classes="mono" FontSize="13" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="2,0" />
                 </StackPanel>
               </Grid>
@@ -666,10 +652,10 @@
                             <TextBlock Text="{Binding Rank}" Classes="mono quickLabel" VerticalAlignment="Center" />
                             <Grid Grid.Column="1" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
                               <Image Width="16" Height="16" Source="{Binding Icon}" IsVisible="{Binding HasIcon}" />
-                              <Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource QuickMuted}" Data="{StaticResource IconDesktop}" IsVisible="{Binding HasNoIcon}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                              <Path Width="13" Height="13" Stretch="Uniform" Fill="{DynamicResource MutedBrush}" Data="{StaticResource IconDesktop}" IsVisible="{Binding HasNoIcon}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Grid>
                             <TextBlock Grid.Column="2" Text="{Binding DisplayName}" FontSize="{StaticResource TypeMetadataSize}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                            <ProgressBar Grid.Column="3" Minimum="0" Maximum="100" Value="{Binding PercentValue}" Height="6" VerticalAlignment="Center" Foreground="{Binding BarBrush}" Background="{StaticResource QuickTrack}" CornerRadius="3" />
+                            <ProgressBar Grid.Column="3" Minimum="0" Maximum="100" Value="{Binding PercentValue}" Height="6" VerticalAlignment="Center" Foreground="{Binding BarBrush}" Background="{DynamicResource MetricTrackBrush}" CornerRadius="3" />
                             <TextBlock Grid.Column="4" Text="{Binding SizeText}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="5" Text="{Binding PercentText}" Classes="mono quickLabel" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                           </Grid>
@@ -700,11 +686,11 @@
                             <TextBlock Text="{Binding Rank}" Classes="mono quickLabel" VerticalAlignment="Center" />
                             <Grid Grid.Column="1" Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
                               <Image Width="16" Height="16" Source="{Binding Icon}" IsVisible="{Binding HasIcon}" />
-                              <Path Width="13" Height="13" Stretch="Uniform" Fill="{StaticResource QuickMuted}" Data="{StaticResource IconDesktop}" IsVisible="{Binding HasNoIcon}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                              <Path Width="13" Height="13" Stretch="Uniform" Fill="{DynamicResource MutedBrush}" Data="{StaticResource IconDesktop}" IsVisible="{Binding HasNoIcon}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Grid>
                             <TextBlock Grid.Column="2" Text="{Binding DisplayName}" FontSize="{StaticResource TypeMetadataSize}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                            <ProgressBar Grid.Column="3" Minimum="0" Maximum="100" Value="{Binding PercentValue}" Height="6" VerticalAlignment="Center" Foreground="{Binding BarBrush}" Background="{StaticResource QuickTrack}" CornerRadius="3" />
-                            <TextBlock Grid.Column="4" Text="{Binding SizeText}" Classes="mono" Foreground="{StaticResource QuickCpu}" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            <ProgressBar Grid.Column="3" Minimum="0" Maximum="100" Value="{Binding PercentValue}" Height="6" VerticalAlignment="Center" Foreground="{Binding BarBrush}" Background="{DynamicResource MetricTrackBrush}" CornerRadius="3" />
+                            <TextBlock Grid.Column="4" Text="{Binding SizeText}" Classes="mono" Foreground="{DynamicResource SharedCpuBrush}" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="5" Text="{Binding PercentText}" Classes="mono quickLabel" FontSize="{StaticResource TypeMetadataSize}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                           </Grid>
                         </Border>
@@ -715,13 +701,13 @@
                 </StackPanel>
                 <!-- GPU Live Breakdown -->
                 <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="14" RowSpacing="4" Margin="2,2" IsVisible="{Binding IsQuickOverviewDetailGpu}">
-                  <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickOverviewGpuEngine3D]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding GpuEngine3DText}" Classes="mono" Foreground="{StaticResource QuickGpu}" HorizontalAlignment="Right" /></Grid>
+                  <Grid ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickOverviewGpuEngine3D]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding GpuEngine3DText}" Classes="mono" Foreground="{DynamicResource SharedGpuBrush}" HorizontalAlignment="Right" /></Grid>
                   <Grid Grid.Column="1" ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickOverviewGpuEngineCopy]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding GpuEngineCopyText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
                   <Grid Grid.Row="1" ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickOverviewGpuEngineDecode]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding GpuEngineVideoDecodeText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
                   <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickOverviewGpuEngineEncode]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding GpuEngineVideoEncodeText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
                   <Grid Grid.Row="2" ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickOverviewGpuMemClock]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding GpuMemoryClockText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
                   <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickOverviewGpuSharedMem]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding GpuSharedMemoryText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
-                  <Grid Grid.Row="3" ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickOverviewGpuPowerLimit]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding GpuPowerLimitText}" Classes="mono" Foreground="#FFE066" HorizontalAlignment="Right" /></Grid>
+                  <Grid Grid.Row="3" ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickOverviewGpuPowerLimit]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding GpuPowerLimitText}" Classes="mono" Foreground="{DynamicResource SharedPowerBrush}" HorizontalAlignment="Right" /></Grid>
                   <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="Auto,*"><TextBlock Text="{Binding Text[QuickShortVram]}" Classes="quickLabel" /><TextBlock Grid.Column="1" Text="{Binding GpuMemoryCompactText}" Classes="mono" HorizontalAlignment="Right" /></Grid>
                 </Grid>
                 <!-- Physical Disks Live List -->
@@ -731,10 +717,10 @@
                       <Border CornerRadius="5" Padding="6,4" Margin="0,1" Background="{DynamicResource InteractiveBrush}">
                         <Grid RowDefinitions="Auto,Auto" RowSpacing="2">
                           <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
-                            <Path Width="12" Height="12" Stretch="Uniform" Fill="{StaticResource QuickDisk}" Data="{Binding DriveIconGeometry}" VerticalAlignment="Center" />
+                            <Path Width="12" Height="12" Stretch="Uniform" Fill="{DynamicResource SharedDiskBrush}" Data="{Binding DriveIconGeometry}" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding DeviceName}" FontWeight="SemiBold" FontSize="{StaticResource TypeMetadataSize}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Grid.Column="2" Text="{Binding TemperatureText}" Classes="mono" Foreground="{StaticResource QuickWarning}" FontSize="{StaticResource TypeMetadataSize}" />
-                            <TextBlock Grid.Column="3" Text="{Binding TotalActivityText}" Classes="mono" Foreground="{StaticResource QuickDisk}" FontSize="{StaticResource TypeMetadataSize}" />
+                            <TextBlock Grid.Column="2" Text="{Binding TemperatureText}" Classes="mono" Foreground="{DynamicResource SharedWarningBrush}" FontSize="{StaticResource TypeMetadataSize}" />
+                            <TextBlock Grid.Column="3" Text="{Binding TotalActivityText}" Classes="mono" Foreground="{DynamicResource SharedDiskBrush}" FontSize="{StaticResource TypeMetadataSize}" />
                           </Grid>
                           <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
                             <TextBlock Text="{Binding ThroughputText}" Classes="mono quickLabel" FontSize="10.5" TextTrimming="CharacterEllipsis" />
@@ -749,7 +735,7 @@
                 <StackPanel Spacing="4" IsVisible="{Binding IsQuickOverviewDetailNetwork}">
                   <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="2,0">
                     <TextBlock Text="{Binding Text[QuickOverviewActiveIpLabel]}" Classes="quickLabel" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Text="{Binding QuickOverviewActiveIpv4Text}" Classes="mono" Foreground="{StaticResource QuickNetwork}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding QuickOverviewActiveIpv4Text}" Classes="mono" Foreground="{DynamicResource SharedNetworkBrush}" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
                     <Button Grid.Column="2" Classes="quickAction" Padding="7,2" Click="OnCopyIpClicked" Content="{Binding Text[QuickOverviewCopyIp]}" />
                   </Grid>
                   <ItemsControl ItemsSource="{Binding LocalNetworkAdapters}">
@@ -759,7 +745,7 @@
                           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                             <TextBlock Text="{Binding Name}" FontSize="{StaticResource TypeMetadataSize}" TextTrimming="CharacterEllipsis" />
                             <TextBlock Grid.Column="1" Text="{Binding StateText}" Classes="mono quickLabel" FontSize="10.5" />
-                            <TextBlock Grid.Column="2" Text="{Binding SpeedText}" Classes="mono" Foreground="{StaticResource QuickNetwork}" FontSize="10.5" />
+                            <TextBlock Grid.Column="2" Text="{Binding SpeedText}" Classes="mono" Foreground="{DynamicResource SharedNetworkBrush}" FontSize="10.5" />
                           </Grid>
                         </Border>
                       </DataTemplate>
@@ -770,29 +756,49 @@
             </StackPanel>
           </Border>
           <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
-            <TextBlock Text="{Binding QuickOverviewLastSampleText}" Classes="mono" Foreground="{StaticResource QuickMuted}" FontSize="{StaticResource TypeMetadataSize}" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" Text="{Binding QuickOverviewShortcutDisplayText}" Classes="mono" Foreground="{StaticResource QuickMuted}" FontSize="{StaticResource TypeMetadataSize}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding QuickOverviewLastSampleText}" Classes="mono" Foreground="{DynamicResource MutedBrush}" FontSize="{StaticResource TypeMetadataSize}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding QuickOverviewShortcutDisplayText}" Classes="mono" Foreground="{DynamicResource MutedBrush}" FontSize="{StaticResource TypeMetadataSize}" VerticalAlignment="Center" />
           </Grid>
         </Grid>
       </ScrollViewer>
+    </Border>
+    <!-- Edge & corner resize grips for smooth persistent panel scaling -->
+    <Border x:Name="PanelResizeGrip" ZIndex="6" IsVisible="False"
+            Width="7" HorizontalAlignment="Left" VerticalAlignment="Stretch"
+            Background="Transparent" Cursor="SizeWestEast"
+            ToolTip.Tip="拖动调整面板宽度，双击恢复默认宽度"
+            PointerPressed="OnPanelResizeGripPressed"
+            PointerMoved="OnPanelResizeGripMoved"
+            PointerReleased="OnPanelResizeGripReleased" />
+    <Border x:Name="PanelResizeCornerGrip" ZIndex="7" IsVisible="False"
+            Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+            Margin="3,0,0,3" Background="Transparent" Cursor="BottomLeftCorner"
+            ToolTip.Tip="拖动缩放面板大小，双击恢复默认宽度"
+            PointerPressed="OnPanelResizeCornerGripPressed"
+            PointerMoved="OnPanelResizeGripMoved"
+            PointerReleased="OnPanelResizeGripReleased">
+      <Path x:Name="PanelResizeCornerGlyph" Width="10" Height="10" Stretch="Uniform"
+            HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="2"
+            Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.3" Opacity="0.6"
+            Data="M0,10 L10,0 M4,10 L10,4 M8,10 L10,8" />
     </Border>
     <!-- A single lightweight shell morphs between the edge capsule and the
          full sheet. The seven live cards stay out of the render tree for the
          complete motion and are swapped in only after the shell settles. -->
     <Border x:Name="MorphSurface" IsVisible="False" IsHitTestVisible="False"
-            Background="#FC0B1319" BorderBrush="#31536A" BorderThickness="1"
-            CornerRadius="12" />
+            Background="{DynamicResource PanelDeepBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+            CornerRadius="{DynamicResource ThemeCardCornerRadius}" />
     <Border x:Name="MorphPreview" IsVisible="False" IsHitTestVisible="False"
             Width="220" Height="54" Background="Transparent"
             HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0">
       <Grid ColumnDefinitions="*,1,*" VerticalAlignment="Center">
         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-          <TextBlock Text="CPU" Foreground="{StaticResource QuickCpu}" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" />
+          <TextBlock Text="CPU" Foreground="{DynamicResource SharedCpuBrush}" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" />
           <TextBlock Text="{Binding CpuGaugeValueText}" Classes="mono" FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" />
         </StackPanel>
-        <Border Grid.Column="1" Background="#31536A" Margin="0,3" />
+        <Border Grid.Column="1" Background="{DynamicResource HairlineBrush}" Margin="0,3" />
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="7" Margin="13,0,0,0" VerticalAlignment="Center">
-          <TextBlock Text="GPU" Foreground="{StaticResource QuickGpu}" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" />
+          <TextBlock Text="GPU" Foreground="{DynamicResource SharedGpuBrush}" FontSize="{StaticResource TypeMetadataSize}" FontWeight="SemiBold" />
           <TextBlock Text="{Binding GpuGaugeValueText}" Classes="mono" FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" />
         </StackPanel>
       </Grid>

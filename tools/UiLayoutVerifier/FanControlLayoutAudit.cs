@@ -60,7 +60,7 @@ internal static class FanControlLayoutAudit
             var preview = new FanCurvePreviewModel();
             panel.FindControl<StackPanel>("FanCurveEditor")!.IsVisible = true;
             panel.FindControl<ItemsControl>("FanCurvePoints")!.ItemsSource = preview.Points;
-            panel.FindControl<Polyline>("FanCurvePlot")!.Points = preview.Plot;
+            panel.FindControl<HardwareDashboard.UI.Controls.GapAwarePolyline>("FanCurvePlot")!.Points = preview.Plot;
             window.FindControl<TextBlock>("PageTitle")!.Text = catalogue.Get("FanControlTitle");
             window.FindControl<TextBlock>("PageDescription")!.Text = "LAYOUT FIXTURE / NOT LIVE";
             window.FindControl<StackPanel>("PageHeaderMetadata")!.IsVisible = false;

@@ -23,74 +23,6 @@ public partial class MainWindow : Window
     private WindowState _lastNonMinimizedState = WindowState.Normal;
     private readonly DispatcherTimer _placementSaveTimer;
 
-    private static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Themes =
-        new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal)
-        {
-            ["Cyan"] = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["AppBackgroundBrush"] = "#070B0E",
-                ["SidebarBrush"] = "#080E12",
-                ["PanelBrush"] = "#0B1217",
-                ["HairlineBrush"] = "#1B2A33",
-                ["TextBrush"] = "#E8F4F8",
-                ["MutedBrush"] = "#9AB3BF",
-                ["DimBrush"] = "#A0B9C4",
-                ["AccentBrush"] = "#50DDF8",
-                ["AccentDimBrush"] = "#153841",
-                ["HeaderBrush"] = "#080D11",
-                ["InteractiveBrush"] = "#0C171D",
-                ["ActiveTextBrush"] = "#061014",
-                ["MetricTrackBrush"] = "#182831",
-                ["ThermalTrackBrush"] = "#1A2A32",
-                ["PageAltBrush"] = "#0A151A",
-                ["TableHeaderBrush"] = "#0A171C",
-                ["InputBrush"] = "#070D10",
-                ["PanelDeepBrush"] = "#0A1217",
-            },
-            ["Midnight"] = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["AppBackgroundBrush"] = "#07101D",
-                ["SidebarBrush"] = "#091426",
-                ["PanelBrush"] = "#0B1728",
-                ["HairlineBrush"] = "#233A57",
-                ["TextBrush"] = "#EAF2FF",
-                ["MutedBrush"] = "#A1B6D3",
-                ["DimBrush"] = "#A7BED9",
-                ["AccentBrush"] = "#57A5FF",
-                ["AccentDimBrush"] = "#193A6A",
-                ["HeaderBrush"] = "#081323",
-                ["InteractiveBrush"] = "#10233A",
-                ["ActiveTextBrush"] = "#071322",
-                ["MetricTrackBrush"] = "#1B3553",
-                ["ThermalTrackBrush"] = "#203A55",
-                ["PageAltBrush"] = "#0A1A2D",
-                ["TableHeaderBrush"] = "#0B1B31",
-                ["InputBrush"] = "#07111F",
-                ["PanelDeepBrush"] = "#081525",
-            },
-            ["Violet"] = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["AppBackgroundBrush"] = "#0D0B12",
-                ["SidebarBrush"] = "#14101B",
-                ["PanelBrush"] = "#171320",
-                ["HairlineBrush"] = "#342A44",
-                ["TextBrush"] = "#F5F0FA",
-                ["MutedBrush"] = "#C2B3CE",
-                ["DimBrush"] = "#C7BBD5",
-                ["AccentBrush"] = "#B691FF",
-                ["AccentDimBrush"] = "#3B2859",
-                ["HeaderBrush"] = "#120F19",
-                ["InteractiveBrush"] = "#241A31",
-                ["ActiveTextBrush"] = "#130E1C",
-                ["MetricTrackBrush"] = "#38294A",
-                ["ThermalTrackBrush"] = "#443354",
-                ["PageAltBrush"] = "#1A1522",
-                ["TableHeaderBrush"] = "#1B1625",
-                ["InputBrush"] = "#110E17",
-                ["PanelDeepBrush"] = "#15101C",
-            },
-        };
-
     public MainWindow()
     {
         InitializeComponent();
@@ -395,73 +327,29 @@ public partial class MainWindow : Window
 
     private void ApplyTheme(string selectedTheme)
     {
-        if (!Themes.TryGetValue(selectedTheme, out var colors))
-        {
-            colors = Themes["Cyan"];
-        }
+        var pack = ThemePackCatalog.Apply(selectedTheme);
 
-        foreach (var (resourceKey, colorText) in colors)
-        {
-            var parsed = Color.Parse(colorText);
-            if (Resources[resourceKey] is SolidColorBrush brush)
-            {
-                brush.Color = parsed;
-            }
-
-            if (Avalonia.Application.Current?.Resources[resourceKey] is SolidColorBrush appBrush)
-            {
-                appBrush.Color = parsed;
-            }
-        }
-
-        ApplyTelemetryPalette();
-        SetGlowColor("AccentGlowEffect", colors["AccentBrush"]);
-        SetGlowColor("CpuGlowEffect", TelemetryColorTokens.Cpu);
-        SetGlowColor("GpuGlowEffect", TelemetryColorTokens.Gpu);
-        SetGlowColor("MemoryGlowEffect", TelemetryColorTokens.Memory);
-        SetGlowColor("VioletGlowEffect", TelemetryColorTokens.Gpu);
-        SetGlowColor("SuccessGlowEffect", TelemetryColorTokens.Healthy);
-        SetGlowColor("WarningGlowEffect", TelemetryColorTokens.Warning);
-        SetGlowColor("DiskActivityGlowEffect", TelemetryColorTokens.Disk);
-        SetGlowColor("DiskReadGlowEffect", TelemetryColorTokens.Disk);
-        SetGlowColor("DiskWriteGlowEffect", TelemetryColorTokens.Disk);
-        SetGlowColor("NetworkReceiveGlowEffect", TelemetryColorTokens.Network);
-        SetGlowColor("NetworkTransmitGlowEffect", TelemetryColorTokens.Network);
+        var glowOpacity = pack.EnableGlowEffects && !pack.IsLight ? 0.55 : 0.0;
+        SetGlow("AccentGlowEffect", pack.SurfaceColors["AccentBrush"], glowOpacity);
+        SetGlow("CpuGlowEffect", pack.SemanticColors["SharedCpuBrush"], glowOpacity);
+        SetGlow("GpuGlowEffect", pack.SemanticColors["SharedGpuBrush"], glowOpacity);
+        SetGlow("MemoryGlowEffect", pack.SemanticColors["SharedMemoryBrush"], glowOpacity);
+        SetGlow("VioletGlowEffect", pack.SemanticColors["SharedGpuBrush"], glowOpacity);
+        SetGlow("SuccessGlowEffect", pack.SemanticColors["SharedHealthyBrush"], glowOpacity);
+        SetGlow("WarningGlowEffect", pack.SemanticColors["SharedWarningBrush"], glowOpacity);
+        SetGlow("DiskActivityGlowEffect", pack.SemanticColors["SharedDiskBrush"], glowOpacity);
+        SetGlow("DiskReadGlowEffect", pack.SemanticColors["SharedDiskBrush"], glowOpacity);
+        SetGlow("DiskWriteGlowEffect", pack.SemanticColors["SharedDiskBrush"], glowOpacity);
+        SetGlow("NetworkReceiveGlowEffect", pack.SemanticColors["SharedNetworkBrush"], glowOpacity);
+        SetGlow("NetworkTransmitGlowEffect", pack.SemanticColors["SharedNetworkBrush"], glowOpacity);
     }
 
-    private void ApplyTelemetryPalette()
-    {
-        SetBrushColor("CpuBrush", TelemetryColorTokens.Cpu);
-        SetBrushColor("GpuBrush", TelemetryColorTokens.Gpu);
-        SetBrushColor("MemoryBrush", TelemetryColorTokens.Memory);
-        SetBrushColor("DiskActivityBrush", TelemetryColorTokens.Disk);
-        SetBrushColor("DiskReadBrush", TelemetryColorTokens.Disk);
-        SetBrushColor("DiskWriteBrush", TelemetryColorTokens.Disk);
-        SetBrushColor("NetworkReceiveBrush", TelemetryColorTokens.Network);
-        SetBrushColor("NetworkTransmitBrush", TelemetryColorTokens.Network);
-        SetBrushColor("FanBrush", TelemetryColorTokens.Fan);
-        SetBrushColor("PowerBrush", TelemetryColorTokens.Power);
-        SetBrushColor("FrameBrush", TelemetryColorTokens.Frame);
-        SetBrushColor("SuccessBrush", TelemetryColorTokens.Healthy);
-        SetBrushColor("WarningBrush", TelemetryColorTokens.Warning);
-        SetBrushColor("ErrorBrush", TelemetryColorTokens.Critical);
-        SetBrushColor("NoDataBrush", TelemetryColorTokens.Unavailable);
-        SetBrushColor("VioletBrush", TelemetryColorTokens.Gpu);
-    }
-
-    private void SetBrushColor(string resourceKey, string colorText)
-    {
-        if (Resources[resourceKey] is SolidColorBrush brush)
-        {
-            brush.Color = Color.Parse(colorText);
-        }
-    }
-
-    private void SetGlowColor(string resourceKey, string colorText)
+    private void SetGlow(string resourceKey, string colorText, double opacity)
     {
         if (Resources[resourceKey] is DropShadowEffect effect)
         {
             effect.Color = Color.Parse(colorText);
+            effect.Opacity = opacity;
         }
     }
 

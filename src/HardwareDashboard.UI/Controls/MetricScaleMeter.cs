@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using HardwareDashboard.Contracts;
+using HardwareDashboard.UI.Services;
 
 namespace HardwareDashboard.UI.Controls;
 
@@ -108,7 +109,39 @@ public sealed class MetricScaleMeter : Control
 
         var y = Math.Max(0, (Bounds.Height - TrackHeight) / 2);
         var width = Bounds.Width;
-        context.DrawRectangle(TrackBrush, null, new Rect(0, y, width, TrackHeight));
+        var radius = Math.Clamp(ThemeVisualState.CurrentControlCornerRadius * 0.45, 0d, TrackHeight / 2);
+        var color = FillBrush is ISolidColorBrush solid
+            ? solid.Color
+            : Color.Parse(TelemetryColorTokens.Cpu);
+
+        if (ThemeVisualState.CurrentSegmentedBars)
+        {
+            const int segments = 12;
+            const double gap = 2d;
+            var segWidth = Math.Max(1.5, (width - (gap * (segments - 1))) / segments);
+            var activeCount = IsValueAvailable && double.IsFinite(Value) && double.IsFinite(Maximum) && Maximum > 0
+                ? (int)Math.Round(Math.Clamp(Value, 0, Maximum) / Maximum * segments)
+                : 0;
+            for (var i = 0; i < segments; i++)
+            {
+                var sx = i * (segWidth + gap);
+                if (i < activeCount)
+                {
+                    var alpha = (byte)(155 + (i * 100 / Math.Max(1, segments - 1)));
+                    var brush = ThemeVisualState.CurrentEnableGlowEffects
+                        ? new SolidColorBrush(Color.FromArgb(alpha, color.R, color.G, color.B))
+                        : (FillBrush ?? new SolidColorBrush(color));
+                    context.DrawRectangle(brush, null, new Rect(sx, y, segWidth, TrackHeight), radius, radius);
+                }
+                else
+                {
+                    context.DrawRectangle(TrackBrush, null, new Rect(sx, y, segWidth, TrackHeight), radius, radius);
+                }
+            }
+            return;
+        }
+
+        context.DrawRectangle(TrackBrush, null, new Rect(0, y, width, TrackHeight), radius, radius);
         if (!IsValueAvailable || !double.IsFinite(Value) || !double.IsFinite(Maximum) || Maximum <= 0)
         {
             return;
@@ -116,20 +149,17 @@ public sealed class MetricScaleMeter : Control
 
         var fillX = Math.Clamp(Value, 0, Maximum) / Maximum * width;
         fillX = Math.Clamp(fillX, 1, width - 1);
-        var color = FillBrush is ISolidColorBrush solid
-            ? solid.Color
-            : Color.Parse(TelemetryColorTokens.Cpu);
         var fill = new LinearGradientBrush
         {
             StartPoint = new RelativePoint(0, 0.5, RelativeUnit.Relative),
             EndPoint = new RelativePoint(1, 0.5, RelativeUnit.Relative),
             GradientStops = new GradientStops
             {
-                new(Color.FromArgb(150, color.R, color.G, color.B), 0),
+                new(Color.FromArgb(160, color.R, color.G, color.B), 0),
                 new(color, 1),
             },
         };
-        context.DrawRectangle(fill, null, new Rect(0, y, fillX, TrackHeight));
+        context.DrawRectangle(fill, null, new Rect(0, y, fillX, TrackHeight), radius, radius);
         var markerValue = IsReferenceValueAvailable && double.IsFinite(ReferenceValue)
             ? ReferenceValue
             : Value;
@@ -140,4 +170,18 @@ public sealed class MetricScaleMeter : Control
             new Point(markerX, Math.Max(0, y - 2)),
             new Point(markerX, Math.Min(Bounds.Height, y + TrackHeight + 2)));
     }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        ThemeVisualState.Changed += OnThemeChanged;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        ThemeVisualState.Changed -= OnThemeChanged;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => InvalidateVisual();
 }

@@ -28,7 +28,9 @@ public partial class QuickOverviewWindow : Window
     private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpFrameChanged = 0x0020;
-    private const double ExpandedWidth = 640d;
+    private const double DefaultExpandedWidth = 640d;
+    private const double MinExpandedWidth = 440d;
+    private const double MaxExpandedWidth = 1080d;
     private const double HoverDeadZonePixels = 6d;
     private const double CollapsedScreenInset = 0d;
     // A reserves the full 144 px fade with its luminous core against the edge;
@@ -37,10 +39,10 @@ public partial class QuickOverviewWindow : Window
     private const double SeamCrossLength = 144d;
     private const double TabNormalLength = 26d;
     private const double TabCrossLength = 80d;
-    private static readonly IBrush BlurredPanelBrush = Brush.Parse("#FA0B1319");
-    private static readonly IBrush OpaquePanelBrush = Brush.Parse("#FC0B1319");
+    private static IBrush BlurredPanelBrush => new SolidColorBrush(ThemeVisualState.CurrentQuickPanelBlurredColor);
+    private static IBrush OpaquePanelBrush => new SolidColorBrush(ThemeVisualState.CurrentQuickPanelOpaqueColor);
     private static readonly IBrush ClearBrush = Brushes.Transparent;
-    private static readonly IBrush PanelBorderBrush = Brush.Parse("#31536A");
+    private static IBrush PanelBorderBrush => new SolidColorBrush(ThemeVisualState.CurrentQuickPanelBorderColor);
     private static readonly Geometry[] SeamAuraGeometries =
     [
         Geometry.Parse("M16,0 C15.4,28 10.4,51 10,72 C10.4,93 15.4,116 16,144 C16.6,116 21.6,93 22,72 C21.6,51 16.6,28 16,0 Z"),
@@ -105,6 +107,13 @@ public partial class QuickOverviewWindow : Window
     private double _trendResizeStartY;
     private double _trendResizeStartHeight;
     private double? _trendDragPreviewHeight;
+    private bool _resizingPanel;
+    private bool _resizingPanelWithHeight;
+    private int _panelResizeStartScreenX;
+    private int _panelResizeStartScreenY;
+    private double _panelResizeStartWidth;
+    private double _panelResizeStartTrendHeight;
+    private double? _panelDragPreviewWidth;
     private bool _heightSyncPending;
     private PixelPoint _handlePressPoint;
     private bool _disposed;
@@ -168,6 +177,8 @@ public partial class QuickOverviewWindow : Window
         _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
         DataContext = viewModel;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        ThemeVisualState.Changed += OnThemeVisualStateChanged;
+        ApplyQuickOverviewThemeColors();
         RefreshQuickTrendLines();
         QuickRangeSelector.DropDownOpened += (_, _) => _leaveTimer.Stop();
         QuickRangeSelector.DropDownClosed += (_, _) =>
@@ -604,15 +615,17 @@ public partial class QuickOverviewWindow : Window
             SelectScreenAtCursor();
         }
 
-        var maxWidth = Math.Max(250d, _workingArea.Width / _screenScale - 16d);
+        var maxWidth = Math.Max(MinExpandedWidth, _workingArea.Width / _screenScale - 16d);
         var maxHeight = Math.Max(320d, _workingArea.Height / _screenScale - 16d);
         var sheetVisible = _expanded || MorphSurface.IsVisible;
+        var desiredWidth = _panelDragPreviewWidth ?? _viewModel.QuickOverviewPanelWidth;
         var targetWidth = sheetVisible
-            ? Math.Min(ExpandedWidth, maxWidth)
+            ? Math.Clamp(desiredWidth, Math.Min(MinExpandedWidth, maxWidth), Math.Min(MaxExpandedWidth, maxWidth))
             : _viewModel.QuickOverviewEdge == "Top"
                 ? HandleCrossLength
                 : HandleNormalLength;
         Width = targetWidth;
+        UpdatePanelResizeGrips(sheetVisible && !_motionActive);
         ApplyCardColumns(sheetVisible && targetWidth < 525d);
         var targetHeight = sheetVisible
             ? MeasureTargetExpandedHeight(targetWidth, maxHeight)
@@ -1555,6 +1568,160 @@ public partial class QuickOverviewWindow : Window
         args.Handled = true;
     }
 
+    private void UpdatePanelResizeGrips(bool visible)
+    {
+        if (PanelResizeGrip is null || PanelResizeCornerGrip is null)
+        {
+            return;
+        }
+
+        PanelResizeGrip.IsVisible = visible;
+        PanelResizeCornerGrip.IsVisible = visible;
+        var isLeftDock = _viewModel.QuickOverviewEdge == "Left";
+        PanelResizeGrip.HorizontalAlignment = isLeftDock
+            ? Avalonia.Layout.HorizontalAlignment.Right
+            : Avalonia.Layout.HorizontalAlignment.Left;
+        PanelResizeCornerGrip.HorizontalAlignment = isLeftDock
+            ? Avalonia.Layout.HorizontalAlignment.Right
+            : Avalonia.Layout.HorizontalAlignment.Left;
+        PanelResizeCornerGrip.Margin = isLeftDock ? new Thickness(0, 0, 3, 3) : new Thickness(3, 0, 0, 3);
+        PanelResizeCornerGrip.Cursor = new Cursor(isLeftDock ? StandardCursorType.BottomRightCorner : StandardCursorType.BottomLeftCorner);
+        if (PanelResizeCornerGlyph is not null)
+        {
+            PanelResizeCornerGlyph.HorizontalAlignment = isLeftDock
+                ? Avalonia.Layout.HorizontalAlignment.Right
+                : Avalonia.Layout.HorizontalAlignment.Left;
+            PanelResizeCornerGlyph.Data = Geometry.Parse(isLeftDock
+                ? "M0,10 L10,0 M4,10 L10,4 M8,10 L10,8"
+                : "M0,0 L10,10 M0,4 L6,10 M0,8 L2,10");
+        }
+    }
+
+    private void OnPanelResizeGripPressed(object? sender, PointerPressedEventArgs args) =>
+        BeginPanelResize(args, includeHeight: false, PanelResizeGrip);
+
+    private void OnPanelResizeCornerGripPressed(object? sender, PointerPressedEventArgs args) =>
+        BeginPanelResize(args, includeHeight: true, PanelResizeCornerGrip);
+
+    private void BeginPanelResize(PointerPressedEventArgs args, bool includeHeight, Control captureTarget)
+    {
+        if (!args.GetCurrentPoint(captureTarget).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        if (args.ClickCount >= 2)
+        {
+            _panelDragPreviewWidth = null;
+            _trendDragPreviewHeight = null;
+            _viewModel.QuickOverviewPanelWidth = DefaultExpandedWidth;
+            ApplyGeometry(preserveTop: true);
+            args.Handled = true;
+            return;
+        }
+
+        _resizingPanel = true;
+        _resizingPanelWithHeight = includeHeight;
+        _panelResizeStartWidth = Width;
+        _panelResizeStartTrendHeight = _viewModel.QuickOverviewTrendCardHeight;
+        _panelDragPreviewWidth = _panelResizeStartWidth;
+        if (includeHeight && _viewModel.QuickOverviewTrendExpanded)
+        {
+            _trendDragPreviewHeight = _panelResizeStartTrendHeight;
+        }
+
+        if (OperatingSystem.IsWindows() && GetCursorPos(out var pt))
+        {
+            _panelResizeStartScreenX = pt.X;
+            _panelResizeStartScreenY = pt.Y;
+        }
+        else
+        {
+            var local = args.GetPosition(this);
+            _panelResizeStartScreenX = (int)Math.Round(local.X * _screenScale);
+            _panelResizeStartScreenY = (int)Math.Round(local.Y * _screenScale);
+        }
+
+        args.Pointer.Capture(captureTarget);
+        args.Handled = true;
+    }
+
+    private void OnPanelResizeGripMoved(object? sender, PointerEventArgs args)
+    {
+        if (!_resizingPanel)
+        {
+            return;
+        }
+
+        int curX, curY;
+        if (OperatingSystem.IsWindows() && GetCursorPos(out var pt))
+        {
+            curX = pt.X;
+            curY = pt.Y;
+        }
+        else
+        {
+            var local = args.GetPosition(this);
+            curX = (int)Math.Round(local.X * _screenScale);
+            curY = (int)Math.Round(local.Y * _screenScale);
+        }
+
+        var isLeftDock = _viewModel.QuickOverviewEdge == "Left";
+        var deltaX = (isLeftDock ? (curX - _panelResizeStartScreenX) : (_panelResizeStartScreenX - curX)) / _screenScale;
+        var maxWidth = Math.Min(MaxExpandedWidth, Math.Max(MinExpandedWidth, _workingArea.Width / _screenScale - 16d));
+        var nextWidth = Math.Clamp(Math.Round(_panelResizeStartWidth + deltaX), MinExpandedWidth, maxWidth);
+
+        double? nextTrend = _trendDragPreviewHeight;
+        if (_resizingPanelWithHeight && _viewModel.QuickOverviewTrendExpanded)
+        {
+            var deltaY = (curY - _panelResizeStartScreenY) / _screenScale;
+            nextTrend = Math.Clamp(Math.Round(_panelResizeStartTrendHeight + deltaY), 120d, 340d);
+        }
+
+        if (_panelDragPreviewWidth == nextWidth && _trendDragPreviewHeight == nextTrend)
+        {
+            args.Handled = true;
+            return;
+        }
+
+        _panelDragPreviewWidth = nextWidth;
+        if (_resizingPanelWithHeight && _viewModel.QuickOverviewTrendExpanded && nextTrend.HasValue)
+        {
+            _trendDragPreviewHeight = nextTrend.Value;
+            TrendCard.Height = nextTrend.Value;
+        }
+
+        ApplyGeometry(preserveTop: true);
+        args.Handled = true;
+    }
+
+    private void OnPanelResizeGripReleased(object? sender, PointerReleasedEventArgs args)
+    {
+        if (!_resizingPanel)
+        {
+            return;
+        }
+
+        _resizingPanel = false;
+        var resizedHeight = _resizingPanelWithHeight && _viewModel.QuickOverviewTrendExpanded;
+        _resizingPanelWithHeight = false;
+        args.Pointer.Capture(null);
+
+        var finalWidth = _panelDragPreviewWidth ?? _viewModel.QuickOverviewPanelWidth;
+        _panelDragPreviewWidth = null;
+        _viewModel.QuickOverviewPanelWidth = finalWidth;
+
+        if (resizedHeight && _trendDragPreviewHeight is { } finalTrend)
+        {
+            _trendDragPreviewHeight = null;
+            _viewModel.QuickOverviewTrendHeight = finalTrend;
+        }
+
+        ApplyGeometry(preserveTop: true);
+        ScheduleExpandedHeightSync();
+        args.Handled = true;
+    }
+
     private void OnTrendResizeGripPressed(object? sender, PointerPressedEventArgs args)
     {
         if (!args.GetCurrentPoint(TrendResizeGrip).Properties.IsLeftButtonPressed || !_viewModel.QuickOverviewTrendExpanded)
@@ -1788,8 +1955,47 @@ public partial class QuickOverviewWindow : Window
         ClearTrendHover();
         _motionActive = false;
         SetAnimationClickThrough(false);
+        ThemeVisualState.Changed -= OnThemeVisualStateChanged;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         Close();
+    }
+
+    private void OnThemeVisualStateChanged(object? sender, EventArgs args) =>
+        Dispatcher.UIThread.Post(ApplyQuickOverviewThemeColors);
+
+    private void ApplyQuickOverviewThemeColors()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        var pack = ThemePackCatalog.Get(ThemeVisualState.CurrentThemeId);
+        SetQuickBrush("QuickCpu", pack.SemanticColors["SharedCpuBrush"]);
+        SetQuickBrush("QuickGpu", pack.SemanticColors["SharedGpuBrush"]);
+        SetQuickBrush("QuickMemory", pack.SemanticColors["SharedMemoryBrush"]);
+        SetQuickBrush("QuickDisk", pack.SemanticColors["SharedDiskBrush"]);
+        SetQuickBrush("QuickNetwork", pack.SemanticColors["SharedNetworkBrush"]);
+        SetQuickBrush("QuickLine", pack.SurfaceColors["HairlineBrush"]);
+        SetQuickBrush("QuickText", pack.SurfaceColors["TextBrush"]);
+        SetQuickBrush("QuickMuted", pack.SurfaceColors["MutedBrush"]);
+        PanelRoot.BorderBrush = new SolidColorBrush(Color.Parse(pack.SurfaceColors["HairlineBrush"]));
+        PanelRoot.CornerRadius = new CornerRadius(pack.CardCornerRadius);
+        ApplyBackdropMaterial();
+        RefreshQuickTrendLines();
+    }
+
+    private void SetQuickBrush(string key, string hex)
+    {
+        var color = Color.Parse(hex);
+        if (Resources.TryGetValue(key, out var existing) && existing is SolidColorBrush brush)
+        {
+            brush.Color = color;
+        }
+        else
+        {
+            Resources[key] = new SolidColorBrush(color);
+        }
     }
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]

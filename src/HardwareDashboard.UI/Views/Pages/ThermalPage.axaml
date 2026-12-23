@@ -19,7 +19,7 @@
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                     <StackPanel Spacing="3">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
-                            <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource WarningBrush}" Data="{StaticResource IconThermometer}" VerticalAlignment="Center" />
+                            <Path Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource WarningBrush}" Data="{StaticResource IconThermometer}" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding Text[ThermalLiveZonesTitle]}" Classes="kicker" TextWrapping="Wrap" />
                         </Grid>
                         <TextBlock Text="{Binding ThermalBalanceDetailText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
@@ -33,7 +33,7 @@
                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding ThermalZoneColumns, FallbackValue=3}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:ThermalZoneItemViewModel">
-                            <Border HorizontalAlignment="Stretch" Margin="0,0,10,8" Padding="13,11" CornerRadius="8" Background="{StaticResource PanelDeepBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1">
+                            <Border HorizontalAlignment="Stretch" Margin="0,0,10,8" Padding="13,11" CornerRadius="8" Background="{DynamicResource PanelDeepBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                                 <StackPanel Spacing="6">
                                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
                                         <Path Width="15" Height="15" Stretch="Uniform" Classes="telemetry-kind"
@@ -47,7 +47,7 @@
                                     <ProgressBar Classes="thermal" Height="4" Value="{Binding TemperatureCelsius}" Maximum="{x:Static services:TelemetryVisualScales.TemperatureCelsiusMaximum}" />
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                                         <TextBlock Text="{Binding LimitText}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" TextWrapping="Wrap" />
-                                        <TextBlock Grid.Column="1" Text="{Binding HeadroomText}" Classes="mono" Foreground="{StaticResource SuccessBrush}" FontSize="{StaticResource TypeMetadataSize}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding HeadroomText}" Classes="mono" Foreground="{DynamicResource SuccessBrush}" FontSize="{StaticResource TypeMetadataSize}" />
                                     </Grid>
                                     <TextBlock Text="{Binding SourceText}" Classes="mono dim" FontSize="{StaticResource TypeMetadataSize}" TextWrapping="Wrap" />
                                 </StackPanel>
@@ -58,7 +58,7 @@
 
                 <TextBlock x:Name="ThermalNoZonesFallback" Text="{Binding Text[ThermalNoLiveZones]}" IsVisible="{Binding HasNoLiveThermalZones}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
 
-                <Border IsVisible="{Binding HasThermalUnavailableZones}" Background="{StaticResource PageAltBrush}" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,7">
+                <Border IsVisible="{Binding HasThermalUnavailableZones}" Background="{DynamicResource PageAltBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,7">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                         <TextBlock Text="{Binding ThermalUnavailableZonesText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
                         <Button Grid.Column="1" Content="{Binding Text[OpenEnvironmentCheck]}" Classes="profile" Command="{Binding OpenEnvironmentSettingsCommand}" VerticalAlignment="Center" />
@@ -74,13 +74,13 @@
                 <Grid RowDefinitions="Auto,*,Auto">
                     <Grid ColumnDefinitions="*,Auto">
                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
-                            <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconChartLine}" VerticalAlignment="Center" />
+                            <Path Width="15" Height="15" Stretch="Uniform" Fill="{DynamicResource AccentBrush}" Data="{StaticResource IconChartLine}" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding Text[TemperatureHistory]}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
                         </Grid>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="13" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding ThermalLegendCpuText}" Foreground="{StaticResource CpuBrush}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" />
-                            <TextBlock Text="{Binding ThermalLegendGpuText}" Foreground="{StaticResource GpuBrush}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" />
-                            <TextBlock Text="{Binding ThermalLegendStorageText}" Foreground="{StaticResource DiskActivityBrush}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" />
+                            <TextBlock Text="{Binding ThermalLegendCpuText}" Foreground="{DynamicResource CpuBrush}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" />
+                            <TextBlock Text="{Binding ThermalLegendGpuText}" Foreground="{DynamicResource GpuBrush}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" />
+                            <TextBlock Text="{Binding ThermalLegendStorageText}" Foreground="{DynamicResource DiskActivityBrush}" Classes="mono" FontSize="{StaticResource TypeMetadataSize}" />
                         </StackPanel>
                     </Grid>
                     <Grid Grid.Row="1" Margin="10,16,10,10" ColumnDefinitions="48,*">
@@ -91,17 +91,17 @@
                         </Grid>
                         <Grid Grid.Column="1">
                             <Grid RowDefinitions="*,*,*,*,*">
-                                <Border BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" />
-                                <Border Grid.Row="1" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" />
-                                <Border Grid.Row="2" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" />
-                                <Border Grid.Row="3" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" />
-                                <Border Grid.Row="4" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,1" />
+                                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" />
+                                <Border Grid.Row="1" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" />
+                                <Border Grid.Row="2" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" />
+                                <Border Grid.Row="3" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" />
+                                <Border Grid.Row="4" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,1" />
                             </Grid>
                             <Viewbox Stretch="Fill">
                                 <Canvas Width="1000" Height="220">
-                                    <controls:GapAwarePolyline Points="{Binding CpuTemperatureTrendPoints}" Stroke="{StaticResource CpuBrush}" StrokeThickness="2" />
-                                    <controls:GapAwarePolyline Points="{Binding GpuTemperatureTrendPoints}" Stroke="{StaticResource GpuBrush}" StrokeThickness="2" />
-                                    <controls:GapAwarePolyline Points="{Binding StorageTemperatureTrendPoints}" Stroke="{StaticResource DiskActivityBrush}" StrokeThickness="2" />
+                                    <controls:GapAwarePolyline Points="{Binding CpuTemperatureTrendPoints}" Stroke="{DynamicResource CpuBrush}" StrokeThickness="2" />
+                                    <controls:GapAwarePolyline Points="{Binding GpuTemperatureTrendPoints}" Stroke="{DynamicResource GpuBrush}" StrokeThickness="2" />
+                                    <controls:GapAwarePolyline Points="{Binding StorageTemperatureTrendPoints}" Stroke="{DynamicResource DiskActivityBrush}" StrokeThickness="2" />
                                 </Canvas>
                             </Viewbox>
                         </Grid>
@@ -116,7 +116,7 @@
             <Border Grid.Column="1" Classes="panel" Padding="18">
                 <Grid RowDefinitions="Auto,*" RowSpacing="12">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
-                        <Path Width="15" Height="15" Stretch="Uniform" Fill="{StaticResource FanBrush}" Data="{StaticResource IconFan}" VerticalAlignment="Center" />
+                        <Path Width="15" Height="15" Stretch="Uniform" Fill="{DynamicResource FanBrush}" Data="{StaticResource IconFan}" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1" Text="{Binding Text[FanSpeed]}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
                     </Grid>
                     <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
@@ -124,17 +124,17 @@
                             <ItemsControl ItemsSource="{Binding ThermalFanChannels}" IsVisible="{Binding HasThermalFanChannels}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:FanChannelItemViewModel">
-                                        <Border Classes="panel" Background="{StaticResource PanelDeepBrush}" Padding="12" Margin="0,0,0,8" Opacity="{Binding CardOpacity}">
+                                        <Border Classes="panel" Background="{DynamicResource PanelDeepBrush}" Padding="12" Margin="0,0,0,8" Opacity="{Binding CardOpacity}">
                                             <StackPanel Spacing="6">
                                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
-                                                    <Path Width="16" Height="16" Stretch="Uniform" Fill="{StaticResource FanBrush}" Data="{StaticResource IconFan}" VerticalAlignment="Center" />
+                                                    <Path Width="16" Height="16" Stretch="Uniform" Fill="{DynamicResource FanBrush}" Data="{StaticResource IconFan}" VerticalAlignment="Center" />
                                                     <StackPanel Grid.Column="1" Spacing="2">
                                                         <TextBlock Text="{Binding Name}" FontSize="{StaticResource TypeLabelSize}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                                         <TextBlock Text="{Binding SourceText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                                                     </StackPanel>
-                                                    <TextBlock Grid.Column="2" Text="{Binding RpmText}" Classes="metric-value" Foreground="{StaticResource FanBrush}" FontSize="17" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding RpmText}" Classes="metric-value" Foreground="{DynamicResource FanBrush}" FontSize="17" VerticalAlignment="Center" />
                                                 </Grid>
-                                                <Border Background="{StaticResource HairlineBrush}" Height="1" />
+                                                <Border Background="{DynamicResource HairlineBrush}" Height="1" />
                                                 <Grid ColumnDefinitions="*,Auto">
                                                     <TextBlock Text="{Binding DutyText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                                                     <TextBlock Grid.Column="1" Text="{Binding PeakRpmText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" />
@@ -146,8 +146,8 @@
                             </ItemsControl>
                             <Border x:Name="ThermalNoFansFallback" Classes="panel" Padding="12" IsVisible="{Binding HasNoThermalFanChannels}">
                                 <StackPanel Spacing="8">
-                                    <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[ChassisFanFastest]}" FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" /><TextBlock Grid.Column="1" Text="{Binding FrontIntakeFanText}" Classes="mono" Foreground="{StaticResource FanBrush}" FontSize="{StaticResource TypeBodySize}" /></Grid>
-                                    <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[GpuFan]}" FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" /><TextBlock Grid.Column="1" Text="{Binding GpuFanText}" Classes="mono" Foreground="{StaticResource FanBrush}" FontSize="{StaticResource TypeBodySize}" /></Grid>
+                                    <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[ChassisFanFastest]}" FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" /><TextBlock Grid.Column="1" Text="{Binding FrontIntakeFanText}" Classes="mono" Foreground="{DynamicResource FanBrush}" FontSize="{StaticResource TypeBodySize}" /></Grid>
+                                    <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding Text[GpuFan]}" FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" /><TextBlock Grid.Column="1" Text="{Binding GpuFanText}" Classes="mono" Foreground="{DynamicResource FanBrush}" FontSize="{StaticResource TypeBodySize}" /></Grid>
                                     <TextBlock Text="{Binding Text[ThermalNoFansDetected]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>

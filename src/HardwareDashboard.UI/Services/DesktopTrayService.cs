@@ -111,7 +111,9 @@ internal sealed class WindowsDesktopTrayService : IDesktopTrayService
             (_, _) => NotificationPauseToggleRequested?.Invoke(this, EventArgs.Empty));
         _menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         _menu.Items.Add(text.Exit, null, (_, _) => ExitRequested?.Invoke(this, EventArgs.Empty));
-        _notifyIcon.ContextMenuStrip = _menu;
+        // Right-click now opens the modern TaskbarOverviewWindow flyout directly instead of
+        // the legacy white WinForms ContextMenuStrip.
+        _notifyIcon.ContextMenuStrip = null;
     }
 
     public void UpdateTooltip(string tooltip)
@@ -157,6 +159,10 @@ internal sealed class WindowsDesktopTrayService : IDesktopTrayService
     private void OnMouseClick(object? sender, System.Windows.Forms.MouseEventArgs args)
     {
         if (args.Button == System.Windows.Forms.MouseButtons.Left)
+        {
+            OpenRequested?.Invoke(this, EventArgs.Empty);
+        }
+        else if (args.Button == System.Windows.Forms.MouseButtons.Right)
         {
             RequestTaskbarOverview();
         }

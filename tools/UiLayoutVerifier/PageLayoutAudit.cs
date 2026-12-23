@@ -26,7 +26,7 @@ internal static class PageLayoutAudit
     {
         var results = new List<object>();
         var failures = new List<string>();
-        var names = new[] { "PerformancePage", "ThermalPage", "ThermalTrends", "HardwarePage", "SensorsPage", "CapabilitiesPage", "HistoryAlertsPage", "SettingsPage", "SettingsEnvironment" };
+        var names = new[] { "PerformancePage", "ThermalPage", "ThermalTrends", "HardwarePage", "SensorsPage", "CapabilitiesPage", "HistoryAlertsPage", "SettingsPage", "SettingsEnvironment", "SettingsAbout" };
         foreach (var name in names)
         {
             foreach (var english in new[] { false, true })
@@ -35,7 +35,7 @@ internal static class PageLayoutAudit
                 {
                     var caseName = $"{name}-{width}x{height}-{(english ? "en" : "zh")}";
                     var window = new MainWindow { WindowPlacementStore = new WindowPlacementStore(Path.Combine(output, "state", caseName + ".json")) };
-                    var pageType = name == "ThermalTrends" ? "ThermalPage" : name == "SettingsEnvironment" ? "SettingsPage" : name;
+                    var pageType = name == "ThermalTrends" ? "ThermalPage" : name is "SettingsEnvironment" or "SettingsAbout" ? "SettingsPage" : name;
                     window.ShowPage(pageType == "HistoryAlertsPage" ? "History" : pageType.Replace("Page", ""));
                     var pages = window.GetLogicalDescendants().OfType<UserControl>().Where(control => control.GetType().Namespace == typeof(OverviewPage).Namespace).ToArray();
                     var page = pages.Single(control => control.GetType().Name == pageType);
@@ -58,8 +58,10 @@ internal static class PageLayoutAudit
                     else if (page is SettingsPage)
                     {
                         var isEnv = name == "SettingsEnvironment";
-                        page.FindControl<Border>("SettingsGeneralPanel")!.IsVisible = !isEnv;
+                        var isAbout = name == "SettingsAbout";
+                        page.FindControl<Border>("SettingsGeneralPanel")!.IsVisible = !isEnv && !isAbout;
                         page.FindControl<Border>("SettingsEnvironmentPanel")!.IsVisible = isEnv;
+                        page.FindControl<Border>("SettingsAboutPanel")!.IsVisible = isAbout;
                     }
                     window.Show();
                     window.Width = width;
@@ -554,6 +556,7 @@ internal static class PageLayoutAudit
             page.FindControl<Border>("SettingsQuickOverviewPanel")!.IsVisible = false;
             page.FindControl<Border>("SettingsGameHudPanel")!.IsVisible = false;
             page.FindControl<Border>("SettingsEnvironmentPanel")!.IsVisible = false;
+            page.FindControl<Border>("SettingsAboutPanel")!.IsVisible = false;
         }
 
         window.FindControl<TextBlock>("PageTitle")!.Text = catalogue.Get(titleKey);
@@ -645,6 +648,29 @@ internal static class PageLayoutAudit
                 "{Binding PersistentHistorySensors}" => new[] { new PersistentHistorySensorItemViewModel("fixture/temp", "CPU Package Temperature", "CPU Package Temperature", "CPU", SensorUnit.Celsius, "°C", DateTimeOffset.UtcNow) },
                 "{Binding SavedAlertRuleItems}" => new[] { new SavedAlertRuleItemViewModel("fixture/temp", "CPU Package Temperature", english ? "> Warn 80 °C / Crit 90 °C" : "高于 警告 80 °C · 严重 90 °C", english ? "ACTIVE" : "监控中") },
                 "{Binding FanCurvePreview.Points}" => new FanCurvePreviewModel().Points,
+                "{Binding AboutThirdPartyItems}" => new[]
+                {
+                    new AboutDependencyItem(".NET", "10.0", english ? "Runtime & SDK" : "运行时与 SDK", "MIT"),
+                    new AboutDependencyItem("Avalonia", "12.1.3", english ? "Cross-platform desktop UI" : "跨平台桌面 UI 框架", "MIT"),
+                    new AboutDependencyItem("LibreHardwareMonitorLib", "0.9.6", english ? "Read-only sensor telemetry" : "只读传感器遥测采集", "MPL-2.0"),
+                    new AboutDependencyItem("Microsoft.Data.Sqlite", "10.0.12", english ? "30-day local history DB" : "30 天本地历史数据库", "MIT"),
+                    new AboutDependencyItem("PresentMon Console", "2.6.0", english ? "Zero-injection game frame ETW" : "零注入游戏帧率 ETW 采集", "MIT"),
+                    new AboutDependencyItem("Noto Sans CJK SC", "VF", english ? "Simplified Chinese UI font" : "简体中文界面字体", "SIL OFL-1.1"),
+                },
+                "{Binding ThemePackCards}" => ThemePackCatalog.All.Select((pack, idx) => new ThemePackCardViewModel(
+                    pack.Id,
+                    english ? pack.NameEn : pack.NameZh,
+                    english ? pack.TagEn : pack.TagZh,
+                    english ? pack.SummaryEn : pack.SummaryZh,
+                    Avalonia.Media.Brush.Parse(pack.SurfaceColors["AppBackgroundBrush"]),
+                    Avalonia.Media.Brush.Parse(pack.SurfaceColors["PanelBrush"]),
+                    Avalonia.Media.Brush.Parse(pack.SurfaceColors["HairlineBrush"]),
+                    Avalonia.Media.Brush.Parse(pack.SurfaceColors["AccentBrush"]),
+                    Avalonia.Media.Brush.Parse(pack.SemanticColors["SharedCpuBrush"]),
+                    Avalonia.Media.Brush.Parse(pack.SemanticColors["SharedGpuBrush"]),
+                    Avalonia.Media.Brush.Parse(pack.SemanticColors["SharedMemoryBrush"]),
+                    new CornerRadius(Math.Clamp(pack.CardCornerRadius, 0, 10)),
+                    idx == 0)).ToArray(),
                 "{Binding EnvironmentCompanionItems}" => EnvironmentFixtures(english, EnvironmentCheckCategory.Companion),
                 "{Binding EnvironmentDriverItems}" => EnvironmentFixtures(english, EnvironmentCheckCategory.Drivers),
                 "{Binding EnvironmentPermissionItems}" => EnvironmentFixtures(english, EnvironmentCheckCategory.Permissions),

@@ -132,6 +132,7 @@ public partial class MainViewModel
     [ObservableProperty] private string _quickOverviewMemoryTopProcessBarScale = "UsedShare";
     [ObservableProperty] private bool _quickOverviewTrendExpanded = true;
     [ObservableProperty] private double _quickOverviewTrendHeight = 186d;
+    [ObservableProperty] private double _quickOverviewPanelWidth = 640d;
     [ObservableProperty] private string _quickOverviewEnergyTrackingScope = "Session";
     [ObservableProperty] private string _quickOverviewDetailMode = "Memory";
 
@@ -362,6 +363,9 @@ public partial class MainViewModel
     public bool ShowQuickOverviewGpuPower => QuickOverviewShowExtraMetrics && IsGpuPowerAvailable;
     public bool ShowQuickOverviewGpuFan => QuickOverviewShowExtraMetrics && IsGpuFanRpmAvailable;
     public string QuickOverviewDiskLegendSeriesText => $"━ {Text.Get("QuickOverviewDiskLegend")}";
+    public string TaskbarStorageCompactText =>
+        $"↓ {StorageReadText.Replace(".0 ", " ", StringComparison.Ordinal)} · ↑ {StorageWriteText.Replace(".0 ", " ", StringComparison.Ordinal)}";
+    public string TaskbarNetworkLabelText => IsEnglishLanguage ? "NET" : "网络";
     public string TaskbarNetworkCompactText =>
         $"↓ {NetworkReceiveText.Replace(".0 ", " ", StringComparison.Ordinal)} · ↑ {NetworkTransmitText.Replace(".0 ", " ", StringComparison.Ordinal)}";
     public string TaskbarAcknowledgeAlertsText => IsQuickOverviewAlertActionAvailable
@@ -538,6 +542,7 @@ public partial class MainViewModel
             QuickOverviewMemoryTopProcessBarScale = preferences.MemoryTopProcessBarScale;
             QuickOverviewTrendExpanded = preferences.TrendExpanded;
             QuickOverviewTrendHeight = preferences.TrendHeight;
+            QuickOverviewPanelWidth = preferences.PanelWidth;
             QuickOverviewEnergyTrackingScope = preferences.EnergyTrackingScope;
         }
         finally
@@ -569,7 +574,8 @@ public partial class MainViewModel
         QuickOverviewTrendExpanded,
         QuickOverviewTrendHeight,
         QuickOverviewMemoryTopProcessBarScale,
-        QuickOverviewEnergyTrackingScope);
+        QuickOverviewEnergyTrackingScope,
+        QuickOverviewPanelWidth);
 
     public string QuickOverviewHoverDelayText => QuickOverviewHoverDelayMilliseconds switch
     {
@@ -1086,6 +1092,18 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(IsQuickOverviewTrendSizeSmall));
         OnPropertyChanged(nameof(IsQuickOverviewTrendSizeMedium));
         OnPropertyChanged(nameof(IsQuickOverviewTrendSizeLarge));
+        PersistQuickOverviewChange();
+    }
+
+    partial void OnQuickOverviewPanelWidthChanged(double value)
+    {
+        var clamped = double.IsFinite(value) ? Math.Clamp(Math.Round(value), 440d, 1080d) : 640d;
+        if (Math.Abs(clamped - value) > 0.01d)
+        {
+            QuickOverviewPanelWidth = clamped;
+            return;
+        }
+
         PersistQuickOverviewChange();
     }
 

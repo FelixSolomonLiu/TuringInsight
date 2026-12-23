@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using HardwareDashboard.UI.ViewModels;
 
@@ -148,6 +149,26 @@ public partial class SettingsPage : UserControl
         if (!string.IsNullOrWhiteSpace(path))
         {
             await viewModel.ImportEnvironmentDependencyFileAsync(item, path);
+        }
+    }
+
+    private async void OnCopyAboutInfoClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel ||
+            TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard)
+        {
+            return;
+        }
+
+        try
+        {
+            await clipboard.SetTextAsync(viewModel.BuildSanitizedAboutInfoText());
+            AboutCopyInfoLabel.Text = viewModel.Text["AboutCopied"];
+            await Task.Delay(1800);
+            AboutCopyInfoLabel.Text = viewModel.Text["AboutCopyInfo"];
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or System.TimeoutException)
+        {
         }
     }
 }

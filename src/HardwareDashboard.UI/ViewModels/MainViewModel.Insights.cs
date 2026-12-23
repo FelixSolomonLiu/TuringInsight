@@ -1033,7 +1033,7 @@ public partial class MainViewModel
     [RelayCommand]
     private void SelectSettingsTab(string? tab)
     {
-        SelectedSettingsTab = tab is "Sampling" or "QuickOverview" or "GameHud" or "Environment" ? tab : "General";
+        SelectedSettingsTab = tab is "Sampling" or "QuickOverview" or "GameHud" or "Environment" or "About" ? tab : "General";
     }
 
     [RelayCommand]
@@ -1256,9 +1256,14 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(IsSettingsTabQuickOverview));
         OnPropertyChanged(nameof(IsSettingsTabGameHud));
         OnPropertyChanged(nameof(IsSettingsTabEnvironment));
+        OnPropertyChanged(nameof(IsSettingsTabAbout));
         if (value == "Environment")
         {
             EnsureEnvironmentChecksLoadedOnSettingsVisit();
+        }
+        else if (value == "About")
+        {
+            NotifyAboutProperties();
         }
     }
 
@@ -2759,6 +2764,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(GameHudLiveExamplesText));
         OnPropertyChanged(nameof(TelemetryContinuityStatusText));
         OnPropertyChanged(nameof(AboutVersionSummaryText));
+        NotifyAboutProperties();
         NotifyInspectedSensorChanged();
     }
 

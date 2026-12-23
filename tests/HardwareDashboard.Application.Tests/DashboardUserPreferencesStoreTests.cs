@@ -226,22 +226,38 @@ public sealed class DashboardUserPreferencesStoreTests
     }
 
     [Theory]
-    [InlineData("Cyan")]
-    [InlineData("Midnight")]
-    [InlineData("Violet")]
-    public void SupportedTheme_IsPreserved(string theme)
+    [InlineData("LabScope", "LabScope")]
+    [InlineData("ArcticPaper", "ArcticPaper")]
+    [InlineData("FrostGlass", "FrostGlass")]
+    [InlineData("AeroHUD", "AeroHUD")]
+    [InlineData("MonoTerm", "MonoTerm")]
+    [InlineData("Cyan", "LabScope")]
+    [InlineData("Midnight", "FrostGlass")]
+    [InlineData("Violet", "AeroHUD")]
+    public void SupportedTheme_IsPreservedOrMigrated(string theme, string expected)
     {
         var preferences = new DashboardUserPreferences(1, "Chinese", 1, 5, Theme: theme).Normalize();
 
-        Assert.Equal(theme, preferences.Theme);
+        Assert.Equal(expected, preferences.Theme);
     }
 
     [Fact]
-    public void UnsupportedTheme_IsNormalizedToCyan()
+    public void UnsupportedTheme_IsNormalizedToLabScope()
     {
         var preferences = new DashboardUserPreferences(1, "Chinese", 1, 5, Theme: "Light").Normalize();
 
-        Assert.Equal("Cyan", preferences.Theme);
+        Assert.Equal("LabScope", preferences.Theme);
+    }
+
+    [Theory]
+    [InlineData(200d, 440d)]
+    [InlineData(760d, 760d)]
+    [InlineData(1600d, 1080d)]
+    [InlineData(double.NaN, 640d)]
+    public void QuickOverviewPanelWidth_IsClampedAndPersisted(double raw, double expected)
+    {
+        var normalized = (QuickOverviewPreferences.Default with { PanelWidth = raw }).Normalize();
+        Assert.Equal(expected, normalized.PanelWidth);
     }
 
     [Theory]
@@ -425,7 +441,7 @@ public sealed class DashboardUserPreferencesStoreTests
             Assert.True(result.Preferences.MinimizeToTrayEnabled);
             Assert.True(result.Preferences.DesktopNotificationsEnabled);
             Assert.False(result.Preferences.StartWithWindowsEnabled);
-            Assert.Equal("Cyan", result.Preferences.Theme);
+            Assert.Equal("LabScope", result.Preferences.Theme);
             Assert.Equal(DashboardUserPreferences.CurrentSchemaVersion, result.Preferences.SchemaVersion);
         }
         finally

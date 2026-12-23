@@ -61,6 +61,7 @@ public partial class App : Avalonia.Application
             _taskbarOverviewWindow = new TaskbarOverviewWindow(_viewModel);
             _taskbarOverviewWindow.OpenFullDashboardRequested += (_, _) => _mainWindow?.ShowFromTray();
             _taskbarOverviewWindow.OpenEdgeOverviewRequested += (_, _) => _quickOverviewWindow?.OpenFromTray();
+            _taskbarOverviewWindow.ExitApplicationRequested += (_, _) => _mainWindow?.RequestExplicitClose();
             _viewModel.QuickOverviewExpandRequested += (_, _) => _quickOverviewWindow?.OpenFromTray();
             RegisterQuickOverviewHotkey();
             Dispatcher.UIThread.Post(() => _quickOverviewWindow?.Show(), DispatcherPriority.Loaded);

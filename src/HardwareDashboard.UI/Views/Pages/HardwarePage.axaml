@@ -9,8 +9,8 @@
         <Border Classes="panel" Padding="16,12">
             <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="16">
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                    <Border Width="32" Height="32" CornerRadius="8" Background="{StaticResource AccentDimBrush}">
-                        <Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Data="M4 5H20V17H4ZM9 21H15M12 17V21" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round" /></Canvas></Viewbox>
+                    <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource AccentDimBrush}">
+                        <Path Width="16" Height="16" Stretch="Uniform" Fill="{DynamicResource AccentBrush}" Data="{StaticResource IconDesktop}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                         <TextBlock Text="{Binding Text[HardwareModelInfo]}" Classes="kicker" />
@@ -18,8 +18,8 @@
                     </StackPanel>
                 </Grid>
                 <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                    <Border Width="32" Height="32" CornerRadius="8" Background="{StaticResource AccentDimBrush}">
-                        <Viewbox Width="17" Height="17"><Canvas Width="24" Height="24"><Path Data="M4 4H10V10H4ZM14 4H20V10H14ZM4 14H10V20H4ZM14 14H20V20H14Z" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeJoin="Round" /></Canvas></Viewbox>
+                    <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource AccentDimBrush}">
+                        <Path Width="16" Height="16" Stretch="Uniform" Fill="{DynamicResource AccentBrush}" Data="{StaticResource IconOverview}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                         <TextBlock Text="{Binding Text[HardwareSystemInfo]}" Classes="kicker" />
@@ -35,7 +35,7 @@
                         </StackPanel>
                     </Button>
                     <TextBlock Text="{Binding HardwareSpecCopyStatusText}" IsVisible="{Binding HasHardwareSpecCopyStatus}"
-                               Classes="mono" Foreground="{StaticResource SuccessBrush}" FontSize="{StaticResource TypeBodySize}" HorizontalAlignment="Right" />
+                               Classes="mono" Foreground="{DynamicResource SuccessBrush}" FontSize="{StaticResource TypeBodySize}" HorizontalAlignment="Right" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -54,14 +54,14 @@
                         </ListBox.Styles>
                         <ListBox.ItemTemplate>
                             <DataTemplate x:DataType="vm:SystemHardwareGroupViewModel">
-                                <Border Padding="10,10" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1">
+                                <Border Padding="10,10" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1">
                                     <Grid ColumnDefinitions="26,*,Auto" ColumnSpacing="8">
-                                        <Viewbox Width="20" Height="20" VerticalAlignment="Top"><Canvas Width="24" Height="24"><Path Data="{Binding Icon}" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"/></Canvas></Viewbox>
+                                        <Viewbox Width="20" Height="20" VerticalAlignment="Top"><Canvas Width="24" Height="24"><Path Data="{Binding Icon}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"/></Canvas></Viewbox>
                                         <StackPanel Grid.Column="1" Spacing="3">
                                             <TextBlock Text="{Binding Label}" FontSize="{StaticResource TypeLabelSize}" FontWeight="SemiBold"/>
                                             <TextBlock Text="{Binding Summary}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Summary}"/>
                                         </StackPanel>
-                                        <Border Grid.Column="2" Background="{StaticResource AccentDimBrush}" CornerRadius="10" Padding="7,2" VerticalAlignment="Center"><TextBlock Text="{Binding AvailableCount}" Classes="mono" FontSize="{StaticResource TypeBodySize}"/></Border>
+                                        <Border Grid.Column="2" Background="{DynamicResource AccentDimBrush}" CornerRadius="10" Padding="7,2" VerticalAlignment="Center"><TextBlock Text="{Binding AvailableCount}" Classes="mono" FontSize="{StaticResource TypeBodySize}"/></Border>
                                     </Grid>
                                 </Border>
                             </DataTemplate>
@@ -73,20 +73,20 @@
             <Border x:Name="HardwareDetailRoot" Classes="panel" Padding="20" VerticalAlignment="Stretch">
                 <StackPanel Spacing="14">
                     <Grid x:Name="HardwareDetailHeader" DataContext="{Binding SelectedHardwareGroup}" x:DataType="vm:SystemHardwareGroupViewModel" ColumnDefinitions="42,*" ColumnSpacing="12">
-                        <Viewbox Width="32" Height="32" VerticalAlignment="Top"><Canvas Width="24" Height="24"><Path Data="{Binding Icon}" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"/></Canvas></Viewbox>
+                        <Viewbox Width="32" Height="32" VerticalAlignment="Top"><Canvas Width="24" Height="24"><Path Data="{Binding Icon}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" StrokeLineCap="Round" StrokeJoin="Round"/></Canvas></Viewbox>
                         <StackPanel Grid.Column="1" Spacing="4">
                             <TextBlock Text="{Binding Label}" Classes="kicker"/>
                             <TextBlock Text="{Binding Summary}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Grid>
-                    <Border Height="1" Background="{StaticResource HairlineBrush}"/>
+                    <Border Height="1" Background="{DynamicResource HairlineBrush}"/>
 
                     <!-- Category-specific Asset Capability & Boundary cards (no Overview metric duplication). -->
                     <StackPanel Spacing="8" IsVisible="{Binding HasSelectedHardwareLiveHealth}">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                            <Border BorderBrush="{StaticResource SuccessBrush}" BorderThickness="3,0,0,0" Padding="10,0,0,0" VerticalAlignment="Center">
+                            <Border BorderBrush="{DynamicResource SuccessBrush}" BorderThickness="3,0,0,0" Padding="10,0,0,0" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" Spacing="7">
-                                    <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource SuccessBrush}" Data="{StaticResource IconGauge}" VerticalAlignment="Center" />
+                                    <Path Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource SuccessBrush}" Data="{StaticResource IconGauge}" VerticalAlignment="Center" />
                                     <TextBlock Text="{Binding Text[HardwareAssetHealth]}" FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" />
                                 </StackPanel>
                             </Border>
@@ -104,10 +104,10 @@
                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:LiveHardwareHealthItemViewModel">
-                                    <Border Width="225" Margin="0,0,10,8" Padding="12,9" CornerRadius="6" BorderThickness="1" BorderBrush="{StaticResource HairlineBrush}" Background="{StaticResource PanelDeepBrush}">
+                                    <Border Width="225" Margin="0,0,10,8" Padding="12,9" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource HairlineBrush}" Background="{DynamicResource PanelDeepBrush}">
                                         <StackPanel Spacing="3">
                                             <TextBlock Text="{Binding Label}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Value}" Classes="mono" FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Value}" Classes="mono" FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" />
                                             <TextBlock Text="{Binding Detail}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </Border>
@@ -118,26 +118,26 @@
 
                     <!-- Logical Volume Capacity Bars (exclusively displayed when Storage category is selected). -->
                     <StackPanel x:Name="HardwareVolumeUsagePanel" Spacing="8" IsVisible="{Binding ShowHardwareVolumeUsage}">
-                        <Border BorderBrush="{StaticResource DiskActivityBrush}" BorderThickness="3,0,0,0" Padding="10,0,0,0">
+                        <Border BorderBrush="{DynamicResource DiskActivityBrush}" BorderThickness="3,0,0,0" Padding="10,0,0,0">
                             <StackPanel Orientation="Horizontal" Spacing="7">
-                                <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource DiskActivityBrush}" Data="{StaticResource IconHardDrive}" VerticalAlignment="Center" />
+                                <Path Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource DiskActivityBrush}" Data="{StaticResource IconHardDrive}" VerticalAlignment="Center" />
                                 <TextBlock Text="{Binding Text[HardwareVolumeUsage]}" FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" />
                             </StackPanel>
                         </Border>
                         <ItemsControl ItemsSource="{Binding LocalFixedDrives}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:SystemDriveItemViewModel">
-                                    <Border Margin="0,0,0,7" Padding="11,8" CornerRadius="6" BorderThickness="1" BorderBrush="{StaticResource HairlineBrush}" Background="{StaticResource PanelDeepBrush}">
+                                    <Border Margin="0,0,0,7" Padding="11,8" CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource HairlineBrush}" Background="{DynamicResource PanelDeepBrush}">
                                         <StackPanel Spacing="5">
                                             <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
-                                                <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource DiskActivityBrush}" Data="{StaticResource IconHardDrive}" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="1" Text="{Binding Name}" Classes="mono" FontSize="{StaticResource TypeLabelSize}" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" />
+                                                <Path Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource DiskActivityBrush}" Data="{StaticResource IconHardDrive}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Name}" Classes="mono" FontSize="{StaticResource TypeLabelSize}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
                                                 <TextBlock Grid.Column="2" Text="{Binding UsedSummaryText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="3" Text="{Binding AvailableText}" Classes="mono alert-state"
                                                            Classes.warning="{Binding IsLowSpace}" Classes.critical="{Binding IsCriticalSpace}"
                                                            FontSize="{StaticResource TypeBodySize}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                             </Grid>
-                                            <ProgressBar Classes="metric" Height="5" Value="{Binding UsedPercent}" Maximum="100" Foreground="{StaticResource DiskActivityBrush}" />
+                                            <ProgressBar Classes="metric" Height="5" Value="{Binding UsedPercent}" Maximum="100" Foreground="{DynamicResource DiskActivityBrush}" />
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>
@@ -145,25 +145,25 @@
                         </ItemsControl>
                     </StackPanel>
 
-                    <Border BorderBrush="{StaticResource AccentBrush}" BorderThickness="3,0,0,0" Padding="10,0,0,0">
+                    <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="3,0,0,0" Padding="10,0,0,0">
                         <StackPanel Orientation="Horizontal" Spacing="7">
-                            <Path Width="14" Height="14" Stretch="Uniform" Fill="{StaticResource AccentBrush}" Data="{StaticResource IconInfo}" VerticalAlignment="Center" />
+                            <Path Width="14" Height="14" Stretch="Uniform" Fill="{DynamicResource AccentBrush}" Data="{StaticResource IconInfo}" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding Text[HardwareDetails]}" FontSize="15" FontWeight="SemiBold"/>
                         </StackPanel>
                     </Border>
                     <ItemsControl ItemsSource="{Binding SelectedHardwareGroup.Items}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:SystemHardwareDetailItemViewModel">
-                                <Border Padding="0,9" BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1">
+                                <Border Padding="0,9" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1">
                                     <StackPanel Spacing="4">
                                         <TextBlock Text="{Binding Name}" FontSize="{StaticResource TypeLabelSize}" FontWeight="SemiBold" TextWrapping="Wrap" Classes.muted="{Binding IsUnavailable}"/>
                                         <ItemsControl ItemsSource="{Binding Fields}" IsVisible="{Binding HasDetail}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:SystemHardwareFieldViewModel">
-                                                    <Border BorderBrush="#36515C" BorderThickness="0,0,0,1" Padding="0,7">
+                                                    <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="0,7">
                                                         <Grid ColumnDefinitions="130,1,*" ColumnSpacing="14">
                                                             <TextBlock Text="{Binding Label}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap"/>
-                                                            <Border Grid.Column="1" Background="#36515C"/>
+                                                            <Border Grid.Column="1" Background="{DynamicResource HairlineBrush}"/>
                                                             <TextBlock Grid.Column="2" Text="{Binding Value}" Classes="mono" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap"/>
                                                         </Grid>
                                                     </Border>

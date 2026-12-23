@@ -675,7 +675,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private string _liveLoadHoverTransmitText = "--";
 
     [ObservableProperty]
-    private string _selectedTheme = "Cyan";
+    private string _selectedTheme = ThemePackCatalog.DefaultId;
 
     [ObservableProperty]
     private string _selectedMetricMotionProfile = "Balanced";
@@ -1964,11 +1964,39 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public bool IsEnglishLanguage => Text.Language == UiLanguage.English;
 
-    public bool IsCyanTheme => SelectedTheme == "Cyan";
+    public bool IsLabScopeTheme => ThemePackCatalog.NormalizeId(SelectedTheme) == "LabScope";
+    public bool IsArcticPaperTheme => ThemePackCatalog.NormalizeId(SelectedTheme) == "ArcticPaper";
+    public bool IsFrostGlassTheme => ThemePackCatalog.NormalizeId(SelectedTheme) == "FrostGlass";
+    public bool IsAeroHudTheme => ThemePackCatalog.NormalizeId(SelectedTheme) == "AeroHUD";
+    public bool IsMonoTermTheme => ThemePackCatalog.NormalizeId(SelectedTheme) == "MonoTerm";
 
-    public bool IsMidnightTheme => SelectedTheme == "Midnight";
+    public IReadOnlyList<ThemePackCardViewModel> ThemePackCards => BuildThemePackCards();
 
-    public bool IsVioletTheme => SelectedTheme == "Violet";
+    private ThemePackCardViewModel[] BuildThemePackCards()
+    {
+        var activeId = ThemePackCatalog.NormalizeId(SelectedTheme);
+        var english = IsEnglishLanguage;
+        var list = new ThemePackCardViewModel[ThemePackCatalog.All.Count];
+        for (var i = 0; i < ThemePackCatalog.All.Count; i++)
+        {
+            var pack = ThemePackCatalog.All[i];
+            list[i] = new ThemePackCardViewModel(
+                pack.Id,
+                english ? pack.NameEn : pack.NameZh,
+                english ? pack.TagEn : pack.TagZh,
+                english ? pack.SummaryEn : pack.SummaryZh,
+                Avalonia.Media.Brush.Parse(pack.SurfaceColors["AppBackgroundBrush"]),
+                Avalonia.Media.Brush.Parse(pack.SurfaceColors["PanelBrush"]),
+                Avalonia.Media.Brush.Parse(pack.SurfaceColors["HairlineBrush"]),
+                Avalonia.Media.Brush.Parse(pack.SurfaceColors["AccentBrush"]),
+                Avalonia.Media.Brush.Parse(pack.SemanticColors["SharedCpuBrush"]),
+                Avalonia.Media.Brush.Parse(pack.SemanticColors["SharedGpuBrush"]),
+                Avalonia.Media.Brush.Parse(pack.SemanticColors["SharedMemoryBrush"]),
+                new Avalonia.CornerRadius(Math.Clamp(pack.CardCornerRadius, 0, 10)),
+                string.Equals(pack.Id, activeId, StringComparison.Ordinal));
+        }
+        return list;
+    }
 
     public bool IsMetricPresentationReadable => SelectedMetricMotionProfile == "Readable";
 
@@ -2599,9 +2627,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     partial void OnSelectedThemeChanged(string value)
     {
-        OnPropertyChanged(nameof(IsCyanTheme));
-        OnPropertyChanged(nameof(IsMidnightTheme));
-        OnPropertyChanged(nameof(IsVioletTheme));
+        OnPropertyChanged(nameof(IsLabScopeTheme));
+        OnPropertyChanged(nameof(IsArcticPaperTheme));
+        OnPropertyChanged(nameof(IsFrostGlassTheme));
+        OnPropertyChanged(nameof(IsAeroHudTheme));
+        OnPropertyChanged(nameof(IsMonoTermTheme));
+        OnPropertyChanged(nameof(ThemePackCards));
+        OnPropertyChanged(nameof(AboutActiveThemeText));
+        OnPropertyChanged(nameof(TaskbarNetworkLabelText));
     }
 
     partial void OnSelectedMetricMotionProfileChanged(string value)
@@ -2894,6 +2927,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(LiveLoadRangeOptions));
         OnPropertyChanged(nameof(ConfigurationBackupStatusText));
         OnPropertyChanged(nameof(TelemetryContinuityStatusText));
+        OnPropertyChanged(nameof(ThemePackCards));
+        OnPropertyChanged(nameof(AboutActiveThemeText));
+        OnPropertyChanged(nameof(TaskbarNetworkLabelText));
         NotifyGameHudPresentation();
         NotifyInsightsProperties();
         RelocalizeAlerts();
@@ -2902,7 +2938,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void SelectTheme(string? theme)
     {
-        SelectedTheme = theme is "Midnight" or "Violet" ? theme : "Cyan";
+        SelectedTheme = ThemePackCatalog.NormalizeId(theme);
         SavePreferences();
     }
 
@@ -5127,6 +5163,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(StorageGaugeUnitText));
         OnPropertyChanged(nameof(StorageReadText));
         OnPropertyChanged(nameof(StorageWriteText));
+        OnPropertyChanged(nameof(TaskbarStorageCompactText));
         OnPropertyChanged(nameof(StorageResponseTimeText));
         OnPropertyChanged(nameof(StorageQueueLengthText));
         OnPropertyChanged(nameof(IsStorageActiveMeterAvailable));

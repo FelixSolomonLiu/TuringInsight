@@ -23,6 +23,20 @@ using Path = System.IO.Path;
 
 // Render the actual product controls, using explicitly labelled layout fixtures.
 // No production MainViewModel constructor, providers, Agent, user settings, or tray are started.
+if (args.Length > 0 && args[0] == "--icon-compare")
+{
+    IconStyleComparison.Run(Path.GetFullPath(args[1]), Path.GetFullPath(args[2]));
+    return 0;
+}
+if (args.Length > 0 && args[0] == "--theme-audit")
+{
+    AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().WithInterFont()
+        .With(HardwareDashboard.Overlay.TypographyConfiguration.CreateFontOptions())
+        .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+        .SetupWithoutStarting();
+    ThemeVisualAudit.Run(Path.GetFullPath(args[1]), Path.GetFullPath(args[2]));
+    return 0;
+}
 if (args.Length > 0 && args[0] == "--com-wrapper-memory-check")
 {
     Directory.CreateDirectory(args[1]);

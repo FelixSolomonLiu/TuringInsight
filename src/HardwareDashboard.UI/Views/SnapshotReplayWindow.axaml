@@ -6,7 +6,7 @@
         WindowStartupLocation="CenterOwner"
         Icon="avares://TuringInsight/Assets/turing-insight-logo.ico"
         Width="780" Height="560" MinWidth="470" MinHeight="350"
-        Background="#0B1217" Foreground="#E8F4F8">
+        Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}">
     <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="10" Margin="18">
         <TextBlock x:Name="SnapshotStatus" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" />
         <WrapPanel Grid.Row="1">

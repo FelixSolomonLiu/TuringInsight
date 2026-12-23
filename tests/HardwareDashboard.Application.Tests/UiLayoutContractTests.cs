@@ -382,13 +382,13 @@ public sealed class UiLayoutContractTests
     [Fact]
     public void MetricPalette_UsesStableHighSeparationHardwareIdentities()
     {
-        var window = ReadSource("src", "HardwareDashboard.UI", "Views", "MainWindow.axaml");
+        var app = ReadSource("src", "HardwareDashboard.UI", "App.axaml");
         var overview = ReadSource("src", "HardwareDashboard.UI", "Views", "Pages", "OverviewPage.axaml");
         var overlay = ReadSource("src", "HardwareDashboard.Overlay", "Controls", "GameHudView.axaml");
 
-        Assert.Contains("x:Key=\"CpuBrush\" Color=\"#00D9FF\"", window, StringComparison.Ordinal);
-        Assert.Contains("x:Key=\"GpuBrush\" Color=\"#B66CFF\"", window, StringComparison.Ordinal);
-        Assert.Contains("x:Key=\"MemoryBrush\" Color=\"#7CFF6B\"", window, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"CpuBrush\" Color=\"#00D9FF\"", app, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"GpuBrush\" Color=\"#B66CFF\"", app, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"MemoryBrush\" Color=\"#5EF29A\"", app, StringComparison.Ordinal);
         Assert.Contains("x:Key=\"HudCpu\" Color=\"#00D9FF\"", overlay, StringComparison.Ordinal);
         Assert.Contains("x:Key=\"HudGpu\" Color=\"#B66CFF\"", overlay, StringComparison.Ordinal);
         Assert.Contains("x:Key=\"HudMemory\" Color=\"#7CFF6B\"", overlay, StringComparison.Ordinal);

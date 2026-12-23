@@ -26,7 +26,8 @@ public sealed record QuickOverviewPreferences(
     bool TrendExpanded = true,
     double TrendHeight = 186d,
     string MemoryTopProcessBarScale = "UsedShare",
-    string EnergyTrackingScope = "Session")
+    string EnergyTrackingScope = "Session",
+    double PanelWidth = 640d)
 {
     public static QuickOverviewPreferences Default { get; } = new();
 
@@ -46,6 +47,7 @@ public sealed record QuickOverviewPreferences(
             ? MemoryTopProcessBarScale
             : "UsedShare",
         EnergyTrackingScope = EnergyTrackingScope is "Daily" ? "Daily" : "Session",
+        PanelWidth = double.IsFinite(PanelWidth) ? Math.Clamp(Math.Round(PanelWidth), 440d, 1080d) : 640d,
     };
 }
 
@@ -185,7 +187,7 @@ public sealed record DashboardUserPreferences(
     bool StartWithWindowsEnabled = false,
     bool AgentIpcEnabled = false,
     bool MinimizeToTrayDecisionRemembered = false,
-    string Theme = "Cyan",
+    string Theme = "LabScope",
     int LiveLoadRangeMinutes = 5,
     GameOverlayPreferences? GameOverlay = null,
     string MetricMotionProfile = "Balanced",
@@ -205,7 +207,7 @@ public sealed record DashboardUserPreferences(
             false,
             false,
             false,
-            "Cyan",
+            "LabScope",
             5,
             GameOverlayPreferences.Default,
             "Balanced",
@@ -225,7 +227,7 @@ public sealed record DashboardUserPreferences(
         var liveLoadRange = LiveLoadRangeMinutes is 1 or 5 or 10 or 30 or 60
             ? LiveLoadRangeMinutes
             : Default.LiveLoadRangeMinutes;
-        var theme = Theme is "Midnight" or "Violet" ? Theme : "Cyan";
+        var theme = ThemePackCatalog.NormalizeId(Theme);
         var metricMotionProfile = MetricMotionProfile switch
         {
             "Readable" or "Balanced" or "Realtime" => MetricMotionProfile,

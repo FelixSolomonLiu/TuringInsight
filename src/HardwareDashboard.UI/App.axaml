@@ -10,13 +10,13 @@
                 <ResourceInclude Source="avares://TuringInsight/Styles/Icons.axaml" />
                 <ResourceInclude Source="avares://TuringInsight/Styles/Typography.axaml" />
             </ResourceDictionary.MergedDictionaries>
-            <!-- Shared hardware-identity palette (used across MainWindow, QuickOverviewWindow, TaskbarOverviewWindow) -->
+            <!-- Shared hardware-identity palette (updated live by ThemePackCatalog.Apply) -->
             <SolidColorBrush x:Key="SharedCpuBrush" Color="#00D9FF" />
             <SolidColorBrush x:Key="SharedGpuBrush" Color="#B66CFF" />
-            <SolidColorBrush x:Key="SharedMemoryBrush" Color="#7CFF6B" />
+            <SolidColorBrush x:Key="SharedMemoryBrush" Color="#5EF29A" />
             <SolidColorBrush x:Key="SharedDiskBrush" Color="#FF8A34" />
-            <SolidColorBrush x:Key="SharedNetworkBrush" Color="#66A4FF" />
-            <SolidColorBrush x:Key="SharedFanBrush" Color="#FF4FA3" />
+            <SolidColorBrush x:Key="SharedNetworkBrush" Color="#5CA8FF" />
+            <SolidColorBrush x:Key="SharedFanBrush" Color="#FF55A8" />
             <SolidColorBrush x:Key="SharedPowerBrush" Color="#FFE066" />
             <SolidColorBrush x:Key="SharedHealthyBrush" Color="#45E6A8" />
             <SolidColorBrush x:Key="SharedWarningBrush" Color="#FFB020" />
@@ -24,22 +24,65 @@
             <SolidColorBrush x:Key="SuccessBrush" Color="#45E6A8" />
             <SolidColorBrush x:Key="WarningBrush" Color="#FFB020" />
             <SolidColorBrush x:Key="ErrorBrush" Color="#FF3B5C" />
-            <!-- Dynamic theme tokens mirrored across MainWindow, Popups/Flyouts, and auxiliary windows -->
-            <SolidColorBrush x:Key="AppBackgroundBrush" Color="#070B0E" />
-            <SolidColorBrush x:Key="SidebarBrush" Color="#080E12" />
-            <SolidColorBrush x:Key="PanelBrush" Color="#0B1217" />
-            <SolidColorBrush x:Key="PanelDeepBrush" Color="#0A1217" />
-            <SolidColorBrush x:Key="PageAltBrush" Color="#0A151A" />
-            <SolidColorBrush x:Key="TableHeaderBrush" Color="#0A171C" />
-            <SolidColorBrush x:Key="InputBrush" Color="#070D10" />
-            <SolidColorBrush x:Key="InteractiveBrush" Color="#0C171D" />
-            <SolidColorBrush x:Key="HairlineBrush" Color="#1B2A33" />
+            <!-- Legacy window telemetry aliases mirrored globally -->
+            <SolidColorBrush x:Key="CpuBrush" Color="#00D9FF" />
+            <SolidColorBrush x:Key="GpuBrush" Color="#B66CFF" />
+            <SolidColorBrush x:Key="MemoryBrush" Color="#5EF29A" />
+            <SolidColorBrush x:Key="DiskActivityBrush" Color="#FF8A34" />
+            <SolidColorBrush x:Key="DiskReadBrush" Color="#FF8A34" />
+            <SolidColorBrush x:Key="DiskWriteBrush" Color="#FF8A34" />
+            <SolidColorBrush x:Key="NetworkReceiveBrush" Color="#5CA8FF" />
+            <SolidColorBrush x:Key="NetworkTransmitBrush" Color="#5CA8FF" />
+            <SolidColorBrush x:Key="FanBrush" Color="#FF55A8" />
+            <SolidColorBrush x:Key="PowerBrush" Color="#FFE066" />
+            <SolidColorBrush x:Key="VioletBrush" Color="#B66CFF" />
+            <SolidColorBrush x:Key="FrameBrush" Color="#F4F7FB" />
+            <SolidColorBrush x:Key="NoDataBrush" Color="#718590" />
+            <!-- Dynamic theme tokens mirrored across MainWindow, Popups/Flyouts, Settings, and auxiliary windows -->
+            <SolidColorBrush x:Key="AppBackgroundBrush" Color="#070C10" />
+            <SolidColorBrush x:Key="SidebarBrush" Color="#E6080F14" />
+            <SolidColorBrush x:Key="PanelBrush" Color="#E60B141A" />
+            <SolidColorBrush x:Key="PanelDeepBrush" Color="#F2091116" />
+            <SolidColorBrush x:Key="HeaderBrush" Color="#080E12" />
+            <SolidColorBrush x:Key="PageAltBrush" Color="#0A151B" />
+            <SolidColorBrush x:Key="TableHeaderBrush" Color="#0A1820" />
+            <SolidColorBrush x:Key="InputBrush" Color="#080F14" />
+            <SolidColorBrush x:Key="InteractiveBrush" Color="#102029" />
+            <SolidColorBrush x:Key="HairlineBrush" Color="#213B4A" />
             <SolidColorBrush x:Key="TextBrush" Color="#E8F4F8" />
-            <SolidColorBrush x:Key="MutedBrush" Color="#9AB3BF" />
-            <SolidColorBrush x:Key="DimBrush" Color="#A0B9C4" />
-            <SolidColorBrush x:Key="AccentBrush" Color="#50DDF8" />
-            <SolidColorBrush x:Key="AccentDimBrush" Color="#153841" />
+            <SolidColorBrush x:Key="MutedBrush" Color="#94B3C2" />
+            <SolidColorBrush x:Key="DimBrush" Color="#8DA8B6" />
+            <SolidColorBrush x:Key="AccentBrush" Color="#00D9FF" />
+            <SolidColorBrush x:Key="AccentDimBrush" Color="#123845" />
             <SolidColorBrush x:Key="ActiveTextBrush" Color="#061014" />
+            <SolidColorBrush x:Key="MetricTrackBrush" Color="#162A36" />
+            <SolidColorBrush x:Key="ThermalTrackBrush" Color="#1A2E39" />
+            <!-- Settings controls & interactive badges (must follow light/dark themes) -->
+            <SolidColorBrush x:Key="SettingsFieldBrush" Color="#091218" />
+            <SolidColorBrush x:Key="SettingsOutlineBrush" Color="#375666" />
+            <SolidColorBrush x:Key="SettingsHoverOutlineBrush" Color="#6993A8" />
+            <SolidColorBrush x:Key="SettingsForegroundBrush" Color="#E8F4F8" />
+            <SolidColorBrush x:Key="SettingsPlaceholderBrush" Color="#7A99A8" />
+            <SolidColorBrush x:Key="SubtleHoverBrush" Color="#1EFFFFFF" />
+            <SolidColorBrush x:Key="PowerPillBgBrush" Color="#1A170D" />
+            <SolidColorBrush x:Key="PowerPillBorderBrush" Color="#66531D" />
+            <SolidColorBrush x:Key="WarningBadgeBgBrush" Color="#2A2414" />
+            <SolidColorBrush x:Key="WarningBadgeBorderBrush" Color="#7A5C18" />
+            <SolidColorBrush x:Key="MemoryBadgeBgBrush" Color="#12261C" />
+            <SolidColorBrush x:Key="MemoryBadgeBorderBrush" Color="#2E5B42" />
+            <SolidColorBrush x:Key="MemoryBadgeFgBrush" Color="#8AE8AA" />
+            <SolidColorBrush x:Key="TooltipBgBrush" Color="#F709141C" />
+            <SolidColorBrush x:Key="QuickActiveCpuBgBrush" Color="#132A38" />
+            <SolidColorBrush x:Key="QuickActiveGpuBgBrush" Color="#201733" />
+            <SolidColorBrush x:Key="QuickActiveMemBgBrush" Color="#122A1E" />
+            <SolidColorBrush x:Key="QuickActiveDiskBgBrush" Color="#2B1C12" />
+            <SolidColorBrush x:Key="QuickActiveNetBgBrush" Color="#122238" />
+            <!-- 6-dimension ThemePack geometry & elevation defaults (LabScope) -->
+            <CornerRadius x:Key="ThemeCardCornerRadius">4</CornerRadius>
+            <CornerRadius x:Key="ThemeControlCornerRadius">4</CornerRadius>
+            <CornerRadius x:Key="ThemeNavCornerRadius">5</CornerRadius>
+            <Thickness x:Key="ThemePanelBorderThickness">1</Thickness>
+            <BoxShadows x:Key="ThemeCardShadow">0 0 0 0 #00000000</BoxShadows>
         </ResourceDictionary>
     </Application.Resources>
 
