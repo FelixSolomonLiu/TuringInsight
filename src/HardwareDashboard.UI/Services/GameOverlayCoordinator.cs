@@ -81,7 +81,7 @@ public sealed class GameOverlayCoordinator : IDisposable
                 var autoEnabled = _viewModel.GameHudAutoStartWithGame;
                 var monitoringEnabled = manualEnabled || autoEnabled;
 
-                if (!OperatingSystem.IsWindows())
+                if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
                 {
                     PublishRuntime("UNSUPPORTED", string.Empty, null, visible: false, now);
                     await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
@@ -150,7 +150,34 @@ public sealed class GameOverlayCoordinator : IDisposable
                     }
                 }
 
-                var metrics = _frameMonitor.GetMetrics(now);
+                PresentMonMetrics metrics;
+                if (OperatingSystem.IsLinux())
+                {
+                    var mango = LinuxMangoHudReader.TryReadLatest();
+                    metrics = mango is not null
+                        ? new PresentMonMetrics(
+                            mango.Fps,
+                            null,
+                            mango.FrameTimeMilliseconds,
+                            now,
+                            now,
+                            1,
+                            "CONNECTED",
+                            "MangoHud CSV read-only bridge")
+                        : new PresentMonMetrics(
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            0,
+                            "WAITING_FOR_FRAMES",
+                            "Hardware HUD active (start a game with MangoHud logging for FPS).");
+                }
+                else
+                {
+                    metrics = _frameMonitor.GetMetrics(now);
+                }
                 var freshFrames = metrics.Fps is > 5 &&
                     metrics.LastFrameAt is DateTimeOffset lastFrame &&
                     now - lastFrame <= TimeSpan.FromSeconds(1);
@@ -457,10 +484,12 @@ public sealed class GameOverlayCoordinator : IDisposable
 
     private static string? ResolveOverlayExecutable()
     {
+        var fileName = OperatingSystem.IsWindows() ? "TuringInsight.Overlay.exe" : "TuringInsight.Overlay";
         var candidates = new[]
         {
-            Path.Combine(AppContext.BaseDirectory, "TuringInsight.Overlay.exe"),
+            Path.Combine(AppContext.BaseDirectory, fileName),
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "HardwareDashboard.Overlay", "bin", "Debug", "net10.0-windows10.0.17763.0", "TuringInsight.Overlay.exe")),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "HardwareDashboard.Overlay", "bin", "Debug", "net10.0", fileName)),
         };
         return candidates.FirstOrDefault(File.Exists);
     }

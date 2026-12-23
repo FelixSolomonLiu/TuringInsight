@@ -9,6 +9,7 @@ namespace HardwareDashboard.UI.Services;
 public sealed class FanControlClient : IDisposable
 {
     private Process? _process;
+    private bool _processElevated;
     private readonly SemaphoreSlim _gate = new(1);
     private bool _disposed;
     public async Task<FanControlSnapshot> SendAsync(FanControlRequest request)
@@ -17,18 +18,49 @@ public sealed class FanControlClient : IDisposable
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
+            var needsLinuxElevation = OperatingSystem.IsLinux() &&
+                request.Action is "validate" or "apply" &&
+                Environment.UserName != "root" &&
+                File.Exists("/usr/bin/pkexec");
+            if (_process is not null && !_process.HasExited && needsLinuxElevation && !_processElevated)
+            {
+                _process.StandardInput.Close();
+                _process.WaitForExit(1_000);
+                _process.Dispose();
+                _process = null;
+                _processElevated = false;
+            }
+
             if (_process is null || _process.HasExited)
             {
                 _process?.Dispose();
-                var path = Path.Combine(AppContext.BaseDirectory, "TuringInsight.Agent.exe");
-                if (!File.Exists(path)) throw new FileNotFoundException("运行文件夹缺少 TuringInsight.Agent.exe。");
-                _process = Process.Start(new ProcessStartInfo(path)
+                var agentFileName = OperatingSystem.IsWindows() ? "TuringInsight.Agent.exe" : "TuringInsight.Agent";
+                var path = Path.Combine(AppContext.BaseDirectory, agentFileName);
+                if (!File.Exists(path)) throw new FileNotFoundException($"运行文件夹缺少 {agentFileName}。");
+                var startInfo = new ProcessStartInfo(path)
                 {
                     Arguments = "--fan-control-session", UseShellExecute = false,
                     CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
                     RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
                     StandardOutputEncoding = Encoding.UTF8,
-                }) ?? throw new IOException("无法启动风扇 Agent。");
+                };
+                // On Linux, probe non-elevated first; if sysfs PWM files require root and pkexec exists,
+                // escalate strictly the isolated fan session via Polkit without elevating the UI process.
+                if (needsLinuxElevation)
+                {
+                    startInfo = new ProcessStartInfo("/usr/bin/pkexec")
+                    {
+                        UseShellExecute = false,
+                        RedirectStandardInput = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        StandardOutputEncoding = Encoding.UTF8,
+                    };
+                    startInfo.ArgumentList.Add(path);
+                    startInfo.ArgumentList.Add("--fan-control-session");
+                }
+                _process = Process.Start(startInfo) ?? throw new IOException("无法启动风扇 Agent。");
+                _processElevated = needsLinuxElevation;
                 _process.ErrorDataReceived += (_, _) => { };
                 _process.BeginErrorReadLine();
             }

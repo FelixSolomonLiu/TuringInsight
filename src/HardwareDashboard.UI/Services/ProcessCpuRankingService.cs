@@ -41,7 +41,7 @@ public sealed class ProcessCpuRankingService
 
     public IReadOnlyList<RankedCpuProcess> CaptureTop(int topCount, bool groupByName)
     {
-        if (!OperatingSystem.IsWindows() || topCount <= 0)
+        if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux()) || topCount <= 0)
         {
             return Array.Empty<RankedCpuProcess>();
         }
@@ -63,7 +63,10 @@ public sealed class ProcessCpuRankingService
             }
         }
 
-        var current = EnumerateProcessCpuTimes();
+        var isLinux = OperatingSystem.IsLinux();
+        var current = isLinux
+            ? LinuxProcessSnapshotHelper.EnumerateCpuTimes()
+            : EnumerateProcessCpuTimes();
 
         lock (_gate)
         {
@@ -74,8 +77,9 @@ public sealed class ProcessCpuRankingService
             if (elapsedSeconds is >= 0.15d and <= 15d && _previous.Count > 0)
             {
                 var logicalCores = Math.Max(1, Environment.ProcessorCount);
-                // 1 FILETIME tick = 100 ns = 1e-7 s
-                var totalCapacityTicks = elapsedSeconds * 10_000_000d * logicalCores;
+                // Windows FILETIME tick = 100 ns (1e7/s); Linux /proc/stat uses CLK_TCK (typically 100/s).
+                var ticksPerSecond = isLinux ? (double)LinuxProcessSnapshotHelper.ClockTicksPerSecond : 10_000_000d;
+                var totalCapacityTicks = elapsedSeconds * ticksPerSecond * logicalCores;
                 foreach (var (pid, info) in current)
                 {
                     if (pid == 0) continue; // Skip System Idle Process
@@ -106,7 +110,10 @@ public sealed class ProcessCpuRankingService
         for (var i = 0; i < ranked.Count; i++)
         {
             var item = ranked[i];
-            enriched[i] = item with { ExecutablePath = Win32ProcessSnapshotHelper.TryGetProcessExecutablePath((uint)item.PrimaryProcessId) };
+            var exePath = isLinux
+                ? LinuxProcessSnapshotHelper.TryGetExecutablePath(item.PrimaryProcessId)
+                : Win32ProcessSnapshotHelper.TryGetProcessExecutablePath((uint)item.PrimaryProcessId);
+            enriched[i] = item with { ExecutablePath = exePath };
         }
 
         lock (_gate)
@@ -190,6 +197,11 @@ public sealed class ProcessCpuRankingService
 
     public static bool OpenFolderSelectingFile(string? executablePath)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            return LinuxProcessSnapshotHelper.OpenFolderSelectingFile(executablePath);
+        }
+
         if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(executablePath))
         {
             return false;
@@ -227,6 +239,12 @@ public sealed class ProcessCpuRankingService
 
     public static void OpenTaskManager()
     {
+        if (OperatingSystem.IsLinux())
+        {
+            LinuxProcessSnapshotHelper.OpenSystemMonitor();
+            return;
+        }
+
         if (!OperatingSystem.IsWindows())
         {
             return;

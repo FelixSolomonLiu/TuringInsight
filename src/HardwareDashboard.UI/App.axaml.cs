@@ -64,7 +64,11 @@ public partial class App : Avalonia.Application
             _viewModel.QuickOverviewExpandRequested += (_, _) => _quickOverviewWindow?.OpenFromTray();
             RegisterQuickOverviewHotkey();
             Dispatcher.UIThread.Post(() => _quickOverviewWindow?.Show(), DispatcherPriority.Loaded);
-            Program.SingleInstanceCoordinator?.StartActivationListener(OnExistingInstanceActivationRequested);
+            if (Program.SingleInstanceCoordinator is { } singleInstance)
+            {
+                singleInstance.QuickOverviewToggleRequested += OnQuickOverviewToggleRequested;
+                singleInstance.StartActivationListener(OnExistingInstanceActivationRequested);
+            }
 
             _trayService = DesktopTrayServiceFactory.Create();
             _trayService.OpenRequested += OnTrayOpenRequested;
@@ -135,6 +139,9 @@ public partial class App : Avalonia.Application
         _quickOverviewWindow?.CollapseForDashboardActivation();
         _mainWindow?.ShowFromTray();
     });
+
+    private void OnQuickOverviewToggleRequested(object? sender, EventArgs args) =>
+        Dispatcher.UIThread.Post(() => _quickOverviewWindow?.ToggleFromShortcut());
 
     private void OnNotificationPauseToggleRequested(object? sender, EventArgs args) =>
         Dispatcher.UIThread.Post(() => _viewModel?.ToggleNotificationPauseCommand.Execute(null));
@@ -231,6 +238,10 @@ public partial class App : Avalonia.Application
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         }
 
+        if (Program.SingleInstanceCoordinator is { } singleInstance)
+        {
+            singleInstance.QuickOverviewToggleRequested -= OnQuickOverviewToggleRequested;
+        }
         _trayService?.Dispose();
         _trayService = null;
         _quickOverviewHotkey?.Dispose();

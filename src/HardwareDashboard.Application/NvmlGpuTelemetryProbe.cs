@@ -65,6 +65,9 @@ internal sealed class NvmlGpuTelemetryProbe : IDisposable
             var powerLimits = new List<double>();
             ulong totalVramBytes = 0;
             ulong usedVramBytes = 0;
+            var gpuUtils = new List<double>();
+            var memCtrlUtils = new List<double>();
+            string? firstAdapterName = null;
             var temperatureDiagnostics = new List<string>();
             var powerDiagnostics = new List<string>();
             var fanDiagnostics = new List<string>();
@@ -122,6 +125,24 @@ internal sealed class NvmlGpuTelemetryProbe : IDisposable
 
                 TryReadPowerLimit(device, powerLimits, powerLimitDiagnostics);
                 TryReadMemoryInfo(device, ref totalVramBytes, ref usedVramBytes);
+
+                if (NativeMethods.NvmlDeviceGetUtilizationRates(device, out var util) == NvmlSuccess)
+                {
+                    if (util.Gpu <= 100) gpuUtils.Add(util.Gpu);
+                    if (util.Memory <= 100) memCtrlUtils.Add(util.Memory);
+                }
+
+                if (firstAdapterName is null)
+                {
+                    var nameBuf = new byte[96];
+                    if (NativeMethods.NvmlDeviceGetName(device, nameBuf, (uint)nameBuf.Length) == NvmlSuccess)
+                    {
+                        var nullIdx = Array.IndexOf(nameBuf, (byte)0);
+                        var len = nullIdx >= 0 ? nullIdx : nameBuf.Length;
+                        var parsed = System.Text.Encoding.UTF8.GetString(nameBuf, 0, len).Trim();
+                        if (parsed.Length > 0) firstAdapterName = parsed;
+                    }
+                }
 
                 AddReading(
                     NativeMethods.NvmlDeviceGetFanSpeed(device, out var fanPercent),
@@ -192,11 +213,13 @@ internal sealed class NvmlGpuTelemetryProbe : IDisposable
                 Join(powerLimitDiagnostics),
                 nvApiSample.HotSpotTemperatureCelsius,
                 nvApiSample.CoreVoltageVolts,
-                nvApiSample.MemoryControllerLoadPercent,
+                nvApiSample.MemoryControllerLoadPercent ?? (memCtrlUtils.Count == 0 ? null : memCtrlUtils.Max()),
                 nvApiSample.BusInterfaceLoadPercent,
                 totalVramBytes > 0 ? totalVramBytes : null,
                 usedVramBytes > 0 ? usedVramBytes : null,
-                isPowerEstimated);
+                isPowerEstimated,
+                gpuUtils.Count == 0 ? null : gpuUtils.Max(),
+                firstAdapterName);
         }
         catch (Exception exception) when (IsInteropFailure(exception))
         {
@@ -347,6 +370,61 @@ internal sealed class NvmlGpuTelemetryProbe : IDisposable
             public ulong Used;
         }
 
+        static NativeMethods()
+        {
+            NativeLibrary.SetDllImportResolver(typeof(NativeMethods).Assembly, ResolveNvmlLibrary);
+        }
+
+        private static nint ResolveNvmlLibrary(string libraryName, System.Reflection.Assembly assembly, DllImportSearchPath? searchPath)
+        {
+            if (!string.Equals(libraryName, "nvml.dll", StringComparison.OrdinalIgnoreCase))
+            {
+                return nint.Zero;
+            }
+
+            if (OperatingSystem.IsLinux())
+            {
+                foreach (var candidate in new[] { "libnvidia-ml.so.1", "libnvidia-ml.so", "/usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1", "/usr/lib64/libnvidia-ml.so.1" })
+                {
+                    if (NativeLibrary.TryLoad(candidate, out var handle))
+                    {
+                        return handle;
+                    }
+                }
+
+                return nint.Zero;
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                if (NativeLibrary.TryLoad("nvml.dll", assembly, searchPath, out var defaultHandle))
+                {
+                    return defaultHandle;
+                }
+
+                // Legacy Win10 drivers store nvml.dll under NVSMI instead of System32.
+                var programW64 = Environment.GetEnvironmentVariable("ProgramW6432")
+                    ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                if (!string.IsNullOrWhiteSpace(programW64))
+                {
+                    var legacyPath = Path.Combine(programW64, "NVIDIA Corporation", "NVSMI", "nvml.dll");
+                    if (File.Exists(legacyPath) && NativeLibrary.TryLoad(legacyPath, out var legacyHandle))
+                    {
+                        return legacyHandle;
+                    }
+                }
+            }
+
+            return nint.Zero;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct NvmlUtilization
+        {
+            public uint Gpu;
+            public uint Memory;
+        }
+
         [DllImport("nvml.dll", EntryPoint = "nvmlInit_v2", CallingConvention = CallingConvention.Cdecl)]
         internal static extern int NvmlInitV2();
 
@@ -379,6 +457,12 @@ internal sealed class NvmlGpuTelemetryProbe : IDisposable
 
         [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetMemoryInfo", CallingConvention = CallingConvention.Cdecl)]
         internal static extern int NvmlDeviceGetMemoryInfo(nint device, out NvmlMemoryInfo memory);
+
+        [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetUtilizationRates", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int NvmlDeviceGetUtilizationRates(nint device, out NvmlUtilization utilization);
+
+        [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetName", CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int NvmlDeviceGetName(nint device, [Out] byte[] name, uint length);
     }
 }
 

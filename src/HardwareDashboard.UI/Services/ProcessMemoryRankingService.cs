@@ -35,12 +35,15 @@ public static class ProcessMemoryRankingService
         bool groupByName,
         bool usePrivateBytes)
     {
-        if (!OperatingSystem.IsWindows())
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
         {
             return Array.Empty<RankedMemoryProcess>();
         }
 
-        var samples = EnumerateWindowsProcessMemory();
+        var isLinux = OperatingSystem.IsLinux();
+        var samples = isLinux
+            ? LinuxProcessSnapshotHelper.EnumerateMemorySamples()
+            : EnumerateWindowsProcessMemory();
         var ranked = RankSnapshots(samples, totalPhysicalBytes, topCount, groupByName, usePrivateBytes);
         if (ranked.Count == 0)
         {
@@ -52,7 +55,10 @@ public static class ProcessMemoryRankingService
         for (var i = 0; i < ranked.Count; i++)
         {
             var item = ranked[i];
-            enriched[i] = item with { ExecutablePath = Win32ProcessSnapshotHelper.TryGetProcessExecutablePath((uint)item.PrimaryProcessId) };
+            var exePath = isLinux
+                ? LinuxProcessSnapshotHelper.TryGetExecutablePath(item.PrimaryProcessId)
+                : Win32ProcessSnapshotHelper.TryGetProcessExecutablePath((uint)item.PrimaryProcessId);
+            enriched[i] = item with { ExecutablePath = exePath };
         }
 
         return enriched;

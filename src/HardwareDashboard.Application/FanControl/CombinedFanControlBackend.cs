@@ -7,6 +7,12 @@ public sealed class CombinedFanControlBackend : IFanControlBackend
     private readonly List<string> _errors = [];
     public CombinedFanControlBackend()
     {
+        if (OperatingSystem.IsLinux())
+        {
+            _backends.Add(new Linux.LinuxHwmonFanControlBackend());
+            return;
+        }
+
         try { _backends.Add(new NvidiaFanControlBackend()); }
         catch (Exception error) { _errors.Add("NVAPI: " + error.Message); }
         _backends.Add(new MotherboardFanControlBackend());

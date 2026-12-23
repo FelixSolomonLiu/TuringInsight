@@ -27,7 +27,7 @@ public static class ProcessIconCacheService
 
     public static Bitmap? GetIcon(string? executablePath)
     {
-        if (string.IsNullOrWhiteSpace(executablePath) || !OperatingSystem.IsWindows())
+        if (string.IsNullOrWhiteSpace(executablePath) || (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux()))
         {
             return null;
         }
@@ -42,7 +42,9 @@ public static class ProcessIconCacheService
             }
         }
 
-        var extracted = TryExtractWindowsIcon(executablePath);
+        var extracted = OperatingSystem.IsWindows()
+            ? TryExtractWindowsIcon(executablePath)
+            : TryLoadLinuxIcon(executablePath);
 
         lock (Sync)
         {
@@ -68,6 +70,19 @@ public static class ProcessIconCacheService
         }
 
         return extracted;
+    }
+
+    private static Bitmap? TryLoadLinuxIcon(string executablePath)
+    {
+        try
+        {
+            var iconPath = LinuxProcessSnapshotHelper.TryResolveIconFilePath(executablePath);
+            return iconPath is not null ? new Bitmap(iconPath) : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static Bitmap? TryExtractWindowsIcon(string executablePath)

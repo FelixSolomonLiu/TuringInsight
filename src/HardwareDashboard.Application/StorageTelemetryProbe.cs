@@ -23,7 +23,9 @@ internal static class StorageTelemetryProbeFactory
 {
     public static IStorageTelemetryProbe Create() => OperatingSystem.IsWindows()
         ? new WindowsStorageTelemetryProbe()
-        : new UnsupportedStorageTelemetryProbe();
+        : OperatingSystem.IsLinux()
+            ? new Linux.LinuxStorageTelemetryProbe()
+            : new UnsupportedStorageTelemetryProbe();
 }
 
 internal sealed class UnsupportedStorageTelemetryProbe : IStorageTelemetryProbe

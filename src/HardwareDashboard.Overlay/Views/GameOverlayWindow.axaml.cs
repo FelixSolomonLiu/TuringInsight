@@ -90,6 +90,12 @@ public partial class GameOverlayWindow : Window
 
     private void ApplyClickThroughStyle()
     {
+        if (OperatingSystem.IsLinux())
+        {
+            ApplyX11InputPassthrough();
+            return;
+        }
+
         if (!OperatingSystem.IsWindows())
         {
             return;
@@ -115,6 +121,70 @@ public partial class GameOverlayWindow : Window
             0,
             SwpNoSize | SwpNoMove | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
     }
+
+    private void ApplyX11InputPassthrough()
+    {
+        // Only apply on X11 sessions where XID is valid; Wayland compositors ignore XShape.
+        var session = Environment.GetEnvironmentVariable("XDG_SESSION_TYPE");
+        if (string.Equals(session, "wayland", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+        {
+            return;
+        }
+
+        var platformHandle = TryGetPlatformHandle();
+        if (platformHandle is null || platformHandle.Handle == IntPtr.Zero ||
+            !string.Equals(platformHandle.HandleDescriptor, "XID", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        IntPtr display = IntPtr.Zero;
+        try
+        {
+            display = XOpenDisplay(null);
+            if (display == IntPtr.Zero)
+            {
+                return;
+            }
+
+            // ShapeInput = 2, ShapeSet = 0, Unsorted = 0, 0 rectangles => full input click-through.
+            XShapeCombineRectangles(display, platformHandle.Handle, 2, 0, 0, IntPtr.Zero, 0, 0, 0);
+            _ = XFlush(display);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            // Minimal Linux setups without libXext safely remain non-crashing.
+        }
+        finally
+        {
+            if (display != IntPtr.Zero)
+            {
+                _ = XCloseDisplay(display);
+            }
+        }
+    }
+
+    [DllImport("libX11.so.6")]
+    private static extern IntPtr XOpenDisplay(string? displayName);
+
+    [DllImport("libX11.so.6")]
+    private static extern int XFlush(IntPtr display);
+
+    [DllImport("libX11.so.6")]
+    private static extern int XCloseDisplay(IntPtr display);
+
+    [DllImport("libXext.so.6")]
+    private static extern void XShapeCombineRectangles(
+        IntPtr display,
+        IntPtr window,
+        int destKind,
+        int xOff,
+        int yOff,
+        IntPtr rectangles,
+        int nRects,
+        int op,
+        int ordering);
 
     private void OnOpened(object? sender, EventArgs eventArgs)
     {

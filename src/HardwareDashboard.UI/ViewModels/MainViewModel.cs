@@ -821,13 +821,13 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             seed: 42,
             scope: SimulatedHardwareScope.UnsupportedFallbacksOnly);
         _simulatedProvider.SetEnabled(preferences.SimulationFallbackEnabled);
-        _gpuProvider = OperatingSystem.IsWindows()
+        _gpuProvider = OperatingSystem.IsWindows() || OperatingSystem.IsLinux()
             ? new RuntimeGpuTelemetryProvider()
             : null;
-        _processorClockProvider = OperatingSystem.IsWindows()
+        _processorClockProvider = OperatingSystem.IsWindows() || OperatingSystem.IsLinux()
             ? new RuntimeProcessorClockTelemetryProvider()
             : null;
-        _storageProvider = OperatingSystem.IsWindows()
+        _storageProvider = OperatingSystem.IsWindows() || OperatingSystem.IsLinux()
             ? new RuntimeStorageTelemetryProvider()
             : null;
         _runtimeLhmProvider = OperatingSystem.IsWindows()
@@ -845,19 +845,32 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         if (_gpuProvider is not null)
         {
             providers.Add(_gpuProvider);
-            providers.Add(new RuntimeMemoryModuleTelemetryProvider());
+            if (OperatingSystem.IsWindows())
+            {
+                providers.Add(new RuntimeMemoryModuleTelemetryProvider());
+            }
         }
 
         if (_processorClockProvider is not null)
         {
             providers.Add(_processorClockProvider);
-            providers.Add(new RuntimeLenovoLegionTelemetryProvider());
+            if (OperatingSystem.IsWindows())
+            {
+                providers.Add(new RuntimeLenovoLegionTelemetryProvider());
+            }
         }
 
         if (_storageProvider is not null)
         {
             providers.Add(_storageProvider);
-            providers.Add(new RuntimeStorageHealthTelemetryProvider());
+            providers.Add(OperatingSystem.IsLinux()
+                ? new HardwareDashboard.Application.Linux.LinuxStorageHealthProvider()
+                : new RuntimeStorageHealthTelemetryProvider());
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            providers.Add(new HardwareDashboard.Application.Linux.LinuxHwmonTelemetryProvider());
         }
 
         if (_runtimeLhmProvider is not null)

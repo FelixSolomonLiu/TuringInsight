@@ -50,6 +50,10 @@ public sealed class EnvironmentReadinessService : IEnvironmentReadinessService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(context);
+        if (OperatingSystem.IsLinux())
+        {
+            return LinuxEnvironmentReadinessInspector.Inspect(context, _baseDirectory);
+        }
 
         var loopbackTask = ProbeLhmLoopbackAsync(cancellationToken);
         var presentMonTask = InspectPresentMonBinaryAsync(cancellationToken);

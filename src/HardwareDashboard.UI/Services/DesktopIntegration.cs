@@ -72,7 +72,18 @@ public sealed class StartupRegistrationService : IStartupRegistrationService
     private const string ValueName = ProductBrand.StartupValueName;
     private const string LegacyValueName = ProductBrand.LegacyStartupValueName;
 
-    public bool IsSupported => OperatingSystem.IsWindows();
+    public bool IsSupported => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
+
+    private static string LinuxAutostartFilePath()
+    {
+        var configHome = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        if (string.IsNullOrWhiteSpace(configHome))
+        {
+            configHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
+        }
+
+        return Path.Combine(configHome, "autostart", "turing-insight.desktop");
+    }
 
     public bool IsEnabled()
     {
@@ -95,7 +106,7 @@ public sealed class StartupRegistrationService : IStartupRegistrationService
             return false;
         }
 #else
-        return false;
+        return OperatingSystem.IsLinux() && File.Exists(LinuxAutostartFilePath());
 #endif
     }
 
@@ -136,7 +147,51 @@ public sealed class StartupRegistrationService : IStartupRegistrationService
             return new StartupRegistrationResult(false, exception.GetType().Name);
         }
 #else
-        return new StartupRegistrationResult(false, "Startup registration is only available on Windows.");
+        if (!OperatingSystem.IsLinux())
+        {
+            return new StartupRegistrationResult(false, "Startup registration is available on Windows and Linux.");
+        }
+
+        try
+        {
+            var path = LinuxAutostartFilePath();
+            if (enabled)
+            {
+                var executablePath = Environment.ProcessPath;
+                if (string.IsNullOrWhiteSpace(executablePath))
+                {
+                    return new StartupRegistrationResult(false, "The executable path is unavailable.");
+                }
+
+                var dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrWhiteSpace(dir))
+                {
+                    Directory.CreateDirectory(dir);
+                }
+
+                var content = string.Join('\n',
+                [
+                    "[Desktop Entry]",
+                    "Type=Application",
+                    $"Name={ProductBrand.EnglishName}",
+                    $"Exec=\"{executablePath}\" --minimized",
+                    "Terminal=false",
+                    "X-GNOME-Autostart-enabled=true",
+                    string.Empty,
+                ]);
+                File.WriteAllText(path, content);
+            }
+            else if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+
+            return new StartupRegistrationResult(true);
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
+        {
+            return new StartupRegistrationResult(false, exception.GetType().Name);
+        }
 #endif
     }
 }

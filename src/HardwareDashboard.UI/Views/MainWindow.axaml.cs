@@ -187,10 +187,13 @@ public partial class MainWindow : Window
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
-        if (OperatingSystem.IsWindows() &&
-            SystemParametersInfo(0x1042, 0, out var animationsEnabled, 0) && !animationsEnabled)
+        if (OperatingSystem.IsWindows())
         {
-            NavigationIndicator.Transitions = null;
+            ApplyWindowsDarkTitleBar();
+            if (SystemParametersInfo(0x1042, 0, out var animationsEnabled, 0) && !animationsEnabled)
+            {
+                NavigationIndicator.Transitions = null;
+            }
         }
         RestoreWindowPlacement();
         FitInitialSizeToWorkingArea();
@@ -199,6 +202,34 @@ public partial class MainWindow : Window
             Hide();
         }
     }
+
+    private void ApplyWindowsDarkTitleBar()
+    {
+        try
+        {
+            var handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (handle == IntPtr.Zero)
+            {
+                return;
+            }
+
+            // Win10 20H1+/Win11 (Build >= 18985) uses DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+            // earlier Win10 builds (1809~1909) use undocumented attribute 19.
+            var useDark = 1;
+            var primaryAttr = Environment.OSVersion.Version.Build >= 18985 ? 20 : 19;
+            if (DwmSetWindowAttribute(handle, primaryAttr, ref useDark, sizeof(int)) != 0 && primaryAttr == 20)
+            {
+                _ = DwmSetWindowAttribute(handle, 19, ref useDark, sizeof(int));
+            }
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+        {
+            // Older/stripped Windows environments can safely keep the default caption chrome.
+        }
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int valueSize);
 
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

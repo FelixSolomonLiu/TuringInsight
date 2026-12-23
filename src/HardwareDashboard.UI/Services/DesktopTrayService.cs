@@ -256,7 +256,7 @@ internal sealed class AvaloniaDesktopTrayService : IDesktopTrayService
 
     public event EventHandler? ExitRequested;
 
-    public bool SupportsSystemNotifications => false;
+    public bool SupportsSystemNotifications => OperatingSystem.IsLinux();
 
     public void Start(DesktopTrayText text, DesktopTrayState state, bool notificationsPaused)
     {
@@ -322,7 +322,35 @@ internal sealed class AvaloniaDesktopTrayService : IDesktopTrayService
 
     public void ShowNotification(DesktopAlertNotification notification)
     {
-        // Avalonia's cross-platform tray API has no portable notification surface.
+        if (!OperatingSystem.IsLinux() || notification is null)
+        {
+            return;
+        }
+
+        // Safe ArgumentList invocation via freedesktop libnotify (notify-send); no shell interpolation.
+        try
+        {
+            var urgency = notification.Severity switch
+            {
+                DesktopAlertNotificationSeverity.Critical => "critical",
+                DesktopAlertNotificationSeverity.Warning => "normal",
+                _ => "low",
+            };
+            var start = new System.Diagnostics.ProcessStartInfo("notify-send")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            start.ArgumentList.Add("--app-name=TuringInsight");
+            start.ArgumentList.Add($"--urgency={urgency}");
+            start.ArgumentList.Add(notification.Title);
+            start.ArgumentList.Add(notification.Message);
+            System.Diagnostics.Process.Start(start);
+        }
+        catch
+        {
+            // Keep tray usable when notify-send is not installed on minimal desktops.
+        }
     }
 
     public void Dispose()

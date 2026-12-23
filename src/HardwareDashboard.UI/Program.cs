@@ -14,7 +14,10 @@ sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        using var coordinator = DesktopSingleInstanceCoordinator.AcquireOrActivateExisting();
+        var toggleQuickOverview = Array.Exists(args, static a =>
+            string.Equals(a, "--toggle-quick-overview", StringComparison.OrdinalIgnoreCase));
+        using var coordinator = DesktopSingleInstanceCoordinator.AcquireOrActivateExisting(
+            toggleQuickOverview: toggleQuickOverview);
         if (!coordinator.IsPrimaryInstance)
         {
             return;

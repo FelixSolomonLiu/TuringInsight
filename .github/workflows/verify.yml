@@ -9,7 +9,15 @@ permissions:
 
 jobs:
   build-test-layout:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            run_layout_script: true
+          - os: ubuntu-24.04
+            run_layout_script: false
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -21,6 +29,12 @@ jobs:
         run: dotnet build HardwareDashboard.sln -c Release --no-restore
       - name: Run unit tests
         run: dotnet test HardwareDashboard.sln -c Release --no-build --no-restore
-      - name: Run Avalonia layout regression gate
+      - name: Run Avalonia layout regression gate (Windows)
+        if: matrix.run_layout_script
         shell: pwsh
         run: ./scripts/verify-ui-layout.ps1
+      - name: Run Avalonia Skia layout regression gate (Linux)
+        if: ${{ !matrix.run_layout_script }}
+        run: |
+          dotnet build tools/UiLayoutVerifier/UiLayoutVerifier.csproj -c Release --no-restore
+          dotnet run --project tools/UiLayoutVerifier/UiLayoutVerifier.csproj -c Release --no-build --no-restore -- "$PWD" "$PWD/outputs/linux-ui-review"

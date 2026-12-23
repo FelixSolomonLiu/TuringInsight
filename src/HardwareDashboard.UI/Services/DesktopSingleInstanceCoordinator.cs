@@ -17,6 +17,7 @@ public sealed class DesktopSingleInstanceCoordinator : IDisposable
     public const string DefaultInstanceId = ProductBrand.InstanceId;
 
     private const byte ActivationRequest = 1;
+    private const byte ToggleQuickOverviewRequest = 2;
     private static readonly TimeSpan DefaultActivationTimeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan ActivationRequestTimeout = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMilliseconds(75);
@@ -27,6 +28,7 @@ public sealed class DesktopSingleInstanceCoordinator : IDisposable
     private readonly bool _ownsMutex;
     private readonly string? _activationPipeName;
     private Mutex? _mutex;
+    private FileStream? _linuxLockFile;
     private CancellationTokenSource? _listenerCancellation;
     private Task? _listenerTask;
     private int _disposed;
@@ -34,16 +36,20 @@ public sealed class DesktopSingleInstanceCoordinator : IDisposable
     private DesktopSingleInstanceCoordinator(
         string instanceId,
         Mutex? mutex,
+        FileStream? linuxLockFile,
         string? activationPipeName,
         bool ownsMutex,
         bool existingInstanceActivationRequested)
     {
         _instanceId = instanceId;
         _mutex = mutex;
+        _linuxLockFile = linuxLockFile;
         _activationPipeName = activationPipeName;
         _ownsMutex = ownsMutex;
         ExistingInstanceActivationRequested = existingInstanceActivationRequested;
     }
+
+    public event EventHandler? QuickOverviewToggleRequested;
 
     /// <summary>
     /// True only for the process that owns the per-session mutex and may create the main window.
@@ -61,13 +67,21 @@ public sealed class DesktopSingleInstanceCoordinator : IDisposable
     /// </summary>
     public static DesktopSingleInstanceCoordinator AcquireOrActivateExisting(
         string instanceId = DefaultInstanceId,
-        TimeSpan? activationTimeout = null)
+        TimeSpan? activationTimeout = null,
+        bool toggleQuickOverview = false)
     {
         ValidateInstanceId(instanceId);
         var timeout = ValidateActivationTimeout(activationTimeout ?? DefaultActivationTimeout);
+        var requestCode = toggleQuickOverview ? ToggleQuickOverviewRequest : ActivationRequest;
+
+        if (OperatingSystem.IsLinux())
+        {
+            return AcquireLinuxOrActivateExisting(instanceId, timeout, requestCode);
+        }
+
         if (!OperatingSystem.IsWindows())
         {
-            return new DesktopSingleInstanceCoordinator(instanceId, null, null, ownsMutex: true, false);
+            return new DesktopSingleInstanceCoordinator(instanceId, null, null, null, ownsMutex: true, false);
         }
 
         Mutex? mutex = null;
@@ -83,6 +97,7 @@ public sealed class DesktopSingleInstanceCoordinator : IDisposable
                 return new DesktopSingleInstanceCoordinator(
                     instanceId,
                     mutex,
+                    linuxLockFile: null,
                     CreateActivationPipeName(instanceId),
                     ownsMutex: true,
                     existingInstanceActivationRequested: false);
@@ -90,10 +105,12 @@ public sealed class DesktopSingleInstanceCoordinator : IDisposable
 
             var activationRequested = TryRequestActivation(
                 CreateActivationPipeName(instanceId),
-                timeout);
+                timeout,
+                requestCode);
             return new DesktopSingleInstanceCoordinator(
                 instanceId,
                 mutex,
+                linuxLockFile: null,
                 activationPipeName: null,
                 ownsMutex: false,
                 existingInstanceActivationRequested: activationRequested);
@@ -105,6 +122,53 @@ public sealed class DesktopSingleInstanceCoordinator : IDisposable
         }
     }
 
+    private static DesktopSingleInstanceCoordinator AcquireLinuxOrActivateExisting(
+        string instanceId,
+        TimeSpan timeout,
+        byte requestCode)
+    {
+        var runtimeDir = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
+        if (string.IsNullOrWhiteSpace(runtimeDir) || !Directory.Exists(runtimeDir))
+        {
+            runtimeDir = Path.GetTempPath();
+        }
+
+        var lockPath = Path.Combine(runtimeDir, $"turing-insight-{instanceId}.lock");
+        var pipeName = CreateActivationPipeName(instanceId);
+        try
+        {
+            if (!ProcessLeases.ContainsKey(instanceId))
+            {
+                var stream = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                ProcessLeases[instanceId] = 0;
+                return new DesktopSingleInstanceCoordinator(
+                    instanceId,
+                    mutex: null,
+                    linuxLockFile: stream,
+                    activationPipeName: pipeName,
+                    ownsMutex: true,
+                    existingInstanceActivationRequested: false);
+            }
+        }
+        catch (IOException)
+        {
+            // Another instance holds the exclusive lock on this user runtime lock file.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Fall through to best-effort activation.
+        }
+
+        var requested = TryRequestActivation(pipeName, timeout, requestCode);
+        return new DesktopSingleInstanceCoordinator(
+            instanceId,
+            mutex: null,
+            linuxLockFile: null,
+            activationPipeName: null,
+            ownsMutex: false,
+            existingInstanceActivationRequested: requested);
+    }
+
     /// <summary>
     /// Starts the local activation endpoint after the primary process has a window that can be
     /// shown. It is intentionally unavailable to secondary launches.
@@ -113,7 +177,7 @@ public sealed class DesktopSingleInstanceCoordinator : IDisposable
     {
         ArgumentNullException.ThrowIfNull(activationRequested);
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
-        if (!IsPrimaryInstance || !OperatingSystem.IsWindows() || _activationPipeName is null)
+        if (!IsPrimaryInstance || (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux()) || _activationPipeName is null)
         {
             return;
         }
@@ -127,7 +191,11 @@ public sealed class DesktopSingleInstanceCoordinator : IDisposable
 
             var cancellation = new CancellationTokenSource();
             _listenerCancellation = cancellation;
-            _listenerTask = Task.Run(() => ListenAsync(_activationPipeName, activationRequested, cancellation.Token));
+            _listenerTask = Task.Run(() => ListenAsync(
+                _activationPipeName,
+                activationRequested,
+                () => QuickOverviewToggleRequested?.Invoke(this, EventArgs.Empty),
+                cancellation.Token));
         }
     }
 
@@ -166,6 +234,16 @@ public sealed class DesktopSingleInstanceCoordinator : IDisposable
             }
         }
 
+        var linuxLock = Interlocked.Exchange(ref _linuxLockFile, null);
+        if (linuxLock is not null)
+        {
+            linuxLock.Dispose();
+            if (_ownsMutex)
+            {
+                ProcessLeases.TryRemove(_instanceId, out _);
+            }
+        }
+
         var mutex = Interlocked.Exchange(ref _mutex, null);
         if (mutex is null)
         {
@@ -194,6 +272,7 @@ public sealed class DesktopSingleInstanceCoordinator : IDisposable
     private static async Task ListenAsync(
         string pipeName,
         Action activationRequested,
+        Action toggleQuickOverviewRequested,
         CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
@@ -212,11 +291,18 @@ public sealed class DesktopSingleInstanceCoordinator : IDisposable
                 requestCancellation.CancelAfter(ActivationRequestTimeout);
                 var request = new byte[1];
                 var received = await pipe.ReadAsync(request, requestCancellation.Token).ConfigureAwait(false);
-                if (received == 1 && request[0] == ActivationRequest)
+                if (received == 1 && (request[0] == ActivationRequest || request[0] == ToggleQuickOverviewRequest))
                 {
                     try
                     {
-                        activationRequested();
+                        if (request[0] == ToggleQuickOverviewRequest)
+                        {
+                            toggleQuickOverviewRequested();
+                        }
+                        else
+                        {
+                            activationRequested();
+                        }
                     }
                     catch (Exception)
                     {
@@ -253,7 +339,7 @@ public sealed class DesktopSingleInstanceCoordinator : IDisposable
         }
     }
 
-    private static bool TryRequestActivation(string pipeName, TimeSpan timeout)
+    private static bool TryRequestActivation(string pipeName, TimeSpan timeout, byte requestCode = ActivationRequest)
     {
         var stopwatch = Stopwatch.StartNew();
         while (stopwatch.Elapsed < timeout)
@@ -268,7 +354,7 @@ public sealed class DesktopSingleInstanceCoordinator : IDisposable
                     PipeDirection.Out,
                     PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 pipe.Connect(attemptMilliseconds);
-                pipe.WriteByte(ActivationRequest);
+                pipe.WriteByte(requestCode);
                 pipe.Flush();
                 return true;
             }

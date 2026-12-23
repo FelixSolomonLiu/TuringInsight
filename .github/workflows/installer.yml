@@ -56,9 +56,31 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  build-linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build Linux packages (.tar.gz + .deb)
+        run: |
+          chmod +x scripts/build-linux-packages.sh
+          ./scripts/build-linux-packages.sh linux-x64
+      - name: Upload Linux package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: TuringInsight-linux-x64-packages
+          path: |
+            outputs/linux-packages/*.tar.gz
+            outputs/linux-packages/*.deb
+            outputs/linux-packages/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
   publish-release:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: build-installer
+    needs: [build-installer, build-linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write

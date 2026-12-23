@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Packages self-contained TuringInsight Linux binaries into .tar.gz, and when
+# dpkg-deb / appimagetool are installed, also builds .deb and .AppImage packages.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+RID="${1:-linux-x64}"
+VERSION="$(grep -oPm1 '(?<=<TuringInsightVersion>)[^<]+' "${REPO_ROOT}/Directory.Build.props")"
+REVISION="$(grep -oPm1 '(?<=<TuringInsightRevision>)[^<]+' "${REPO_ROOT}/Directory.Build.props")"
+OUT_DIR="${REPO_ROOT}/outputs/linux-packages"
+STAGE_DIR="${OUT_DIR}/stage-${RID}"
+
+rm -rf "${STAGE_DIR}"
+mkdir -p "${STAGE_DIR}" "${OUT_DIR}"
+
+echo "Publishing TuringInsight ${VERSION}+r${REVISION} for ${RID}..."
+dotnet publish "${REPO_ROOT}/src/HardwareDashboard.UI/HardwareDashboard.UI.csproj" \
+  -f net10.0 -r "${RID}" -c Release --self-contained true \
+  -p:PublishSingleFile=false -o "${STAGE_DIR}"
+
+dotnet publish "${REPO_ROOT}/src/HardwareDashboard.Agent/HardwareDashboard.Agent.csproj" \
+  -f net10.0 -r "${RID}" -c Release --self-contained true \
+  -p:PublishSingleFile=false -o "${STAGE_DIR}"
+
+dotnet publish "${REPO_ROOT}/src/HardwareDashboard.Overlay/HardwareDashboard.Overlay.csproj" \
+  -f net10.0 -r "${RID}" -c Release --self-contained true \
+  -p:PublishSingleFile=false -o "${STAGE_DIR}"
+
+chmod +x "${STAGE_DIR}/TuringInsight" "${STAGE_DIR}/TuringInsight.Agent" "${STAGE_DIR}/TuringInsight.Overlay"
+
+# Portable tar.gz (works on every Linux distribution)
+TAR_NAME="TuringInsight-${VERSION}-${RID}-${REVISION}.tar.gz"
+tar -C "${OUT_DIR}" -czf "${OUT_DIR}/${TAR_NAME}" "stage-${RID}"
+echo "Created ${OUT_DIR}/${TAR_NAME}"
+
+# Debian / Ubuntu .deb package (when dpkg-deb is available)
+if command -v dpkg-deb >/dev/null 2>&1; then
+  DEB_ARCH="amd64"
+  if [[ "${RID}" == "linux-arm64" ]]; then DEB_ARCH="arm64"; fi
+  DEB_ROOT="${OUT_DIR}/deb-${RID}"
+  rm -rf "${DEB_ROOT}"
+  mkdir -p "${DEB_ROOT}/DEBIAN" \
+           "${DEB_ROOT}/usr/lib/turing-insight" \
+           "${DEB_ROOT}/usr/bin" \
+           "${DEB_ROOT}/usr/share/applications" \
+           "${DEB_ROOT}/usr/share/icons/hicolor/256x256/apps" \
+           "${DEB_ROOT}/usr/share/polkit-1/actions"
+
+  cp -a "${STAGE_DIR}/." "${DEB_ROOT}/usr/lib/turing-insight/"
+  ln -sf /usr/lib/turing-insight/TuringInsight "${DEB_ROOT}/usr/bin/turing-insight"
+  cp "${REPO_ROOT}/packaging/linux/turing-insight.desktop" "${DEB_ROOT}/usr/share/applications/"
+  cp "${REPO_ROOT}/packaging/linux/io.turinginsight.fancontrol.policy" "${DEB_ROOT}/usr/share/polkit-1/actions/"
+  cp "${REPO_ROOT}/src/HardwareDashboard.UI/Assets/turing-insight-logo.png" \
+     "${DEB_ROOT}/usr/share/icons/hicolor/256x256/apps/turing-insight.png" 2>/dev/null || true
+
+  cat > "${DEB_ROOT}/DEBIAN/control" <<EOF
+Package: turing-insight
+Version: ${VERSION}-${REVISION}
+Section: utils
+Priority: optional
+Architecture: ${DEB_ARCH}
+Maintainer: TuringInsight Contributors <https://github.com/FelixSolomonLiu/TuringInsight>
+Depends: libc6, libgcc-s1, libstdc++6, libfontconfig1, libx11-6, libxext6, libxrandr2, libxi6
+Recommends: libnotify-bin, smartmontools, policykit-1
+Description: Cross-platform hardware telemetry workbench (TuringInsight)
+ Read-only CPU/GPU/storage/fan telemetry, 30-day SQLite history, Quick Overview
+ (X11 edge-docked / Wayland floating), and Polkit-guarded hwmon PWM fan control.
+EOF
+
+  DEB_NAME="turing-insight_${VERSION}-${REVISION}_${DEB_ARCH}.deb"
+  dpkg-deb --build --root-owner-group "${DEB_ROOT}" "${OUT_DIR}/${DEB_NAME}"
+  echo "Created ${OUT_DIR}/${DEB_NAME}"
+fi
+
+# AppImage (when appimagetool is available)
+if command -v appimagetool >/dev/null 2>&1; then
+  APPDIR="${OUT_DIR}/TuringInsight.AppDir"
+  rm -rf "${APPDIR}"
+  mkdir -p "${APPDIR}/usr/bin"
+  cp -a "${STAGE_DIR}/." "${APPDIR}/usr/bin/"
+  cp "${REPO_ROOT}/packaging/linux/turing-insight.desktop" "${APPDIR}/turing-insight.desktop"
+  cp "${REPO_ROOT}/src/HardwareDashboard.UI/Assets/turing-insight-logo.png" "${APPDIR}/turing-insight.png" 2>/dev/null || true
+  cat > "${APPDIR}/AppRun" <<'EOF'
+#!/usr/bin/env bash
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "${HERE}/usr/bin/TuringInsight" "$@"
+EOF
+  chmod +x "${APPDIR}/AppRun"
+  APPIMAGE_NAME="TuringInsight-${VERSION}-${RID}-${REVISION}.AppImage"
+  appimagetool "${APPDIR}" "${OUT_DIR}/${APPIMAGE_NAME}"
+  echo "Created ${OUT_DIR}/${APPIMAGE_NAME}"
+fi
+
+sha256sum "${OUT_DIR}"/*.{tar.gz,deb,AppImage} 2>/dev/null > "${OUT_DIR}/SHA256SUMS.txt" || true
+echo "Done."

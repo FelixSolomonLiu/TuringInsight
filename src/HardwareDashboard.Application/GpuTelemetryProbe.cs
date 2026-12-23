@@ -37,7 +37,9 @@ internal sealed record GpuSupplementalTelemetry(
     double? BusInterfaceLoadPercent = null,
     ulong? NvmlTotalMemoryBytes = null,
     ulong? NvmlUsedMemoryBytes = null,
-    bool IsPowerEstimated = false);
+    bool IsPowerEstimated = false,
+    double? NvmlGpuUtilizationPercent = null,
+    string? AdapterName = null);
 
 internal sealed record GpuEngineBreakdown(
     double? Engine3DPercent = null,
@@ -63,7 +65,9 @@ internal static class GpuTelemetryProbeFactory
 {
     public static IGpuTelemetryProbe Create() => OperatingSystem.IsWindows()
         ? new WindowsGpuTelemetryProbe()
-        : new UnsupportedGpuTelemetryProbe();
+        : OperatingSystem.IsLinux()
+            ? new Linux.LinuxGpuTelemetryProbe()
+            : new UnsupportedGpuTelemetryProbe();
 }
 
 internal sealed class UnsupportedGpuTelemetryProbe : IGpuTelemetryProbe

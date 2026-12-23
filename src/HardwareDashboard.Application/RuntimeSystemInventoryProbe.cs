@@ -19,7 +19,9 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
 
     public string OperatingSystemDescription => OperatingSystem.IsWindows()
         ? ReadWindowsOperatingSystemDescription()
-        : RuntimeInformation.OSDescription;
+        : OperatingSystem.IsLinux()
+            ? (Linux.LinuxSystemInventoryReader.ReadOperatingSystemDescription() ?? RuntimeInformation.OSDescription)
+            : RuntimeInformation.OSDescription;
 
     public string OperatingSystemVersion => Environment.OSVersion.Version.ToString();
 
@@ -247,6 +249,11 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (OperatingSystem.IsLinux())
+        {
+            return Linux.LinuxSystemInventoryReader.ReadDetailedHardware();
+        }
+
         if (!OperatingSystem.IsWindows())
         {
             return [];
@@ -664,8 +671,32 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
             productName = productName.Replace("Windows 10", "Windows 11", StringComparison.OrdinalIgnoreCase);
         }
 
-        var displayVersion = ReadWindowsRegistryText(WindowsCurrentVersionRegistryPath, "DisplayVersion");
-        return JoinNonEmpty(productName, displayVersion) ?? productName;
+        // Win10 1809~2004 exposes ReleaseId instead of DisplayVersion.
+        var displayVersion = ReadWindowsRegistryText(WindowsCurrentVersionRegistryPath, "DisplayVersion")
+            ?? ReadWindowsRegistryText(WindowsCurrentVersionRegistryPath, "ReleaseId");
+        var ubr = ReadWindowsRegistryDwordText(WindowsCurrentVersionRegistryPath, "UBR");
+        var buildSuffix = !string.IsNullOrWhiteSpace(buildText)
+            ? (ubr is not null ? $"(Build {buildText}.{ubr})" : $"(Build {buildText})")
+            : null;
+        return JoinNonEmpty(productName, displayVersion, buildSuffix) ?? productName;
+    }
+
+    private static string? ReadWindowsRegistryDwordText(string keyName, string valueName)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+
+        try
+        {
+            var value = Registry.GetValue(keyName, valueName, null);
+            return value is int i ? i.ToString(CultureInfo.InvariantCulture) : null;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException)
+        {
+            return null;
+        }
     }
 
     private static void AddWindowsManagementRows(

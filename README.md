@@ -6,13 +6,13 @@
 
 # 图灵洞见 · TuringInsight
 
-**面向 Windows 10 / 11 x64 的硬件遥测、性能洞察与可选风扇控制工作台**
+**面向 Windows 10 / 11 & Linux x64 的硬件遥测、性能洞察与可选风扇控制工作台**
 
 [![GitHub Release](https://img.shields.io/github/v/release/FelixSolomonLiu/TuringInsight?style=for-the-badge&logo=github&color=00D9FF&labelColor=0A151B)](https://github.com/FelixSolomonLiu/TuringInsight/releases/latest)
-[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4?style=for-the-badge&logo=windows&labelColor=0A151B)](https://github.com/FelixSolomonLiu/TuringInsight/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20%7C%20Linux%20x64-0078D4?style=for-the-badge&logo=windows&labelColor=0A151B)](https://github.com/FelixSolomonLiu/TuringInsight/releases/latest)
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&labelColor=0A151B)](https://dotnet.microsoft.com/)
 [![Avalonia](https://img.shields.io/badge/Avalonia-12.1.3-8B44AC?style=for-the-badge&labelColor=0A151B)](https://avaloniaui.net/)
-[![Tests](https://img.shields.io/badge/Tests-460%20Passed-45E6A8?style=for-the-badge&labelColor=0A151B)](#-%E6%BA%90%E7%A0%81%E6%9E%84%E5%BB%BA%E4%B8%8E%E8%87%AA%E5%8A%A8%E5%8C%96%E9%AA%8C%E8%AF%81)
+[![Tests](https://img.shields.io/badge/Tests-470%20Passed-45E6A8?style=for-the-badge&labelColor=0A151B)](#-%E6%BA%90%E7%A0%81%E6%9E%84%E5%BB%BA%E4%B8%8E%E8%87%AA%E5%8A%A8%E5%8C%96%E9%AA%8C%E8%AF%81)
 [![License](https://img.shields.io/badge/License-GPL--3.0--or--later-FFB020?style=for-the-badge&labelColor=0A151B)](LICENSE)
 
 <p>
@@ -189,14 +189,15 @@
 
 ## 🚀 下载与快速上手
 
-### 1. 选择发行包（Windows 10 1809+ / Windows 11 x64）
+### 1. 选择发行包（Windows 10 1809+ / Windows 11 / Linux x64）
 
-前往 [**GitHub Releases 页面**](https://github.com/FelixSolomonLiu/TuringInsight/releases/latest) 获取最新版本（已发布资产以页面列表为准；主分支最新开发版为 **`1.3.3+r183`**）：
+前往 [**GitHub Releases 页面**](https://github.com/FelixSolomonLiu/TuringInsight/releases/latest) 获取最新版本（已发布资产以页面列表为准；主分支最新源码版本为 **`1.3.3+r185`**）：
 
-| 发行版本 | 文件名 | 适用场景 | 特点 |
+| 发行版本 | 文件名 / 构建命令 | 适用场景 | 特点 |
 | :--- | :--- | :--- | :--- |
-| **Windows 安装向导** | `TuringInsight-1.3.3-win-x64-setup-r161.exe` | 推荐日常主力使用 | 支持简中/English 安装向导、用户级目录安装（无需破坏系统）、自动创建快捷方式与规范卸载 |
-| **绿色免安装便携版** | `TuringInsight-1.3.3-win-x64-portable-r161.zip` | U 盘随身测机 / 极简党 | 自包含全部运行时与工具（`TuringInsight.exe`、`Overlay`、`Agent`、`PresentMon`），解压即用无写入残留 |
+| **Windows 安装向导** | `TuringInsight-1.3.3-win-x64-setup-r161.exe` | 推荐 Win10/11 日常使用 | 支持简中/English 安装向导、用户级目录安装、自动创建快捷方式与规范卸载 |
+| **绿色免安装便携版** | `TuringInsight-1.3.3-win-x64-portable-r161.zip` | U 盘随身测机 / 极简党 | 自包含全部运行时与工具（`TuringInsight.exe`、`Overlay`、`Agent`、`PresentMon`），解压即用 |
+| **Linux 便携包 / `.deb` / `AppImage`** | `scripts/build-linux-packages.sh linux-x64`（CI 自动产出于 `ubuntu-24.04`） | Ubuntu / Debian / Fedora / Arch x64 | 支持 X11（边缘吸附 + 穿透 HUD）与 Wayland（托盘 / `--toggle-quick-overview` 呼出）、`hwmon`/RAPL/DRM/NVML、`diskstats`/`smartctl`、Polkit `pkexec` 安全风扇调速 |
 
 > [!TIP]
 > 每个安装包均同步提供 `*-SHA256SUMS.txt` 校验文件，可使用 PowerShell `Get-FileHash` 核验二进制哈希。
@@ -238,10 +239,11 @@ HardwareDashboard.sln
 │   └── HardwareDashboard.UI/            # Avalonia 12 桌面 UI、FontAwesome/Icones 矢量图标与自绘控件
 ├── tests/
 │   ├── HardwareDashboard.Domain.Tests/       # 32 项领域模型与单位不变量测试
-│   └── HardwareDashboard.Application.Tests/  # 428 项采集、SQLite 历史、排行、功耗积分与 UI 契约测试
+│   └── HardwareDashboard.Application.Tests/  # 438 项采集、SQLite 历史、Linux 虚拟夹具、排行、功耗积分与 UI 契约测试
 ├── tools/UiLayoutVerifier/              # Headless Skia 多分辨率双语布局防裁切回归引擎（108 例门禁）
+├── packaging/linux/                     # Linux .desktop 入口与 Polkit 风扇安全调速策略
 ├── installer/                           # Inno Setup 6 多语言安装脚本
-└── scripts/                             # 一键门禁、UI 视觉截图回归、便携包与安装包自动化脚本
+└── scripts/                             # 一键门禁、UI 视觉截图回归、Windows 与 Linux 打包脚本
 ```
 
 | 技术栈 | 版本 | 用途 |
@@ -250,7 +252,7 @@ HardwareDashboard.sln
 | UI 渲染 | `Avalonia 12.1.3` + `Skia` + `HarfBuzz` | 高帧率矢量折线图、环形仪表、多 DPI 自适应网格 |
 | MVVM 框架 | `CommunityToolkit.Mvvm 8.4.2` | 高性能绑定与命令驱动 |
 | 数据存储 | `Microsoft.Data.Sqlite 10.0.12` | 本地有界传感器历史与告警记录（支持 WAL 检查与修复） |
-| 质量保障 | `xUnit 2.9.3` + `UiLayoutVerifier` | 460 项自动化单元测试 + 108 例全分辨率多语种实机排版门禁 |
+| 质量保障 | `xUnit 2.9.3` + `UiLayoutVerifier` | 470 项自动化单元测试（含 Linux 虚拟 `/proc` & `/sys` 夹具）+ 108 例 Windows/Linux 双平台 Skia 排版门禁 |
 
 ---
 
@@ -258,13 +260,14 @@ HardwareDashboard.sln
 
 ### 前置环境
 - **.NET 10 SDK**（版本锁定见 [global.json](global.json)，仓库自带工具链或系统全局安装均可）
-- **Windows 10 1809+ 或 Windows 11 x64**
-- （可选）**Inno Setup 6**：仅在生成安装向导 `.exe` 时需要
+- **Windows 10 1809+ / Windows 11 x64**，或 **Linux x64（Ubuntu 22.04/24.04、Debian 12+、Fedora 40+、Arch，X11 / Wayland）**
+- （可选）**Inno Setup 6**：仅在 Windows 生成安装向导 `.exe` 时需要
+- （可选）**`dpkg-deb` / `appimagetool`**：仅在 Linux 生成 `.deb` / `AppImage` 时需要
 
-### 常用构建与检验命令（PowerShell）
+### 常用构建与检验命令（Windows PowerShell / Linux Bash）
 
 ```powershell
-# 1. 恢复依赖、Release 构建与运行全部 460 项自动化测试
+# 1. 恢复依赖、Release 构建与运行全部 470 项自动化测试
 dotnet restore HardwareDashboard.sln --configfile NuGet.config
 dotnet build HardwareDashboard.sln -c Release --no-restore
 dotnet test HardwareDashboard.sln -c Release --no-build
@@ -278,6 +281,15 @@ dotnet run --project src/HardwareDashboard.UI/HardwareDashboard.UI.csproj -c Rel
 # 4. 构建便携版 ZIP 与 Windows 安装向导 EXE（产出于 outputs/）
 .\scripts\build-portable.ps1
 .\scripts\build-installer.ps1
+```
+
+```bash
+# Linux x64 自包含打包（生成 .tar.gz，并在存在 dpkg-deb / appimagetool 时一并构建 .deb / .AppImage）
+chmod +x scripts/build-linux-packages.sh
+./scripts/build-linux-packages.sh linux-x64
+
+# Wayland 桌面建议为系统快捷键绑定：
+/usr/bin/turing-insight --toggle-quick-overview
 ```
 
 <details>
@@ -333,8 +345,9 @@ Windows 上非注入方式读取 DX11/DX12/Vulkan 真实游戏帧率需要系统
 - [x] **M2**：Windows 无提权全套真实硬件只读探针（RAPL / PDH / DXGI / WMI / NVML / NvAPI / LHM / SMART）
 - [x] **M3**：本地受限命名管道 Agent 宿主、SQLite 30 天有界历史与进程内降级保底
 - [x] **M3+**：全局 FontAwesome/Icones 矢量图标系统、游戏 HUD 与桌面双形态浮窗打磨（`v1.3.3-r161`）
-- [x] **M3++**：快捷总览深度重构（`r175`–`r183`）：`90px` 紧凑全横条卡片、`WS_EX_TOOLWINDOW` 边缘吸附与置顶自恢复、可折叠与可拖拽趋势图、点击图例开关/聚焦曲线、顶部 `CPU + GPU` 功耗与耗电胶囊、微亮玻璃选中态切换 **CPU/GPU/内存/磁盘/网络** 原地只读排行与明细、全局 CPU 指标统一为总体负载、系统总览风扇回退进度条与防抖零跳动折叠
-- [ ] **M4**：跨平台（Linux `hwmon/libsensors`、macOS `IOKit`）只读适配与严格白名单控制安全评审
+- [x] **M3++**：快捷总览深度重构与内存瘦身（`r175`–`r184`）：`90px` 紧凑全横条卡片、`WS_EX_TOOLWINDOW` 边缘吸附与置顶自恢复、可折叠与可拖拽趋势图、点击图例开关/聚焦曲线、顶部 `CPU + GPU` 功耗与耗电胶囊、微亮玻璃选中态切换 **CPU/GPU/内存/磁盘/网络** 原地只读排行与明细、全局 CPU 指标统一为总体负载、`r184` 公共 Win32 Helper 去重、隐患修复、页面惰性刷新与快照裁剪（实机 WS `652.8 → 463.4 MB`、DLL `−1.19 MB`）
+- [x] **M4（Win10/11 + Linux 全栈）**：`r185` 完成 Windows 10 `1809–22H2` 兼容加固（`ReleaseId`+`UBR`、旧版 `NVSMI\nvml.dll`、`PerMonitorV2`、DWM 暗色属性 `19/20`）与 Linux `x64` 全功能适配（`hwmon`/`thermal_zone`/RAPL、NVIDIA `libnvidia-ml.so.1` + AMD `amdgpu` + Intel `i915/xe`、`/proc/diskstats` + `nvme`/`drivetemp`/`smartctl`、`/proc/[pid]` 进程排行与 `.desktop` 图标、Unix Domain Socket IPC、Polkit `pkexec` 风扇控制、X11 边缘吸附/穿透 HUD 与 MangoHud CSV 桥接、Wayland 托盘/`--toggle-quick-overview`、Linux 环境自检、双平台 GitHub Actions CI 与 `.tar.gz`/`.deb`/`AppImage` 打包脚本；物理 Linux 桌面与 Win10 1809 实机建议按目标机复核）
+- [ ] **M5**：macOS `IOKit` 只读适配与 Linux 实机/发行版专项打磨（`linux-arm64` / `.rpm` / Layer-Shell）
 
 ---
 

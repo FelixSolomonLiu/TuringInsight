@@ -216,7 +216,10 @@ public partial class QuickOverviewWindow : Window
             ApplyBackdropMaterial();
             ApplyGeometry();
             UpdateVisibility();
-            Dispatcher.UIThread.Post(EnsureEdgeAnchored, DispatcherPriority.Render);
+            if (!_isWaylandSession)
+            {
+                Dispatcher.UIThread.Post(EnsureEdgeAnchored, DispatcherPriority.Render);
+            }
             _suppressHoverUntilPointerLeaves = IsPointerInsideWindow();
         };
     }
@@ -311,7 +314,7 @@ public partial class QuickOverviewWindow : Window
     private void UpdateVisibility()
     {
         if (!_viewModel.QuickOverviewEnabled || IsGameBlocked() ||
-            (!_expanded && !_viewModel.QuickOverviewEdgeDockEnabled))
+            (!_expanded && (_isWaylandSession || !_viewModel.QuickOverviewEdgeDockEnabled)))
         {
             _edgeGuardTimer.Stop();
             Hide();
@@ -319,11 +322,11 @@ public partial class QuickOverviewWindow : Window
         else
         {
             ShowIfNeeded();
-            if (!_edgeGuardTimer.IsEnabled)
+            if (!_isWaylandSession && !_edgeGuardTimer.IsEnabled)
             {
                 _edgeGuardTimer.Start();
             }
-            if (!_expanded && !_motionActive)
+            if (!_expanded && !_motionActive && !_isWaylandSession)
             {
                 Dispatcher.UIThread.Post(EnsureEdgeAnchored, DispatcherPriority.Render);
             }
@@ -1092,9 +1095,12 @@ public partial class QuickOverviewWindow : Window
         }
     }
 
+    private readonly bool _isWaylandSession =
+        OperatingSystem.IsLinux() && HardwareDashboard.Application.Linux.LinuxWindowingInfo.Detect().IsWayland;
+
     private void Reposition()
     {
-        if (_workingArea.Width <= 0 || _workingArea.Height <= 0)
+        if (_isWaylandSession || _workingArea.Width <= 0 || _workingArea.Height <= 0)
         {
             return;
         }

@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=TuringInsight
+GenericName=Hardware Telemetry Workbench
+Name[zh_CN]=图灵洞见
+GenericName[zh_CN]=硬件监控与性能洞见工作台
+Comment=Cross-platform hardware telemetry, history, alerts, and guarded fan control
+Comment[zh_CN]=跨平台硬件遥测监控、性能历史、告警与安全风扇调速
+Exec=/usr/bin/turing-insight
+Icon=turing-insight
+Terminal=false
+Categories=System;Monitor;Utility;
+Keywords=hardware;temperature;cpu;gpu;fan;monitor;sensors;
+StartupWMClass=TuringInsight
+Actions=ToggleQuickOverview;
+
+[Desktop Action ToggleQuickOverview]
+Name=Toggle Quick Overview
+Name[zh_CN]=切换快捷总览
+Exec=/usr/bin/turing-insight --toggle-quick-overview

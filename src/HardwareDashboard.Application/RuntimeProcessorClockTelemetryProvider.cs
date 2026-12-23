@@ -221,7 +221,9 @@ internal static class ProcessorClockTelemetryProbeFactory
 {
     public static IProcessorClockTelemetryProbe Create() => OperatingSystem.IsWindows()
         ? new WindowsProcessorClockTelemetryProbe()
-        : new UnsupportedProcessorClockTelemetryProbe();
+        : OperatingSystem.IsLinux()
+            ? new Linux.LinuxProcessorClockTelemetryProbe()
+            : new UnsupportedProcessorClockTelemetryProbe();
 }
 
 internal sealed class UnsupportedProcessorClockTelemetryProbe : IProcessorClockTelemetryProbe

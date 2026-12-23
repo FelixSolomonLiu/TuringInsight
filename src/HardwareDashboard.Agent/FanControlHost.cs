@@ -8,7 +8,7 @@ internal static class FanControlHost
 {
     public static async Task<int> RunAsync(string[] args)
     {
-        if (!OperatingSystem.IsWindows()) return 2;
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux()) return 2;
         if (args.Length == 3 && args[0] == "--fan-watchdog" && int.TryParse(args[1], out var owner))
             return await Task.Run(() => Guard(owner, args[2]));
         if (args.Length != 1 || args[0] is not ("--fan-control-session" or "--fan-probe")) return 2;
@@ -16,11 +16,18 @@ internal static class FanControlHost
         {
             var backend = new CombinedFanControlBackend();
             using var session = new FanControlSession(backend, id => new Guardian(id));
-            FanControlSnapshot IncludeMotherboard(FanControlSnapshot snapshot) => snapshot with
-            {
-                Message = snapshot.Message + (snapshot.Channels.Any(c => c.Backend.StartsWith("LHM", StringComparison.Ordinal)) ? "" :
-                    " 主板未导出可用风扇通道；请检查签名驱动、授权和接线。") + " " + backend.Diagnostic,
-            };
+            FanControlSnapshot IncludeMotherboard(FanControlSnapshot snapshot) => OperatingSystem.IsLinux()
+                ? snapshot with
+                {
+                    Message = snapshot.Message + (snapshot.Channels.Length > 0 ? "" :
+                        " 未检测到 /sys/class/hwmon/*/pwm* 风扇通道；部分主板需加载 nct6775/it87/thinkpad_acpi 模块。") +
+                        (string.IsNullOrWhiteSpace(backend.Diagnostic) ? "" : " " + backend.Diagnostic),
+                }
+                : snapshot with
+                {
+                    Message = snapshot.Message + (snapshot.Channels.Any(c => c.Backend.StartsWith("LHM", StringComparison.Ordinal)) ? "" :
+                        " 主板未导出可用风扇通道；请检查签名驱动、授权和接线。") + " " + backend.Diagnostic,
+                };
             if (args[0] == "--fan-probe")
             {
                 Console.WriteLine(JsonSerializer.Serialize(IncludeMotherboard(session.Snapshot())));
@@ -71,7 +78,10 @@ internal static class FanControlHost
     }
     private static int Guard(int owner, string channelId)
     {
-        using var lease = new Mutex(true, @"Global\TuringInsight.FanControl.Owner", out var acquired);
+        var mutexName = OperatingSystem.IsWindows()
+            ? @"Global\TuringInsight.FanControl.Owner"
+            : "TuringInsight.FanControl.Owner";
+        using var lease = new Mutex(true, mutexName, out var acquired);
         if (!acquired) { Console.WriteLine("BUSY"); return 3; }
         try
         {

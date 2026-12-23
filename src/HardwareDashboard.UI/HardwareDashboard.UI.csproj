@@ -3,7 +3,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFrameworks>net10.0;net10.0-windows10.0.17763.0</TargetFrameworks>
     <Nullable>enable</Nullable>
-    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationManifest Condition="$([MSBuild]::IsOSPlatform('Windows')) and '$(TargetFramework)' == 'net10.0-windows10.0.17763.0'">app.manifest</ApplicationManifest>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>TuringInsight</AssemblyName>
     <Product>TuringInsight</Product>
@@ -18,6 +18,7 @@
     <AvaloniaResource Include="Assets\**" Exclude="Assets\Fonts\**;Assets\turing-insight-logo-concept-v2.png;Assets\turing-insight-logo-concept-v3.png" />
     <AvaloniaResource Include="..\HardwareDashboard.Overlay\Styles\Typography.axaml" Link="Styles\Typography.axaml" />
     <Content Include="..\..\tools\PresentMon\PresentMon-2.6.0-x64.exe"
+             Condition="!$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('linux')) and '$(TargetFramework)' == 'net10.0-windows10.0.17763.0'"
              Link="Tools\PresentMon\PresentMon-2.6.0-x64.exe"
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest"

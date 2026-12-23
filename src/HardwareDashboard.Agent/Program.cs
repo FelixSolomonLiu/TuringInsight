@@ -208,6 +208,14 @@ internal static class Program
             providers.Add(new RuntimeLibreHardwareMonitorProvider());
             providers.Add(new LibreHardwareMonitorLoopbackProvider());
         }
+        else if (OperatingSystem.IsLinux())
+        {
+            providers.Add(new RuntimeProcessorClockTelemetryProvider());
+            providers.Add(new RuntimeGpuTelemetryProvider());
+            providers.Add(new RuntimeStorageTelemetryProvider());
+            providers.Add(new HardwareDashboard.Application.Linux.LinuxStorageHealthProvider());
+            providers.Add(new HardwareDashboard.Application.Linux.LinuxHwmonTelemetryProvider());
+        }
 
         return [.. providers];
     }
@@ -450,10 +458,10 @@ internal static class Program
                 return false;
             }
 
-            if ((pipeName is not null || connectPipeName is not null) && !OperatingSystem.IsWindows())
+            if ((pipeName is not null || connectPipeName is not null) && !OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
             {
                 options = Default;
-                error = "Local Agent named pipes are currently available only on Windows.";
+                error = "Local Agent IPC pipes are available on Windows and Linux.";
                 return false;
             }
 

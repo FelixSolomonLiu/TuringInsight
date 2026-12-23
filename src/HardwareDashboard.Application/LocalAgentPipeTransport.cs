@@ -43,9 +43,9 @@ public sealed class LocalAgentPipeServer
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(snapshotSource);
-        if (!OperatingSystem.IsWindows())
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
         {
-            throw new PlatformNotSupportedException("The local Agent named-pipe server is only enabled on Windows.");
+            throw new PlatformNotSupportedException("The local Agent pipe server is supported on Windows and Linux.");
         }
 
         while (!cancellationToken.IsCancellationRequested)
@@ -104,7 +104,7 @@ public sealed class LocalAgentPipeServer
             PipeDirection.InOut,
             1,
             PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous);
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
     }
 
     [SupportedOSPlatform("windows")]

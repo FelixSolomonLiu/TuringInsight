@@ -170,7 +170,11 @@ public sealed class RuntimeGpuTelemetryProvider : IHardwareProvider, IDisposable
         var properties = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["adapter-count"] = adapters.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ["source"] = OperatingSystem.IsWindows() ? "WDDM PDH + DXGI" : "Unsupported platform",
+            ["source"] = OperatingSystem.IsWindows()
+                ? "WDDM PDH + DXGI"
+                : OperatingSystem.IsLinux()
+                    ? "Linux DRM sysfs + NVML"
+                    : "Unsupported platform",
             ["utilization-aggregation"] = "Busiest engine across all adapters",
             ["dedicated-memory-bytes"] = capacity.ToString(System.Globalization.CultureInfo.InvariantCulture),
         };

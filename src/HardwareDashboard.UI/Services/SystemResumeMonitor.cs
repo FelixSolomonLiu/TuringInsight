@@ -19,8 +19,87 @@ public static class SystemResumeMonitor
 #if WINDOWS
         return new WindowsSystemResumeMonitor();
 #else
-        return new NoopSystemResumeMonitor();
+        return OperatingSystem.IsLinux()
+            ? new LinuxLogin1ResumeMonitor()
+            : new NoopSystemResumeMonitor();
 #endif
+    }
+
+    private sealed class LinuxLogin1ResumeMonitor : ISystemResumeMonitor
+    {
+        private readonly System.Diagnostics.Process? _process;
+        private bool _disposed;
+
+        public event EventHandler? Resumed;
+
+        public LinuxLogin1ResumeMonitor()
+        {
+            try
+            {
+                var start = new System.Diagnostics.ProcessStartInfo("gdbus")
+                {
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                };
+                start.ArgumentList.Add("monitor");
+                start.ArgumentList.Add("--system");
+                start.ArgumentList.Add("--dest");
+                start.ArgumentList.Add("org.freedesktop.login1");
+                start.ArgumentList.Add("--object-path");
+                start.ArgumentList.Add("/org/freedesktop/login1");
+                _process = System.Diagnostics.Process.Start(start);
+                if (_process is not null)
+                {
+                    _process.OutputDataReceived += OnOutputLine;
+                    _process.BeginOutputReadLine();
+                }
+            }
+            catch
+            {
+                // Keep app resilient when gdbus / systemd-logind is unavailable.
+            }
+        }
+
+        private void OnOutputLine(object sender, System.Diagnostics.DataReceivedEventArgs e)
+        {
+            if (!_disposed && e.Data is not null &&
+                e.Data.Contains("PrepareForSleep", StringComparison.Ordinal) &&
+                e.Data.Contains("false", StringComparison.OrdinalIgnoreCase))
+            {
+                Resumed?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            if (_process is not null)
+            {
+                try
+                {
+                    _process.OutputDataReceived -= OnOutputLine;
+                    if (!_process.HasExited)
+                    {
+                        _process.Kill(true);
+                    }
+                }
+                catch
+                {
+                    // Best-effort shutdown cleanup.
+                }
+                finally
+                {
+                    _process.Dispose();
+                }
+            }
+        }
     }
 
     private sealed class NoopSystemResumeMonitor : ISystemResumeMonitor
