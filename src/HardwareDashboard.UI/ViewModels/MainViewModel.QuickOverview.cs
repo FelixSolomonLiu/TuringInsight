@@ -18,6 +18,8 @@ public sealed partial class QuickOverviewMemoryProcessItemViewModel : Observable
     [ObservableProperty] private string _percentText = string.Empty;
     [ObservableProperty] private double _percentValue;
     [ObservableProperty] private string _detailTooltip = string.Empty;
+    [ObservableProperty] private string? _executablePath;
+    [ObservableProperty] private int _primaryProcessId;
     [ObservableProperty] private IBrush _barBrush = Brush.Parse("#7CFF6B");
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasIcon))]
@@ -26,6 +28,7 @@ public sealed partial class QuickOverviewMemoryProcessItemViewModel : Observable
 
     public bool HasIcon => Icon is not null;
     public bool HasNoIcon => Icon is null;
+    public bool HasExecutablePath => !string.IsNullOrWhiteSpace(ExecutablePath);
 
     public void UpdateFrom(
         RankedMemoryProcess ranked,
@@ -39,6 +42,8 @@ public sealed partial class QuickOverviewMemoryProcessItemViewModel : Observable
         DisplayName = ranked.DisplayName;
         SizeText = ProcessMemoryRankingService.FormatCompactBytes(ranked.Bytes);
         PercentText = $"{ranked.PercentOfTotal:0.0}%";
+        ExecutablePath = ranked.ExecutablePath;
+        PrimaryProcessId = ranked.PrimaryProcessId;
         PercentValue = barScaleMode switch
         {
             "TotalShare" => Math.Clamp(ranked.PercentOfTotal, 1.5d, 100d),
@@ -55,11 +60,42 @@ public sealed partial class QuickOverviewMemoryProcessItemViewModel : Observable
         BarBrush = accentBrush;
         Icon = icon;
     }
+
+    public void UpdateFromCpu(
+        RankedCpuProcess ranked,
+        double barMaxPercent,
+        IBrush accentBrush,
+        Bitmap? icon)
+    {
+        Rank = ranked.Rank;
+        DisplayName = ranked.DisplayName;
+        SizeText = $"{ranked.CpuPercent:0.0}%";
+        PercentText = $"PID {ranked.PrimaryProcessId}";
+        ExecutablePath = ranked.ExecutablePath;
+        PrimaryProcessId = ranked.PrimaryProcessId;
+        PercentValue = barMaxPercent > 0d
+            ? Math.Clamp(ranked.CpuPercent / barMaxPercent * 92d, 3d, 92d)
+            : Math.Clamp(ranked.CpuPercent, 0d, 100d);
+        DetailTooltip = string.IsNullOrWhiteSpace(ranked.ExecutablePath)
+            ? ranked.DetailSummary
+            : $"{ranked.DetailSummary}\n{ranked.ExecutablePath}";
+        BarBrush = accentBrush;
+        Icon = icon;
+    }
 }
 
 public partial class MainViewModel
 {
     private static readonly IBrush QuickOverviewNormalMemoryBrush = Brush.Parse("#7CFF6B");
+    private static readonly IBrush QuickOverviewCpuAccentBrush = Brush.Parse("#00D9FF");
+    private static readonly IBrush QuickOverviewGpuAccentBrush = Brush.Parse("#B66CFF");
+    private static readonly IBrush QuickOverviewDiskAccentBrush = Brush.Parse("#FF8A34");
+    private static readonly IBrush QuickOverviewNetworkAccentBrush = Brush.Parse("#66A4FF");
+    private readonly ProcessCpuRankingService _processCpuRankingService = new();
+    private ObservableCollection<QuickOverviewMemoryProcessItemViewModel>? _quickOverviewCpuTopProcesses;
+    private int _cpuTopScanGate;
+    private DateTimeOffset _lastIpv4RefreshAt = DateTimeOffset.MinValue;
+    private string _cachedActiveIpv4Text = "--";
     private bool _initializingQuickOverview;
     private int _quickOverviewEstimatedSensorCount;
     private int _quickOverviewStaleSensorCount;
@@ -82,6 +118,7 @@ public partial class MainViewModel
     [ObservableProperty] private bool _quickOverviewShowExtraMetrics = true;
     private readonly QuickOverviewEnergyTracker _quickOverviewEnergyTracker = new(QuickOverviewEnergyTracker.DefaultDailyFilePath);
     private QuickOverviewEnergySnapshot _quickOverviewEnergySnapshot = new(null, null, null, 0d, 0d, 0d, 0d, DateOnly.FromDateTime(DateTime.Now));
+    private Avalonia.Threading.DispatcherTimer? _quickOverviewSaveTimer;
     private ObservableCollection<QuickOverviewMemoryProcessItemViewModel>? _quickOverviewMemoryTopProcesses;
     private int _memoryTopScanGate;
 
@@ -95,6 +132,73 @@ public partial class MainViewModel
     [ObservableProperty] private bool _quickOverviewTrendExpanded = true;
     [ObservableProperty] private double _quickOverviewTrendHeight = 186d;
     [ObservableProperty] private string _quickOverviewEnergyTrackingScope = "Session";
+    [ObservableProperty] private string _quickOverviewDetailMode = "Memory";
+
+    public ObservableCollection<QuickOverviewMemoryProcessItemViewModel> QuickOverviewCpuTopProcesses =>
+        _quickOverviewCpuTopProcesses ??= [];
+
+    public bool IsQuickOverviewDetailMemory => QuickOverviewDetailMode is not ("Cpu" or "Gpu" or "Disk" or "Network");
+    public bool IsQuickOverviewDetailCpu => QuickOverviewDetailMode == "Cpu";
+    public bool IsQuickOverviewDetailGpu => QuickOverviewDetailMode == "Gpu";
+    public bool IsQuickOverviewDetailDisk => QuickOverviewDetailMode == "Disk";
+    public bool IsQuickOverviewDetailNetwork => QuickOverviewDetailMode == "Network";
+
+    public bool IsQuickOverviewCardActiveCpu => QuickOverviewMemoryTopProcessesExpanded && IsQuickOverviewDetailCpu;
+    public bool IsQuickOverviewCardActiveGpu => QuickOverviewMemoryTopProcessesExpanded && IsQuickOverviewDetailGpu;
+    public bool IsQuickOverviewCardActiveMemory => QuickOverviewMemoryTopProcessesExpanded && IsQuickOverviewDetailMemory;
+    public bool IsQuickOverviewCardActiveDisk => QuickOverviewMemoryTopProcessesExpanded && IsQuickOverviewDetailDisk;
+    public bool IsQuickOverviewCardActiveNetwork => QuickOverviewMemoryTopProcessesExpanded && IsQuickOverviewDetailNetwork;
+
+    public bool IsQuickOverviewCardDimmedCpu => QuickOverviewMemoryTopProcessesExpanded && !IsQuickOverviewDetailCpu;
+    public bool IsQuickOverviewCardDimmedGpu => QuickOverviewMemoryTopProcessesExpanded && !IsQuickOverviewDetailGpu;
+    public bool IsQuickOverviewCardDimmedMemory => QuickOverviewMemoryTopProcessesExpanded && !IsQuickOverviewDetailMemory;
+    public bool IsQuickOverviewCardDimmedDisk => QuickOverviewMemoryTopProcessesExpanded && !IsQuickOverviewDetailDisk;
+    public bool IsQuickOverviewCardDimmedNetwork => QuickOverviewMemoryTopProcessesExpanded && !IsQuickOverviewDetailNetwork;
+
+    public bool HasQuickOverviewCpuTopProcesses => QuickOverviewCpuTopProcesses.Count > 0;
+    public bool HasNoQuickOverviewCpuTopProcesses => QuickOverviewCpuTopProcesses.Count == 0;
+    public bool HasQuickOverviewDetailRefresh => IsQuickOverviewDetailMemory || IsQuickOverviewDetailCpu;
+
+    public string QuickOverviewDetailTitleText => QuickOverviewDetailMode switch
+    {
+        "Cpu" => Text.Get("QuickOverviewCpuTopTitle"),
+        "Gpu" => Text.Get("QuickOverviewGpuInfoTitle"),
+        "Disk" => Text.Get("QuickOverviewDiskInfoTitle"),
+        "Network" => Text.Get("QuickOverviewNetInfoTitle"),
+        _ => Text.Get("QuickOverviewMemoryTopTitle"),
+    };
+
+    public IBrush QuickOverviewDetailAccentBrush => QuickOverviewDetailMode switch
+    {
+        "Cpu" => QuickOverviewCpuAccentBrush,
+        "Gpu" => QuickOverviewGpuAccentBrush,
+        "Disk" => QuickOverviewDiskAccentBrush,
+        "Network" => QuickOverviewNetworkAccentBrush,
+        _ => QuickOverviewNormalMemoryBrush,
+    };
+
+    public string QuickOverviewDetailSummaryText => QuickOverviewDetailMode switch
+    {
+        "Cpu" => $"{CpuGaugeValueText} · {CpuClockText}",
+        "Gpu" => $"{GpuGaugeValueText} · {GpuTemperatureText}",
+        "Disk" => $"{StorageDriveTelemetryItems.Count} {(IsEnglishLanguage ? "drives" : "块物理盘")}",
+        "Network" => QuickOverviewActiveIpv4Text,
+        _ => QuickOverviewMemoryTopSummaryText,
+    };
+
+    public string QuickOverviewActiveIpv4Text
+    {
+        get
+        {
+            if (DateTimeOffset.UtcNow - _lastIpv4RefreshAt > TimeSpan.FromSeconds(10))
+            {
+                _lastIpv4RefreshAt = DateTimeOffset.UtcNow;
+                _cachedActiveIpv4Text = ResolveActiveIpv4Address();
+            }
+
+            return _cachedActiveIpv4Text;
+        }
+    }
 
     public ObservableCollection<QuickOverviewMemoryProcessItemViewModel> QuickOverviewMemoryTopProcesses =>
         _quickOverviewMemoryTopProcesses ??= [];
@@ -556,6 +660,169 @@ public partial class MainViewModel
         QuickOverviewEnergyTrackingScope = scope == "Daily" ? "Daily" : "Session";
 
     [RelayCommand]
+    private void ToggleQuickOverviewEnergyScope() =>
+        QuickOverviewEnergyTrackingScope = IsQuickOverviewEnergyDaily ? "Session" : "Daily";
+
+    [RelayCommand]
+    private void SelectQuickOverviewDetailMode(string? mode)
+    {
+        if (!QuickOverviewShowMemoryTopProcesses)
+        {
+            QuickOverviewShowMemoryTopProcesses = true;
+        }
+
+        var normalized = mode is "Cpu" or "Gpu" or "Disk" or "Network" ? mode : "Memory";
+        if (QuickOverviewDetailMode == normalized && QuickOverviewMemoryTopProcessesExpanded)
+        {
+            QuickOverviewMemoryTopProcessesExpanded = false;
+            return;
+        }
+
+        QuickOverviewDetailMode = normalized;
+        QuickOverviewMemoryTopProcessesExpanded = true;
+        RefreshQuickOverviewActiveDetail();
+    }
+
+    [RelayCommand]
+    public void RefreshQuickOverviewActiveDetail()
+    {
+        if (!QuickOverviewShowMemoryTopProcesses || !QuickOverviewMemoryTopProcessesExpanded)
+        {
+            return;
+        }
+
+        if (IsQuickOverviewDetailCpu)
+        {
+            RefreshQuickOverviewCpuTopProcesses();
+        }
+        else if (IsQuickOverviewDetailMemory)
+        {
+            RefreshQuickOverviewMemoryTopProcesses();
+        }
+        else if (IsQuickOverviewDetailNetwork)
+        {
+            _lastIpv4RefreshAt = DateTimeOffset.MinValue;
+            OnPropertyChanged(nameof(QuickOverviewActiveIpv4Text));
+            OnPropertyChanged(nameof(QuickOverviewDetailSummaryText));
+        }
+        else
+        {
+            OnPropertyChanged(nameof(QuickOverviewDetailSummaryText));
+        }
+    }
+
+    public void RefreshQuickOverviewCpuTopProcesses()
+    {
+        if (!QuickOverviewShowMemoryTopProcesses || !QuickOverviewMemoryTopProcessesExpanded || !IsQuickOverviewDetailCpu)
+        {
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _cpuTopScanGate, 1) != 0)
+        {
+            return;
+        }
+
+        var count = QuickOverviewMemoryTopProcessCount;
+        var groupByName = QuickOverviewGroupMemoryTopProcessesByName;
+        var accentBrush = QuickOverviewCpuAccentBrush;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var hadBaseline = _processCpuRankingService.HasBaseline;
+                var ranked = _processCpuRankingService.CaptureTop(count, groupByName);
+                // On cold start (no previous FILETIME baseline), wait briefly and
+                // capture the delta immediately so real CPU processes appear in ~0.35s.
+                if (ranked.Count == 0 && !hadBaseline)
+                {
+                    await Task.Delay(350).ConfigureAwait(false);
+                    ranked = _processCpuRankingService.CaptureTop(count, groupByName);
+                }
+                var icons = new Avalonia.Media.Imaging.Bitmap?[ranked.Count];
+                for (var i = 0; i < ranked.Count; i++)
+                {
+                    icons[i] = ProcessIconCacheService.GetIcon(ranked[i].ExecutablePath);
+                }
+
+                void Apply()
+                {
+                    var items = QuickOverviewCpuTopProcesses;
+                    var maxPct = ranked.Count > 0 ? Math.Max(5d, ranked[0].CpuPercent) : 100d;
+                    for (var i = 0; i < ranked.Count; i++)
+                    {
+                        if (i < items.Count)
+                        {
+                            items[i].UpdateFromCpu(ranked[i], maxPct, accentBrush, icons[i]);
+                        }
+                        else
+                        {
+                            var vm = new QuickOverviewMemoryProcessItemViewModel();
+                            vm.UpdateFromCpu(ranked[i], maxPct, accentBrush, icons[i]);
+                            items.Add(vm);
+                        }
+                    }
+
+                    while (items.Count > ranked.Count)
+                    {
+                        items.RemoveAt(items.Count - 1);
+                    }
+
+                    OnPropertyChanged(nameof(HasQuickOverviewCpuTopProcesses));
+                    OnPropertyChanged(nameof(HasNoQuickOverviewCpuTopProcesses));
+                    OnPropertyChanged(nameof(QuickOverviewDetailSummaryText));
+                }
+
+                if (Avalonia.Application.Current?.ApplicationLifetime is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime ||
+                    Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+                {
+                    Apply();
+                }
+                else
+                {
+                    Avalonia.Threading.Dispatcher.UIThread.Post(Apply);
+                }
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _cpuTopScanGate, 0);
+            }
+        });
+    }
+
+    private static string ResolveActiveIpv4Address()
+    {
+        try
+        {
+            foreach (var ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up ||
+                    ni.NetworkInterfaceType is System.Net.NetworkInformation.NetworkInterfaceType.Loopback
+                        or System.Net.NetworkInformation.NetworkInterfaceType.Tunnel)
+                {
+                    continue;
+                }
+
+                foreach (var addr in ni.GetIPProperties().UnicastAddresses)
+                {
+                    if (addr.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork &&
+                        !System.Net.IPAddress.IsLoopback(addr.Address))
+                    {
+                        return addr.Address.ToString();
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Keep UI clean if network interface query fails.
+        }
+
+        return "--";
+    }
+
+    [RelayCommand]
     private void ResetQuickOverviewDailyEnergy()
     {
         _quickOverviewEnergyTracker.ResetDaily();
@@ -576,7 +843,16 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(QuickOverviewPowerEnergyTooltipText));
     }
 
-    private void FlushQuickOverviewEnergyTracker() => _quickOverviewEnergyTracker.FlushDaily();
+    private void FlushQuickOverviewEnergyTracker()
+    {
+        if (_quickOverviewSaveTimer is { IsEnabled: true } timer)
+        {
+            timer.Stop();
+            SavePreferences();
+        }
+
+        _quickOverviewEnergyTracker.FlushDaily();
+    }
 
     [RelayCommand]
     public void RefreshQuickOverviewMemoryTopProcesses()
@@ -676,7 +952,36 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(QuickOverviewMemoryTopChevronText));
         OnPropertyChanged(nameof(QuickOverviewMemoryTopCardHeight));
         OnPropertyChanged(nameof(QuickOverviewExpandedHeight));
+        NotifyQuickOverviewDetailModeFlags();
         PersistQuickOverviewChange();
+    }
+
+    partial void OnQuickOverviewDetailModeChanged(string value)
+    {
+        NotifyQuickOverviewDetailModeFlags();
+        OnPropertyChanged(nameof(QuickOverviewDetailTitleText));
+        OnPropertyChanged(nameof(QuickOverviewDetailAccentBrush));
+        OnPropertyChanged(nameof(QuickOverviewDetailSummaryText));
+        OnPropertyChanged(nameof(HasQuickOverviewDetailRefresh));
+    }
+
+    private void NotifyQuickOverviewDetailModeFlags()
+    {
+        OnPropertyChanged(nameof(IsQuickOverviewDetailMemory));
+        OnPropertyChanged(nameof(IsQuickOverviewDetailCpu));
+        OnPropertyChanged(nameof(IsQuickOverviewDetailGpu));
+        OnPropertyChanged(nameof(IsQuickOverviewDetailDisk));
+        OnPropertyChanged(nameof(IsQuickOverviewDetailNetwork));
+        OnPropertyChanged(nameof(IsQuickOverviewCardActiveCpu));
+        OnPropertyChanged(nameof(IsQuickOverviewCardActiveGpu));
+        OnPropertyChanged(nameof(IsQuickOverviewCardActiveMemory));
+        OnPropertyChanged(nameof(IsQuickOverviewCardActiveDisk));
+        OnPropertyChanged(nameof(IsQuickOverviewCardActiveNetwork));
+        OnPropertyChanged(nameof(IsQuickOverviewCardDimmedCpu));
+        OnPropertyChanged(nameof(IsQuickOverviewCardDimmedGpu));
+        OnPropertyChanged(nameof(IsQuickOverviewCardDimmedMemory));
+        OnPropertyChanged(nameof(IsQuickOverviewCardDimmedDisk));
+        OnPropertyChanged(nameof(IsQuickOverviewCardDimmedNetwork));
     }
 
     partial void OnQuickOverviewMemoryTopProcessCountChanged(int value)
@@ -746,10 +1051,34 @@ public partial class MainViewModel
 
     private void PersistQuickOverviewChange()
     {
-        if (!_initializingQuickOverview)
+        if (_initializingQuickOverview)
+        {
+            return;
+        }
+
+        if (Avalonia.Application.Current?.ApplicationLifetime is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)
         {
             SavePreferences();
+            return;
         }
+
+        // Defer JSON persistence slightly so collapse/expand clicks render with
+        // zero synchronous disk I/O hitch on the interaction frame.
+        if (_quickOverviewSaveTimer is null)
+        {
+            _quickOverviewSaveTimer = new Avalonia.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(220),
+            };
+            _quickOverviewSaveTimer.Tick += (_, _) =>
+            {
+                _quickOverviewSaveTimer.Stop();
+                SavePreferences();
+            };
+        }
+
+        _quickOverviewSaveTimer.Stop();
+        _quickOverviewSaveTimer.Start();
     }
 
     partial void OnQuickOverviewEnabledChanged(bool value) => PersistQuickOverviewChange();

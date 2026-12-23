@@ -313,10 +313,11 @@ public sealed class UiLayoutContractTests
     }
 
     [Fact]
-    public void OverviewCpuFanMeter_BindsVerifiedCpuFanNotChassisFan()
+    public void OverviewCpuFanMeter_BindsConsistentFallbackAwareFanMeter()
     {
         var overview = ReadSource("src", "HardwareDashboard.UI", "Views", "Pages", "OverviewPage.axaml");
-        Assert.Contains("Value=\"{Binding DisplayCpuFanRpm}\"", overview, StringComparison.Ordinal);
+        Assert.Contains("Value=\"{Binding OverviewCpuFanMeterValue}\"", overview, StringComparison.Ordinal);
+        Assert.Contains("IsValueAvailable=\"{Binding IsOverviewCpuFanMeterAvailable}\"", overview, StringComparison.Ordinal);
         Assert.DoesNotContain("Value=\"{Binding DisplayFrontIntakeFanRpm}\"", overview, StringComparison.Ordinal);
     }
 
@@ -328,7 +329,7 @@ public sealed class UiLayoutContractTests
         Assert.Equal(16, Regex.Matches(overview, "<controls:MetricScaleMeter").Count);
         Assert.Contains("SharedSizeGroup=\"Reading\"", overview, StringComparison.Ordinal);
         Assert.Contains("Value=\"{Binding DisplayCpuPower}\"", overview, StringComparison.Ordinal);
-        Assert.Contains("Value=\"{Binding DisplayCpuMaxCoreUsage}\"", overview, StringComparison.Ordinal);
+        Assert.Contains("Value=\"{Binding DisplayCpuUsage}\"", overview, StringComparison.Ordinal);
         Assert.Contains("Value=\"{Binding DisplayGpuPower}\"", overview, StringComparison.Ordinal);
         Assert.Contains("Value=\"{Binding DisplayGpuDedicatedMemoryUsageBytes}\"", overview, StringComparison.Ordinal);
         Assert.Contains("Value=\"{Binding DisplayMemoryUsedBytes}\"", overview, StringComparison.Ordinal);

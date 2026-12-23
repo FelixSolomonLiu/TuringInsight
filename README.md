@@ -12,7 +12,7 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4?style=for-the-badge&logo=windows&labelColor=0A151B)](https://github.com/FelixSolomonLiu/TuringInsight/releases/latest)
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet&labelColor=0A151B)](https://dotnet.microsoft.com/)
 [![Avalonia](https://img.shields.io/badge/Avalonia-12.1.3-8B44AC?style=for-the-badge&labelColor=0A151B)](https://avaloniaui.net/)
-[![Tests](https://img.shields.io/badge/Tests-419%20Passed-45E6A8?style=for-the-badge&labelColor=0A151B)](#-%E6%BA%90%E7%A0%81%E6%9E%84%E5%BB%BA%E4%B8%8E%E8%87%AA%E5%8A%A8%E5%8C%96%E9%AA%8C%E8%AF%81)
+[![Tests](https://img.shields.io/badge/Tests-460%20Passed-45E6A8?style=for-the-badge&labelColor=0A151B)](#-%E6%BA%90%E7%A0%81%E6%9E%84%E5%BB%BA%E4%B8%8E%E8%87%AA%E5%8A%A8%E5%8C%96%E9%AA%8C%E8%AF%81)
 [![License](https://img.shields.io/badge/License-GPL--3.0--or--later-FFB020?style=for-the-badge&labelColor=0A151B)](LICENSE)
 
 <p>
@@ -127,7 +127,8 @@
 
 1. **系统总览 (`Overview`)**
    - 顶部四联子系统卡片：实时显示 CPU（利用率/频率/RAPL 功耗/核心负载）、GPU（负载/核心温度/频率/功耗/专用显存/风扇 RPM）、内存（占用率/已用总量/已提交/缓存/速率）、物理磁盘（活动率/读写速率/响应延迟/队列深度/温度）。
-   - 中部交互式实时负载曲线：支持 **1 分钟 / 5 分钟 / 10 分钟 / 30 分钟** 窗口切换与鼠标悬停十字准线精读；右侧**系统焦点与健康**自动高亮系统盘剩余空间告急、整机最高热源余量、整机实测功耗及关注传感器。
+   - 中部交互式实时负载曲线：支持 **1 分钟 / 5 分钟 / 10 分钟 / 30 分钟** 窗口切换与鼠标悬停十字准线精读；图例胶囊（`CPU / GPU / 内存 / 磁盘`）支持**单击开关曲线、双击仅看单条**；右侧**系统焦点与健康**自动高亮系统盘剩余空间告急、整机最高热源余量、整机实测功耗及关注传感器。
+   - CPU 副指标与风扇读数已全局统一为**总体 CPU 利用率**（与圆环同源一致）；未单独标记 `CPU_FAN` 的主板回退转速会同时渲染粉色真实转速条与读数。
    - 底部常驻系统规模状态条：实时展示进程/线程/句柄规模、活动网卡链路速率、传感器健康计数、采集模式与内核/会话运行时间。
 2. **性能深剖 (`Performance`)**
    - 顶部四等分交互式子系统选项卡，点击切换 **CPU 深度**（全核心/线程负载与频率矩阵、RAPL Package/PP0 功耗、Windows 调度规模）、**GPU 引擎与显存**（WDDM 3D/Copy/Decode/Encode 四引擎趋势、热点温度、NvAPI 核心电压 `0.769 V`、PCIe 总线与显存控制器负载）、**内存结构**（物理占用、虚拟提交内存、内核分页/非分页池、DIMM 模组规格）、**磁盘延迟与网络**（各物理盘 NVMe/HDD 分盘读写速率、SMART 温度、健康寿命百分比、TBW 累计写入、通电小时数与启停次数）。
@@ -153,7 +154,7 @@
 
 | 形态 | 触发方式 | 核心作用 |
 | :--- | :--- | :--- |
-| **边缘快捷总览浮窗** | 屏幕边缘极细光缝 / 圆弧页签悬停，或 `Ctrl + Shift + Space` | 无需切换窗口即可秒看 4 大子系统环形仪表、网络与系统焦点、近期负载曲线，支持固定置顶与 A/B 双布局 |
+| **边缘快捷总览浮窗** | 屏幕边缘极细光缝 / 圆弧页签悬停，或 `Ctrl + Shift + Space` | `640px` 紧凑 `2×2` 卡片（`90px` + `48px` 圆环 + 16 项横条）、统一 `86px` 网络/系统状态、顶部 **`CPU + GPU` 实时功耗与累计耗电胶囊**（支持本次运行 / 今日累计）、可折叠且可拖拽调高（`120~340px`）的趋势图、点击胶囊开关/双击聚焦曲线；点击 `CPU / GPU / 内存 / 磁盘 / 网络` 卡片以**微亮玻璃光框**原地切换 **CPU 进程排行 / 显卡引擎速览 / 内存占用排行（真实图标 + 可选条长比例） / 各物理盘实时状态 / 网卡与可复制 IPv4**（严格只读、双击直达主界面对应页） |
 | **任务栏实时概览** | 左键点击系统托盘图标 | 紧凑弹出窗口汇总 CPU/GPU/RAM、最高热源、C 盘余量，并提供 **游戏 HUD / 暂停通知 / 确认告警 / 快捷总览** 一键开关 |
 | **无侵入游戏性能 HUD** | 全局热键 `Ctrl + Shift + O` 或检测到前台游戏产生真实帧 2 秒后自动弹出 | 独立透明窗口展示 FPS、1% Low、帧时间、CPU/GPU/RAM 实时数据；**不注入游戏进程、不读取游戏内存**，支持按进程保存独立样式 |
 
@@ -190,7 +191,7 @@
 
 ### 1. 选择发行包（Windows 10 1809+ / Windows 11 x64）
 
-前往 [**GitHub Releases 页面**](https://github.com/FelixSolomonLiu/TuringInsight/releases/latest) 获取最新版本（已发布资产以页面列表为准；主分支开发版为 **`1.3.3+r169`**）：
+前往 [**GitHub Releases 页面**](https://github.com/FelixSolomonLiu/TuringInsight/releases/latest) 获取最新版本（已发布资产以页面列表为准；主分支最新开发版为 **`1.3.3+r183`**）：
 
 | 发行版本 | 文件名 | 适用场景 | 特点 |
 | :--- | :--- | :--- | :--- |
@@ -237,8 +238,8 @@ HardwareDashboard.sln
 │   └── HardwareDashboard.UI/            # Avalonia 12 桌面 UI、FontAwesome/Icones 矢量图标与自绘控件
 ├── tests/
 │   ├── HardwareDashboard.Domain.Tests/       # 32 项领域模型与单位不变量测试
-│   └── HardwareDashboard.Application.Tests/  # 368 项采集、SQLite 历史、告警与 UI 契约测试
-├── tools/UiLayoutVerifier/              # Headless Skia 多分辨率（1080p–1380p）双语布局防裁切回归引擎
+│   └── HardwareDashboard.Application.Tests/  # 428 项采集、SQLite 历史、排行、功耗积分与 UI 契约测试
+├── tools/UiLayoutVerifier/              # Headless Skia 多分辨率双语布局防裁切回归引擎（108 例门禁）
 ├── installer/                           # Inno Setup 6 多语言安装脚本
 └── scripts/                             # 一键门禁、UI 视觉截图回归、便携包与安装包自动化脚本
 ```
@@ -248,8 +249,8 @@ HardwareDashboard.sln
 | 运行时 | `.NET 10` (`net10.0` / `net10.0-windows10.0.17763.0`) | 跨层核心引擎与 Windows 桌面宿主 |
 | UI 渲染 | `Avalonia 12.1.3` + `Skia` + `HarfBuzz` | 高帧率矢量折线图、环形仪表、多 DPI 自适应网格 |
 | MVVM 框架 | `CommunityToolkit.Mvvm 8.4.2` | 高性能绑定与命令驱动 |
-| 数据存储 | `Microsoft.Data.Sqlite 10.0.11` | 本地有界传感器历史与告警记录（支持 WAL 检查与修复） |
-| 质量保障 | `xUnit 2.9.3` + `UiLayoutVerifier` | 400 项自动化单元测试 + 84 例全分辨率多语种实机排版门禁 |
+| 数据存储 | `Microsoft.Data.Sqlite 10.0.12` | 本地有界传感器历史与告警记录（支持 WAL 检查与修复） |
+| 质量保障 | `xUnit 2.9.3` + `UiLayoutVerifier` | 460 项自动化单元测试 + 108 例全分辨率多语种实机排版门禁 |
 
 ---
 
@@ -263,7 +264,7 @@ HardwareDashboard.sln
 ### 常用构建与检验命令（PowerShell）
 
 ```powershell
-# 1. 恢复依赖、Release 构建与运行全部 400 项自动化测试
+# 1. 恢复依赖、Release 构建与运行全部 460 项自动化测试
 dotnet restore HardwareDashboard.sln --configfile NuGet.config
 dotnet build HardwareDashboard.sln -c Release --no-restore
 dotnet test HardwareDashboard.sln -c Release --no-build
@@ -271,7 +272,7 @@ dotnet test HardwareDashboard.sln -c Release --no-build
 # 2. 启动桌面主程序
 dotnet run --project src/HardwareDashboard.UI/HardwareDashboard.UI.csproj -c Release
 
-# 3. 执行全量发布校验（代码格式检查 + 全部单元测试 + 84 例多分辨率 UI 截图门禁）
+# 3. 执行全量发布校验（代码格式检查 + 全部单元测试 + 108 例多分辨率 UI 截图门禁）
 .\scripts\verify.ps1 -Configuration Release
 
 # 4. 构建便携版 ZIP 与 Windows 安装向导 EXE（产出于 outputs/）
@@ -332,6 +333,7 @@ Windows 上非注入方式读取 DX11/DX12/Vulkan 真实游戏帧率需要系统
 - [x] **M2**：Windows 无提权全套真实硬件只读探针（RAPL / PDH / DXGI / WMI / NVML / NvAPI / LHM / SMART）
 - [x] **M3**：本地受限命名管道 Agent 宿主、SQLite 30 天有界历史与进程内降级保底
 - [x] **M3+**：全局 FontAwesome/Icones 矢量图标系统、游戏 HUD 与桌面双形态浮窗打磨（`v1.3.3-r161`）
+- [x] **M3++**：快捷总览深度重构（`r175`–`r183`）：`90px` 紧凑全横条卡片、`WS_EX_TOOLWINDOW` 边缘吸附与置顶自恢复、可折叠与可拖拽趋势图、点击图例开关/聚焦曲线、顶部 `CPU + GPU` 功耗与耗电胶囊、微亮玻璃选中态切换 **CPU/GPU/内存/磁盘/网络** 原地只读排行与明细、全局 CPU 指标统一为总体负载、系统总览风扇回退进度条与防抖零跳动折叠
 - [ ] **M4**：跨平台（Linux `hwmon/libsensors`、macOS `IOKit`）只读适配与严格白名单控制安全评审
 
 ---

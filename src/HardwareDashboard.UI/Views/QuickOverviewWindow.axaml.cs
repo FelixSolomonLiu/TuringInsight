@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Media;
 using Avalonia.Threading;
 using HardwareDashboard.UI.Services;
@@ -103,6 +104,8 @@ public partial class QuickOverviewWindow : Window
     private bool _resizingTrend;
     private double _trendResizeStartY;
     private double _trendResizeStartHeight;
+    private double? _trendDragPreviewHeight;
+    private bool _heightSyncPending;
     private PixelPoint _handlePressPoint;
     private bool _disposed;
     private QuickOverviewIslandFrame _currentMorphFrame;
@@ -151,7 +154,7 @@ public partial class QuickOverviewWindow : Window
         {
             if (_expanded && _viewModel.QuickOverviewShowMemoryTopProcesses && _viewModel.QuickOverviewMemoryTopProcessesExpanded)
             {
-                _viewModel.RefreshQuickOverviewMemoryTopProcesses();
+                _viewModel.RefreshQuickOverviewActiveDetail();
             }
             else
             {
@@ -491,14 +494,25 @@ public partial class QuickOverviewWindow : Window
         else if (args.PropertyName is nameof(MainViewModel.QuickOverviewEdge)
             or nameof(MainViewModel.QuickOverviewEdgeOffset)
             or nameof(MainViewModel.QuickOverviewLayout)
-            or nameof(MainViewModel.QuickOverviewEdgeHandleStyle)
-            or nameof(MainViewModel.QuickOverviewShowMemoryTopProcesses)
+            or nameof(MainViewModel.QuickOverviewEdgeHandleStyle))
+        {
+            ApplyGeometry(preserveTop: false);
+            SyncMemoryTopTimer();
+        }
+        else if (args.PropertyName is nameof(MainViewModel.QuickOverviewShowMemoryTopProcesses)
             or nameof(MainViewModel.QuickOverviewMemoryTopProcessesExpanded)
             or nameof(MainViewModel.QuickOverviewMemoryTopProcessCount)
             or nameof(MainViewModel.QuickOverviewTrendExpanded)
-            or nameof(MainViewModel.QuickOverviewTrendHeight))
+            or nameof(MainViewModel.QuickOverviewTrendHeight)
+            or nameof(MainViewModel.HasQuickOverviewMemoryTopProcesses)
+            or nameof(MainViewModel.HasQuickOverviewCpuTopProcesses)
+            or nameof(MainViewModel.QuickOverviewDetailMode)
+            or nameof(MainViewModel.QuickOverviewMemoryTopSummaryText))
         {
-            ApplyGeometry();
+            if (_expanded && !_motionActive)
+            {
+                ScheduleExpandedHeightSync();
+            }
             SyncMemoryTopTimer();
         }
         else if (args.PropertyName is nameof(MainViewModel.SelectedTheme))
@@ -562,7 +576,25 @@ public partial class QuickOverviewWindow : Window
         _screenScale = Math.Max(0.5d, screen?.Scaling ?? 1d);
     }
 
-    private void ApplyGeometry()
+    private void ScheduleExpandedHeightSync()
+    {
+        if (_heightSyncPending || _disposed || !_expanded || _motionActive)
+        {
+            return;
+        }
+
+        _heightSyncPending = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _heightSyncPending = false;
+            if (!_disposed && _expanded && !_motionActive)
+            {
+                ApplyGeometry(preserveTop: true);
+            }
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void ApplyGeometry(bool preserveTop = false)
     {
         if (_workingArea.Width <= 0 || _workingArea.Height <= 0)
         {
@@ -572,17 +604,19 @@ public partial class QuickOverviewWindow : Window
         var maxWidth = Math.Max(250d, _workingArea.Width / _screenScale - 16d);
         var maxHeight = Math.Max(320d, _workingArea.Height / _screenScale - 16d);
         var sheetVisible = _expanded || MorphSurface.IsVisible;
-        Width = sheetVisible
+        var targetWidth = sheetVisible
             ? Math.Min(ExpandedWidth, maxWidth)
             : _viewModel.QuickOverviewEdge == "Top"
                 ? HandleCrossLength
                 : HandleNormalLength;
-        ApplyCardColumns(sheetVisible && Width < 525d);
-        Height = sheetVisible
-            ? MeasureTargetExpandedHeight(Width, maxHeight)
+        Width = targetWidth;
+        ApplyCardColumns(sheetVisible && targetWidth < 525d);
+        var targetHeight = sheetVisible
+            ? MeasureTargetExpandedHeight(targetWidth, maxHeight)
             : _viewModel.QuickOverviewEdge == "Top"
                 ? HandleNormalLength
                 : HandleCrossLength;
+
         if (!sheetVisible)
         {
             _seamShift.X = _contourShift.X = 0d;
@@ -595,6 +629,36 @@ public partial class QuickOverviewWindow : Window
             "Top" => new RelativePoint(0.5d, 0d, RelativeUnit.Relative),
             _ => new RelativePoint(1d, 0.5d, RelativeUnit.Relative),
         };
+
+        if (sheetVisible && preserveTop && !_motionActive && OperatingSystem.IsWindows())
+        {
+            var handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+            if (handle != IntPtr.Zero && GetWindowRect(handle, out var currentRect))
+            {
+                var pixelWidth = (int)Math.Ceiling(targetWidth * _screenScale);
+                var pixelHeight = (int)Math.Ceiling(targetHeight * _screenScale);
+                var offset = Math.Clamp(_viewModel.QuickOverviewEdgeOffset, 0d, 1d);
+                var basePos = QuickOverviewEdgePlacement.Calculate(
+                    _workingArea,
+                    new PixelSize(pixelWidth, pixelHeight),
+                    _viewModel.QuickOverviewEdge,
+                    offset,
+                    0);
+                // Keep the top edge anchored while expanding/collapsing so the
+                // header and clicked toggle never jump under the cursor.
+                var clampedY = Math.Clamp(
+                    currentRect.Top,
+                    _workingArea.Y,
+                    Math.Max(_workingArea.Y, _workingArea.Bottom - pixelHeight));
+                var targetX = basePos.X;
+                Height = targetHeight;
+                _ = SetWindowPos(handle, IntPtr.Zero, targetX, clampedY, pixelWidth, pixelHeight,
+                    SwpNoZOrder | SwpNoActivate);
+                return;
+            }
+        }
+
+        Height = targetHeight;
         Reposition();
     }
 
@@ -613,7 +677,7 @@ public partial class QuickOverviewWindow : Window
 
         // Measure the real content grid so the bottom border hugs the footer
         // symmetrically (~10 px) instead of reserving hardcoded extra space.
-        TrendCard.Height = _viewModel.QuickOverviewTrendCardHeight;
+        TrendCard.Height = _trendDragPreviewHeight ?? _viewModel.QuickOverviewTrendCardHeight;
         var innerWidth = Math.Max(220d, panelWidth - 30d);
         PanelMainGrid.Measure(new Size(innerWidth, double.PositiveInfinity));
         var measured = PanelMainGrid.DesiredSize.Height;
@@ -621,6 +685,24 @@ public partial class QuickOverviewWindow : Window
         if (!double.IsFinite(measured) || measured < 180d)
         {
             return Math.Min(_viewModel.QuickOverviewExpandedHeight, maxHeight);
+        }
+
+        // When Memory/CPU Top-N is expanding before the async scan returns, reserve
+        // the exact row space immediately so the window opens cleanly in one pass
+        // instead of clipping to 1 row with a scrollbar.
+        if (_viewModel.QuickOverviewShowMemoryTopProcesses &&
+            _viewModel.QuickOverviewMemoryTopProcessesExpanded &&
+            (_viewModel.IsQuickOverviewDetailMemory || _viewModel.IsQuickOverviewDetailCpu))
+        {
+            var renderedRows = _viewModel.IsQuickOverviewDetailCpu
+                ? _viewModel.QuickOverviewCpuTopProcesses.Count
+                : _viewModel.QuickOverviewMemoryTopProcesses.Count;
+            var expectedRows = Math.Clamp(_viewModel.QuickOverviewMemoryTopProcessCount, 3, 10);
+            if (renderedRows < expectedRows)
+            {
+                measured += (expectedRows - renderedRows) * 25d;
+            }
+            measured += 2d;
         }
 
         return Math.Min(Math.Ceiling(measured + chromeVertical), maxHeight);
@@ -1227,17 +1309,217 @@ public partial class QuickOverviewWindow : Window
             return;
         }
 
-        _viewModel.ToggleQuickOverviewMemoryTopProcessesExpandedCommand.Execute(null);
-        ApplyGeometry();
+        _viewModel.SelectQuickOverviewDetailModeCommand.Execute("Memory");
         SyncMemoryTopTimer();
+        ScheduleExpandedHeightSync();
         args.Handled = true;
+    }
+
+    private void OnMetricCardPointerPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (sender is not Border border || border.Tag is not string mode ||
+            !args.GetCurrentPoint(border).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        if (args.ClickCount >= 2)
+        {
+            NavigateDashboardForCard(mode);
+            args.Handled = true;
+            return;
+        }
+
+        _viewModel.SelectQuickOverviewDetailModeCommand.Execute(mode);
+        SyncMemoryTopTimer();
+        ScheduleExpandedHeightSync();
+        args.Handled = true;
+    }
+
+    private void OnStatusCardPointerPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (args.Source is Visual source)
+        {
+            for (Visual? cur = source; cur is not null && !ReferenceEquals(cur, StatusCard); cur = cur.Parent as Visual)
+            {
+                if (cur is Button)
+                {
+                    return;
+                }
+            }
+        }
+
+        _viewModel.NavigateToPage(_viewModel.IsQuickOverviewAlertActionAvailable ? "History" : "Sensors");
+        OnOpenFullClicked(sender, args);
+        args.Handled = true;
+    }
+
+    private void NavigateDashboardForCard(string mode)
+    {
+        switch (mode)
+        {
+            case "Cpu":
+                _viewModel.NavigateToPage("Performance");
+                _viewModel.SelectPerformanceTabCommand.Execute("Cpu");
+                break;
+            case "Gpu":
+                _viewModel.NavigateToPage("Performance");
+                _viewModel.SelectPerformanceTabCommand.Execute("Gpu");
+                break;
+            case "Memory":
+                _viewModel.NavigateToPage("Performance");
+                _viewModel.SelectPerformanceTabCommand.Execute("Memory");
+                break;
+            case "Disk":
+                _viewModel.NavigateToPage("Performance");
+                _viewModel.SelectPerformanceTabCommand.Execute("Io");
+                break;
+            case "Network":
+                _viewModel.NavigateToPage("Hardware");
+                break;
+        }
+
+        OnOpenFullClicked(this, new Avalonia.Interactivity.RoutedEventArgs());
+    }
+
+    private void OnPowerEnergyPillPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (args.GetCurrentPoint(PowerEnergyPill).Properties.IsLeftButtonPressed)
+        {
+            _viewModel.ToggleQuickOverviewEnergyScopeCommand.Execute(null);
+            args.Handled = true;
+        }
+    }
+
+    private async void OnCopyPowerEnergyClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    {
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is not null)
+        {
+            await clipboard.SetTextAsync($"{_viewModel.QuickOverviewTotalPowerText} · {_viewModel.QuickOverviewEnergyText}\n{_viewModel.QuickOverviewPowerEnergyTooltipText}");
+        }
+    }
+
+    private void OnResetDailyEnergyClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs args) =>
+        _viewModel.ResetQuickOverviewDailyEnergyCommand.Execute(null);
+
+    private async void OnCopyIpClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    {
+        var ip = _viewModel.QuickOverviewActiveIpv4Text;
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is not null && !string.IsNullOrWhiteSpace(ip) && ip != "--")
+        {
+            await clipboard.SetTextAsync(ip);
+        }
+    }
+
+    private void OnProcessRowPointerPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (sender is not Border border || border.DataContext is not QuickOverviewMemoryProcessItemViewModel item)
+        {
+            return;
+        }
+
+        if (args.GetCurrentPoint(border).Properties.IsLeftButtonPressed)
+        {
+            if (args.ClickCount >= 2)
+            {
+                ProcessCpuRankingService.OpenFolderSelectingFile(item.ExecutablePath);
+            }
+            else if (border.ContextMenu is { } menu)
+            {
+                menu.Open(border);
+            }
+            args.Handled = true;
+        }
+    }
+
+    private static void OnProcessOpenFolderClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    {
+        if (sender is MenuItem { DataContext: QuickOverviewMemoryProcessItemViewModel item })
+        {
+            ProcessCpuRankingService.OpenFolderSelectingFile(item.ExecutablePath);
+        }
+    }
+
+    private async void OnProcessCopyInfoClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    {
+        if (sender is MenuItem { DataContext: QuickOverviewMemoryProcessItemViewModel item })
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is not null)
+            {
+                await clipboard.SetTextAsync($"{item.DisplayName} | PID {item.PrimaryProcessId} | {item.SizeText} ({item.PercentText}) | {item.ExecutablePath ?? ""}".Trim());
+            }
+        }
+    }
+
+    private async void OnProcessCopyPathClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
+    {
+        if (sender is MenuItem { DataContext: QuickOverviewMemoryProcessItemViewModel item } &&
+            !string.IsNullOrWhiteSpace(item.ExecutablePath))
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is not null)
+            {
+                await clipboard.SetTextAsync(item.ExecutablePath);
+            }
+        }
+    }
+
+    private static void OnOpenTaskManagerClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs args) =>
+        ProcessCpuRankingService.OpenTaskManager();
+
+    private void OnTrendLegendPressed(object? sender, PointerPressedEventArgs args)
+    {
+        if (sender is not Control ctrl || ctrl.Tag is not string series)
+        {
+            return;
+        }
+
+        if (args.ClickCount >= 2)
+        {
+            var onlyThisVisible = IsSeriesVisible(series) &&
+                new[] { "Cpu", "Gpu", "Mem", "Disk" }.Count(IsSeriesVisible) == 1;
+            foreach (var key in new[] { "Cpu", "Gpu", "Mem", "Disk" })
+            {
+                SetSeriesVisible(key, onlyThisVisible || key == series);
+            }
+        }
+        else
+        {
+            SetSeriesVisible(series, !IsSeriesVisible(series));
+        }
+
+        args.Handled = true;
+    }
+
+    private bool IsSeriesVisible(string series) => series switch
+    {
+        "Cpu" => QuickCpuTrendLine.IsVisible,
+        "Gpu" => QuickGpuTrendLine.IsVisible,
+        "Mem" => QuickMemoryTrendLine.IsVisible,
+        "Disk" => QuickStorageTrendLine.IsVisible,
+        _ => true,
+    };
+
+    private void SetSeriesVisible(string series, bool visible)
+    {
+        var opacity = visible ? 1d : 0.28d;
+        switch (series)
+        {
+            case "Cpu": QuickCpuTrendLine.IsVisible = visible; LegendCpu.Opacity = opacity; break;
+            case "Gpu": QuickGpuTrendLine.IsVisible = visible; LegendGpu.Opacity = opacity; break;
+            case "Mem": QuickMemoryTrendLine.IsVisible = visible; LegendMem.Opacity = opacity; break;
+            case "Disk": QuickStorageTrendLine.IsVisible = visible; LegendDisk.Opacity = opacity; break;
+        }
     }
 
     private void OnMemoryTopHeaderPressed(object? sender, PointerPressedEventArgs args)
     {
         _viewModel.ToggleQuickOverviewMemoryTopProcessesExpandedCommand.Execute(null);
-        ApplyGeometry();
         SyncMemoryTopTimer();
+        ScheduleExpandedHeightSync();
         args.Handled = true;
     }
 
@@ -1247,7 +1529,7 @@ public partial class QuickOverviewWindow : Window
         {
             for (Visual? cur = source; cur is not null && !ReferenceEquals(cur, TrendHeader); cur = cur.Parent as Visual)
             {
-                if (cur is Button or ComboBox)
+                if (cur is Button or ComboBox || (cur is Border b && b.Classes.Contains("legendChip")))
                 {
                     return;
                 }
@@ -1255,7 +1537,7 @@ public partial class QuickOverviewWindow : Window
         }
 
         _viewModel.ToggleQuickOverviewTrendExpandedCommand.Execute(null);
-        ApplyGeometry();
+        ScheduleExpandedHeightSync();
         args.Handled = true;
     }
 
@@ -1269,6 +1551,7 @@ public partial class QuickOverviewWindow : Window
         _resizingTrend = true;
         _trendResizeStartY = args.GetPosition(this).Y;
         _trendResizeStartHeight = _viewModel.QuickOverviewTrendCardHeight;
+        _trendDragPreviewHeight = _trendResizeStartHeight;
         args.Pointer.Capture(TrendResizeGrip);
         args.Handled = true;
     }
@@ -1282,8 +1565,15 @@ public partial class QuickOverviewWindow : Window
 
         var deltaY = args.GetPosition(this).Y - _trendResizeStartY;
         var next = Math.Clamp(Math.Round(_trendResizeStartHeight + deltaY), 120d, 340d);
+        if (_trendDragPreviewHeight == next)
+        {
+            args.Handled = true;
+            return;
+        }
+
+        _trendDragPreviewHeight = next;
         TrendCard.Height = next;
-        _viewModel.QuickOverviewTrendHeight = next;
+        ApplyGeometry(preserveTop: true);
         args.Handled = true;
     }
 
@@ -1296,7 +1586,10 @@ public partial class QuickOverviewWindow : Window
 
         _resizingTrend = false;
         args.Pointer.Capture(null);
-        ApplyGeometry();
+        var finalHeight = _trendDragPreviewHeight ?? _viewModel.QuickOverviewTrendHeight;
+        _trendDragPreviewHeight = null;
+        _viewModel.QuickOverviewTrendHeight = finalHeight;
+        ScheduleExpandedHeightSync();
         args.Handled = true;
     }
 
@@ -1304,7 +1597,7 @@ public partial class QuickOverviewWindow : Window
     {
         if (_expanded && _viewModel.QuickOverviewShowMemoryTopProcesses && _viewModel.QuickOverviewMemoryTopProcessesExpanded)
         {
-            _viewModel.RefreshQuickOverviewMemoryTopProcesses();
+            _viewModel.RefreshQuickOverviewActiveDetail();
             if (!_memoryTopTimer.IsEnabled)
             {
                 _memoryTopTimer.Start();

@@ -490,8 +490,8 @@ public partial class MainViewModel
     public string CpuCoreLoadSummaryText => CpuCoreLoads.Count == 0
         ? CpuCoreLoadText
         : IsEnglishLanguage
-            ? $"{CpuCoreLoads.Count} threads · peak {CpuCoreLoads.Max(static c => c.UtilizationPercent):0.0}%"
-            : $"{CpuCoreLoads.Count} 线程在线 · 峰值 {CpuCoreLoads.Max(static c => c.UtilizationPercent):0.0}%";
+            ? $"{CpuCoreLoads.Count} threads · total {CpuGaugeValueText}"
+            : $"{CpuCoreLoads.Count} 线程在线 · 总体 {CpuGaugeValueText}";
 
     public string PerformanceTabCpuKpiText => IsCpuClockAvailable ? CpuClockText : CpuUsageText;
     public string PerformanceTabCpuSubText => CpuBoostRatioText != "--" ? CpuBoostRatioText : CpuCoreLoadSummaryText;

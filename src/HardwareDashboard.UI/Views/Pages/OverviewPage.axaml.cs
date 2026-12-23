@@ -123,4 +123,49 @@ public partial class OverviewPage : UserControl
         _lastAppliedHoverPixelX = double.NaN;
         _lastAppliedHoverPixelY = double.NaN;
     }
+
+    private void OnLiveLoadLegendPressed(object? sender, PointerPressedEventArgs eventArgs)
+    {
+        if (sender is not Control ctrl || ctrl.Tag is not string series)
+        {
+            return;
+        }
+
+        if (eventArgs.ClickCount >= 2)
+        {
+            var onlyThisVisible = IsSeriesVisible(series) &&
+                new[] { "Cpu", "Gpu", "Mem", "Disk" }.Count(IsSeriesVisible) == 1;
+            foreach (var key in new[] { "Cpu", "Gpu", "Mem", "Disk" })
+            {
+                SetSeriesVisible(key, onlyThisVisible || key == series);
+            }
+        }
+        else
+        {
+            SetSeriesVisible(series, !IsSeriesVisible(series));
+        }
+
+        eventArgs.Handled = true;
+    }
+
+    private bool IsSeriesVisible(string series) => series switch
+    {
+        "Cpu" => OverviewCpuTrendLine.IsVisible,
+        "Gpu" => OverviewGpuTrendLine.IsVisible,
+        "Mem" => OverviewMemoryTrendLine.IsVisible,
+        "Disk" => OverviewStorageTrendLine.IsVisible,
+        _ => true,
+    };
+
+    private void SetSeriesVisible(string series, bool visible)
+    {
+        var opacity = visible ? 1d : 0.28d;
+        switch (series)
+        {
+            case "Cpu": OverviewCpuTrendLine.IsVisible = visible; OverviewLegendCpu.Opacity = opacity; break;
+            case "Gpu": OverviewGpuTrendLine.IsVisible = visible; OverviewLegendGpu.Opacity = opacity; break;
+            case "Mem": OverviewMemoryTrendLine.IsVisible = visible; OverviewLegendMem.Opacity = opacity; break;
+            case "Disk": OverviewStorageTrendLine.IsVisible = visible; OverviewLegendDisk.Opacity = opacity; break;
+        }
+    }
 }

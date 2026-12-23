@@ -927,15 +927,15 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
     public bool IsCpuClockAvailable => IsCurrentReading(_activeCpuClockSensorId);
 
-    public bool IsCpuCoreLoadAvailable => IsCurrentReading(CpuMaxCoreUsageSensorId);
+    public bool IsCpuCoreLoadAvailable => IsCurrentReading(CpuUtilizationSensorId);
 
     public string CpuCoreLoadText => IsCpuCoreLoadAvailable
-        ? $"{Math.Clamp((int)Math.Round(ReadoutCpuMaxCoreUsage), 0, 100)}%"
+        ? $"{Math.Clamp((int)Math.Round(ReadoutCpuUsage), 0, 100)}%"
         : "--";
 
     public string CpuCoreLoadTooltipText => IsEnglishLanguage
-        ? "Highest single-core real-time utilization."
-        : "当前负载最高的单个 CPU 核心实时利用率。";
+        ? "Overall real-time CPU utilization (same source as the ring gauge)."
+        : "Windows 总体 CPU 实时利用率（与左侧圆环同源一致）。";
 
     public string CpuClockSourceText => IsCurrentReading(RuntimeProcessorClockTelemetryProvider.CpuClockSensorId)
         ? "WINDOWS PDH / EFFECTIVE CLOCK"
@@ -952,6 +952,16 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             : "-- RPM");
 
     public bool IsCpuCoolingFanRpmAvailable => IsCurrentReading(_activeCpuFanSensorId);
+
+    public double OverviewCpuFanMeterValue => IsCurrentReading(_activeCpuFanSensorId)
+        ? DisplayCpuFanRpm
+        : (IsCurrentReading(_activeChassisFanSensorId) && FrontIntakeFanRpm > 0
+            ? FrontIntakeFanRpm
+            : 0d);
+
+    public bool IsOverviewCpuFanMeterAvailable =>
+        IsCurrentReading(_activeCpuFanSensorId) ||
+        (IsCurrentReading(_activeChassisFanSensorId) && FrontIntakeFanRpm > 0);
 
     public string CpuCoolingFanTooltipText => IsCurrentReading(RuntimeLenovoLegionTelemetryProvider.CpuFanRpmSensorId)
         ? (IsEnglishLanguage ? "LENOVO CPU FAN · FIRMWARE READ ONLY" : "联想固件 CPU 风扇 · 只读")
@@ -2456,6 +2466,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     {
         OnPropertyChanged(nameof(CpuCoolingFanRpmText));
         OnPropertyChanged(nameof(IsCpuCoolingFanRpmAvailable));
+        OnPropertyChanged(nameof(OverviewCpuFanMeterValue));
+        OnPropertyChanged(nameof(IsOverviewCpuFanMeterAvailable));
         OnPropertyChanged(nameof(ShowQuickOverviewCpuFan));
         OnPropertyChanged(nameof(ShowQuickOverviewCpuCoreLoad));
         OnPropertyChanged(nameof(CpuCoolingFanTooltipText));
@@ -5017,6 +5029,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CpuCoreLoadTooltipText));
         OnPropertyChanged(nameof(CpuCoolingFanRpmText));
         OnPropertyChanged(nameof(IsCpuCoolingFanRpmAvailable));
+        OnPropertyChanged(nameof(OverviewCpuFanMeterValue));
+        OnPropertyChanged(nameof(IsOverviewCpuFanMeterAvailable));
         OnPropertyChanged(nameof(ShowQuickOverviewCpuFan));
         OnPropertyChanged(nameof(ShowQuickOverviewCpuCoreLoad));
         OnPropertyChanged(nameof(CpuCoolingFanTooltipText));
