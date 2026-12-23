@@ -1246,6 +1246,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(IsPerformanceTabGpu));
         OnPropertyChanged(nameof(IsPerformanceTabMemory));
         OnPropertyChanged(nameof(IsPerformanceTabIo));
+        RefreshActivePageInsights();
     }
 
     partial void OnSelectedSettingsTabChanged(string value)
@@ -1334,8 +1335,142 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(ShowHardwareStorageDriveSelector));
     }
 
+    private HardwareSnapshot? _latestSnapshot;
+    private IReadOnlyList<HardwareDevice>? _lastHardwareDeviceModels;
+
+    private void UpdateHardwareDevicesIfChanged(IReadOnlyList<HardwareDevice> devices)
+    {
+        if (_lastHardwareDeviceModels is { } prev && prev.Count == devices.Count)
+        {
+            var same = true;
+            for (var i = 0; i < devices.Count; i++)
+            {
+                if (!string.Equals(prev[i].Id, devices[i].Id, StringComparison.Ordinal) ||
+                    !string.Equals(prev[i].ProviderId, devices[i].ProviderId, StringComparison.Ordinal) ||
+                    !string.Equals(prev[i].Name, devices[i].Name, StringComparison.Ordinal) ||
+                    prev[i].Kind != devices[i].Kind)
+                {
+                    same = false;
+                    break;
+                }
+            }
+
+            if (same)
+            {
+                return;
+            }
+        }
+
+        _lastHardwareDeviceModels = devices.ToArray();
+        HardwareDevices = _lastHardwareDeviceModels
+            .Select(static device => HardwareDeviceItemViewModel.From(device))
+            .ToArray();
+    }
+
+    private void RefreshActivePageInsights()
+    {
+        if (_latestSnapshot is not { } snapshot)
+        {
+            return;
+        }
+
+        if (IsCapabilitiesPage)
+        {
+            UpdateProviderHealthRows(snapshot);
+        }
+
+        if (IsPerformancePage)
+        {
+            UpdatePerformanceWindowStats();
+            if (IsPerformanceTabCpu)
+            {
+                UpdateCpuCoreLoads(snapshot);
+            }
+            else if (IsPerformanceTabGpu)
+            {
+                UpdateGpuEngineTrendPoints();
+            }
+            else if (IsPerformanceTabIo)
+            {
+                UpdateStorageDriveTelemetry(snapshot);
+            }
+        }
+        else if (IsQuickOverviewDetailDisk)
+        {
+            UpdateStorageDriveTelemetry(snapshot);
+        }
+
+        if (IsThermalPage)
+        {
+            StorageTemperatureTrendPoints = ToGapAwareSeriesPoints(_storageTemperatureHistory, TelemetryVisualScales.TemperatureCelsiusMaximum);
+            UpdateLiveThermalZones(snapshot);
+            UpdateThermalFanChannels(snapshot);
+        }
+        else if (IsOverviewPage)
+        {
+            UpdateLiveThermalZones(snapshot);
+        }
+
+        if (IsHardwarePage)
+        {
+            UpdateSelectedHardwareLiveHealth();
+        }
+    }
+
+    private void UpdateGpuEngineTrendPoints()
+    {
+        GpuEngine3DTrendPoints = ToGapAwareSeriesPoints(_gpuEngine3DHistory, 100d);
+        GpuEngineCopyTrendPoints = ToGapAwareSeriesPoints(_gpuEngineCopyHistory, 100d);
+        GpuEngineDecodeTrendPoints = ToGapAwareSeriesPoints(_gpuEngineDecodeHistory, 100d);
+        GpuEngineEncodeTrendPoints = ToGapAwareSeriesPoints(_gpuEngineEncodeHistory, 100d);
+    }
+
+    private void UpdateProviderHealthCounts(HardwareSnapshot snapshot)
+    {
+        _collectionStatus = CollectionStatus.Evaluate(snapshot.Providers);
+        NotifyCollectionStatus();
+
+        var hasActiveDirectLhm = false;
+        foreach (var provider in snapshot.Providers)
+        {
+            if (string.Equals(provider.ProviderId, RuntimeLibreHardwareMonitorProvider.ProviderId, StringComparison.Ordinal) &&
+                provider.Health != ProviderHealth.Unavailable)
+            {
+                hasActiveDirectLhm = true;
+                break;
+            }
+        }
+
+        var healthy = 0;
+        var degraded = 0;
+        var unavailable = 0;
+        foreach (var provider in snapshot.Providers)
+        {
+            if (!IsSimulationFallbackEnabled &&
+                string.Equals(provider.ProviderId, SimulatedHardwareProvider.ProviderId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var isNotApplicable = CollectionStatus.IsNotApplicable(provider);
+            var isOptionalLoopback =
+                string.Equals(provider.ProviderId, LibreHardwareMonitorLoopbackProvider.ProviderId, StringComparison.Ordinal) &&
+                provider.Health == ProviderHealth.Unavailable &&
+                hasActiveDirectLhm;
+
+            if (provider.Health == ProviderHealth.Healthy) healthy++;
+            else if (provider.Health == ProviderHealth.Degraded) degraded++;
+            else if (!isNotApplicable && !isOptionalLoopback) unavailable++;
+        }
+
+        _healthyProviderCount = healthy;
+        _degradedProviderCount = degraded;
+        _unavailableProviderCount = unavailable;
+    }
+
     private void UpdateInsights(HardwareSnapshot snapshot)
     {
+        _latestSnapshot = snapshot;
         _goodSensorCount = snapshot.Readings.Count(static reading => reading.Quality == SensorQuality.Good);
         _totalSensorCount = snapshot.Readings.Count;
 
@@ -1386,22 +1521,55 @@ public partial class MainViewModel
         EnqueueOptionalSeries(_gpuEngineDecodeHistory, IsCurrentReading(GpuEngineVideoDecodeSensorId) ? GpuEngineVideoDecodeUsage : null);
         EnqueueOptionalSeries(_gpuEngineEncodeHistory, IsCurrentReading(GpuEngineVideoEncodeSensorId) ? GpuEngineVideoEncodeUsage : null);
 
-        StorageTemperatureTrendPoints = ToGapAwareSeriesPoints(_storageTemperatureHistory, TelemetryVisualScales.TemperatureCelsiusMaximum);
-        GpuEngine3DTrendPoints = ToGapAwareSeriesPoints(_gpuEngine3DHistory, 100d);
-        GpuEngineCopyTrendPoints = ToGapAwareSeriesPoints(_gpuEngineCopyHistory, 100d);
-        GpuEngineDecodeTrendPoints = ToGapAwareSeriesPoints(_gpuEngineDecodeHistory, 100d);
-        GpuEngineEncodeTrendPoints = ToGapAwareSeriesPoints(_gpuEngineEncodeHistory, 100d);
+        if (IsThermalPage)
+        {
+            StorageTemperatureTrendPoints = ToGapAwareSeriesPoints(_storageTemperatureHistory, TelemetryVisualScales.TemperatureCelsiusMaximum);
+        }
+
+        if (IsPerformancePage && IsPerformanceTabGpu)
+        {
+            UpdateGpuEngineTrendPoints();
+        }
 
         RefreshInspectedSensor();
 
-        UpdateProviderHealthRows(snapshot);
-        UpdateCpuCoreLoads(snapshot);
-        UpdateStorageDriveTelemetry(snapshot);
-        UpdateLiveThermalZones(snapshot);
-        UpdateThermalFanChannels(snapshot);
+        UpdateProviderHealthCounts(snapshot);
+        if (IsCapabilitiesPage)
+        {
+            UpdateProviderHealthRows(snapshot);
+        }
+
+        if (IsPerformancePage && IsPerformanceTabCpu)
+        {
+            UpdateCpuCoreLoads(snapshot);
+        }
+
+        if ((IsPerformancePage && IsPerformanceTabIo) || IsQuickOverviewDetailDisk)
+        {
+            UpdateStorageDriveTelemetry(snapshot);
+        }
+
+        if (IsOverviewPage || IsThermalPage)
+        {
+            UpdateLiveThermalZones(snapshot);
+        }
+
+        if (IsThermalPage)
+        {
+            UpdateThermalFanChannels(snapshot);
+        }
+
         UpdateOverviewDynamicFocus();
-        UpdatePerformanceWindowStats();
-        UpdateSelectedHardwareLiveHealth();
+        if (IsPerformancePage)
+        {
+            UpdatePerformanceWindowStats();
+        }
+
+        if (IsHardwarePage)
+        {
+            UpdateSelectedHardwareLiveHealth();
+        }
+
         NotifyInsightsProperties();
     }
 
@@ -1414,9 +1582,12 @@ public partial class MainViewModel
             refreshed.IsInspected = true;
             InspectedSensor = refreshed;
         }
-        else InspectedSensor.MarkUnavailable(IsEnglishLanguage
-            ? $"Sensor disconnected. Last sample: {InspectedSensor.SampledAtText}."
-            : $"传感器已断开。最后采样：{InspectedSensor.SampledAtText}。");
+        else if (!string.Equals(InspectedSensor.Quality, "UNAVAILABLE", StringComparison.Ordinal))
+        {
+            InspectedSensor.MarkUnavailable(IsEnglishLanguage
+                ? $"Sensor disconnected. Last sample: {InspectedSensor.SampledAtText}."
+                : $"传感器已断开。最后采样：{InspectedSensor.SampledAtText}。");
+        }
     }
 
     private void UpdateProviderHealthRows(HardwareSnapshot snapshot)

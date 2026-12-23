@@ -94,7 +94,8 @@ public partial class MainViewModel
     private readonly ProcessCpuRankingService _processCpuRankingService = new();
     private ObservableCollection<QuickOverviewMemoryProcessItemViewModel>? _quickOverviewCpuTopProcesses;
     private int _cpuTopScanGate;
-    private DateTimeOffset _lastIpv4RefreshAt = DateTimeOffset.MinValue;
+    private int _ipv4RefreshGate;
+    private long _lastIpv4RefreshUtcTicks;
     private string _cachedActiveIpv4Text = "--";
     private bool _initializingQuickOverview;
     private int _quickOverviewEstimatedSensorCount;
@@ -190,14 +191,58 @@ public partial class MainViewModel
     {
         get
         {
-            if (DateTimeOffset.UtcNow - _lastIpv4RefreshAt > TimeSpan.FromSeconds(10))
-            {
-                _lastIpv4RefreshAt = DateTimeOffset.UtcNow;
-                _cachedActiveIpv4Text = ResolveActiveIpv4Address();
-            }
-
+            ScheduleActiveIpv4Refresh(force: false);
             return _cachedActiveIpv4Text;
         }
+    }
+
+    private void ScheduleActiveIpv4Refresh(bool force)
+    {
+        var nowTicks = DateTimeOffset.UtcNow.UtcTicks;
+        var lastTicks = Volatile.Read(ref _lastIpv4RefreshUtcTicks);
+        if (!force && lastTicks > 0 && nowTicks - lastTicks <= TimeSpan.TicksPerSecond * 10)
+        {
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _ipv4RefreshGate, 1) != 0)
+        {
+            return;
+        }
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var resolved = ResolveActiveIpv4Address();
+                var prev = Volatile.Read(ref _cachedActiveIpv4Text);
+                var changed = !string.Equals(prev, resolved, StringComparison.Ordinal);
+                Volatile.Write(ref _cachedActiveIpv4Text, resolved);
+                Volatile.Write(ref _lastIpv4RefreshUtcTicks, DateTimeOffset.UtcNow.UtcTicks);
+                if (changed)
+                {
+                    void Notify()
+                    {
+                        OnPropertyChanged(nameof(QuickOverviewActiveIpv4Text));
+                        OnPropertyChanged(nameof(QuickOverviewDetailSummaryText));
+                    }
+
+                    if (Avalonia.Application.Current?.ApplicationLifetime is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime ||
+                        Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+                    {
+                        Notify();
+                    }
+                    else
+                    {
+                        Avalonia.Threading.Dispatcher.UIThread.Post(Notify);
+                    }
+                }
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _ipv4RefreshGate, 0);
+            }
+        });
     }
 
     public ObservableCollection<QuickOverviewMemoryProcessItemViewModel> QuickOverviewMemoryTopProcesses =>
@@ -680,6 +725,10 @@ public partial class MainViewModel
 
         QuickOverviewDetailMode = normalized;
         QuickOverviewMemoryTopProcessesExpanded = true;
+        if (normalized == "Disk")
+        {
+            RefreshActivePageInsights();
+        }
         RefreshQuickOverviewActiveDetail();
     }
 
@@ -701,8 +750,7 @@ public partial class MainViewModel
         }
         else if (IsQuickOverviewDetailNetwork)
         {
-            _lastIpv4RefreshAt = DateTimeOffset.MinValue;
-            OnPropertyChanged(nameof(QuickOverviewActiveIpv4Text));
+            ScheduleActiveIpv4Refresh(force: false);
             OnPropertyChanged(nameof(QuickOverviewDetailSummaryText));
         }
         else

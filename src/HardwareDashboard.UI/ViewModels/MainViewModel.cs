@@ -17,7 +17,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     // Full hardware snapshots contain every sensor/device object and are retained only for
     // diagnostics/export. Trend charts use compact numeric samples, so retaining thousands of
     // full snapshots caused unnecessary long-session memory growth.
-    private const int MaximumRetainedSnapshots = 600;
+    private const int MaximumRetainedSnapshots = 60;
     // One hour at the fastest visual refresh plus the first boundary sample.
     private const int MaximumLiveLoadSamples = 7_201;
     private static readonly TimeSpan MaximumLiveLoadWindow = TimeSpan.FromHours(1);
@@ -2179,6 +2179,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         {
             EnsureEnvironmentChecksLoadedOnSettingsVisit();
         }
+        RefreshActivePageInsights();
         SyncFanControlPolling();
     }
 
@@ -3658,6 +3659,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         DisposeMetricMotion();
         FlushQuickOverviewEnergyTracker();
         _fanPoll?.Stop();
+        _fanPoll = null;
         _fanClient.Dispose();
         _systemResumeMonitor.Resumed -= OnSystemResumed;
         _systemResumeMonitor.Dispose();
@@ -4299,9 +4301,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             },
         };
 
-        HardwareDevices = snapshot.Devices
-            .Select(static device => HardwareDeviceItemViewModel.From(device))
-            .ToArray();
+        UpdateHardwareDevicesIfChanged(snapshot.Devices);
         UpdateSensorReadings(snapshot);
         UpdateInsights(snapshot);
         _ = PersistSnapshotHistoryAsync(snapshot);

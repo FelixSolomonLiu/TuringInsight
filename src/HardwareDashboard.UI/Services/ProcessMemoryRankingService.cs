@@ -29,10 +29,6 @@ public sealed record RankedMemoryProcess(
 /// </summary>
 public static class ProcessMemoryRankingService
 {
-    private const uint Th32csSnapProcess = 0x00000002;
-    private const uint ProcessQueryLimitedInformation = 0x00001000;
-    private static readonly IntPtr InvalidHandleValue = new(-1);
-
     public static IReadOnlyList<RankedMemoryProcess> CaptureTop(
         ulong totalPhysicalBytes,
         int topCount,
@@ -56,7 +52,7 @@ public static class ProcessMemoryRankingService
         for (var i = 0; i < ranked.Count; i++)
         {
             var item = ranked[i];
-            enriched[i] = item with { ExecutablePath = TryGetProcessExecutablePath((uint)item.PrimaryProcessId) };
+            enriched[i] = item with { ExecutablePath = Win32ProcessSnapshotHelper.TryGetProcessExecutablePath((uint)item.PrimaryProcessId) };
         }
 
         return enriched;
@@ -172,38 +168,41 @@ public static class ProcessMemoryRankingService
     private static List<RawProcessMemorySample> EnumerateWindowsProcessMemory()
     {
         var results = new List<RawProcessMemorySample>(192);
-        var snapshot = CreateToolhelp32Snapshot(Th32csSnapProcess, 0);
-        if (snapshot == IntPtr.Zero || snapshot == InvalidHandleValue)
+        var snapshot = Win32ProcessSnapshotHelper.CreateToolhelp32Snapshot(Win32ProcessSnapshotHelper.Th32csSnapProcess, 0);
+        if (snapshot == IntPtr.Zero || snapshot == Win32ProcessSnapshotHelper.InvalidHandleValue)
         {
             return results;
         }
 
         try
         {
-            var entry = new ProcessEntry32W
+            var entry = new Win32ProcessSnapshotHelper.ProcessEntry32W
             {
-                dwSize = (uint)Marshal.SizeOf<ProcessEntry32W>(),
+                Size = (uint)Marshal.SizeOf<Win32ProcessSnapshotHelper.ProcessEntry32W>(),
             };
-            if (!Process32FirstW(snapshot, ref entry))
+            if (!Win32ProcessSnapshotHelper.Process32FirstW(snapshot, ref entry))
             {
                 return results;
             }
 
             do
             {
-                var pid = (int)entry.th32ProcessID;
+                var pid = (int)entry.ProcessId;
                 if (pid <= 4)
                 {
                     continue;
                 }
 
-                var name = TrimExecutableExtension(entry.szExeFile);
-                if (string.IsNullOrWhiteSpace(name))
+                var name = Win32ProcessSnapshotHelper.NormalizeExecutableName(entry.ExeFile);
+                if (name.Length == 0)
                 {
                     continue;
                 }
 
-                var processHandle = OpenProcess(ProcessQueryLimitedInformation, false, entry.th32ProcessID);
+                var processHandle = Win32ProcessSnapshotHelper.OpenProcess(
+                    Win32ProcessSnapshotHelper.ProcessQueryLimitedInformation,
+                    false,
+                    entry.ProcessId);
                 if (processHandle == IntPtr.Zero)
                 {
                     continue;
@@ -226,46 +225,17 @@ public static class ProcessMemoryRankingService
                 }
                 finally
                 {
-                    CloseHandle(processHandle);
+                    _ = Win32ProcessSnapshotHelper.CloseHandle(processHandle);
                 }
             }
-            while (Process32NextW(snapshot, ref entry));
+            while (Win32ProcessSnapshotHelper.Process32NextW(snapshot, ref entry));
         }
         finally
         {
-            CloseHandle(snapshot);
+            _ = Win32ProcessSnapshotHelper.CloseHandle(snapshot);
         }
 
         return results;
-    }
-
-    private static string TrimExecutableExtension(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return string.Empty;
-        }
-
-        return raw.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
-            ? raw[..^4]
-            : raw;
-    }
-
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct ProcessEntry32W
-    {
-        public uint dwSize;
-        public uint cntUsage;
-        public uint th32ProcessID;
-        public IntPtr th32DefaultHeapID;
-        public uint th32ModuleID;
-        public uint cntThreads;
-        public uint th32ParentProcessID;
-        public int pcPriClassBase;
-        public uint dwFlags;
-
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
-        public string szExeFile;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -285,54 +255,6 @@ public static class ProcessMemoryRankingService
     }
 
     [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessID);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool Process32FirstW(IntPtr hSnapshot, ref ProcessEntry32W lppe);
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool Process32NextW(IntPtr hSnapshot, ref ProcessEntry32W lppe);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr OpenProcess(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, uint dwProcessId);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool K32GetProcessMemoryInfo(IntPtr hProcess, out ProcessMemoryCountersEx ppsmemCounters, uint cb);
-
-    private static string? TryGetProcessExecutablePath(uint processId)
-    {
-        var handle = OpenProcess(ProcessQueryLimitedInformation, false, processId);
-        if (handle == IntPtr.Zero)
-        {
-            return null;
-        }
-
-        try
-        {
-            var buffer = new char[1024];
-            var size = (uint)buffer.Length;
-            return QueryFullProcessImageNameW(handle, 0, buffer, ref size) && size > 0
-                ? new string(buffer, 0, (int)size)
-                : null;
-        }
-        finally
-        {
-            CloseHandle(handle);
-        }
-    }
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool QueryFullProcessImageNameW(
-        IntPtr hProcess,
-        uint dwFlags,
-        [Out] char[] lpExeName,
-        ref uint lpdwSize);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CloseHandle(IntPtr hObject);
 }

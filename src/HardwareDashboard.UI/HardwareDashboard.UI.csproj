@@ -15,7 +15,7 @@
 
   <ItemGroup>
     <Folder Include="Models\" />
-    <AvaloniaResource Include="Assets\**" Exclude="Assets\Fonts\**" />
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\Fonts\**;Assets\turing-insight-logo-concept-v2.png;Assets\turing-insight-logo-concept-v3.png" />
     <AvaloniaResource Include="..\HardwareDashboard.Overlay\Styles\Typography.axaml" Link="Styles\Typography.axaml" />
     <Content Include="..\..\tools\PresentMon\PresentMon-2.6.0-x64.exe"
              Link="Tools\PresentMon\PresentMon-2.6.0-x64.exe"

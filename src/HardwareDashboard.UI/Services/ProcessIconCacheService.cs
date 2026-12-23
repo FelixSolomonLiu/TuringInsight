@@ -15,12 +15,15 @@ namespace HardwareDashboard.UI.Services;
 public static class ProcessIconCacheService
 {
     private const int MaxCacheEntries = 128;
+    private const int EvictionBatchSize = 16;
     private const uint ShgfiIcon = 0x000000100;
     private const uint ShgfiSmallIcon = 0x000000001;
     private const uint DibRgbColors = 0;
 
     private static readonly object Sync = new();
-    private static readonly Dictionary<string, Bitmap?> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, (Bitmap? Icon, LinkedListNode<string> Node)> Cache =
+        new(StringComparer.OrdinalIgnoreCase);
+    private static readonly LinkedList<string> LruOrder = new();
 
     public static Bitmap? GetIcon(string? executablePath)
     {
@@ -33,7 +36,9 @@ public static class ProcessIconCacheService
         {
             if (Cache.TryGetValue(executablePath, out var cached))
             {
-                return cached;
+                LruOrder.Remove(cached.Node);
+                LruOrder.AddLast(cached.Node);
+                return cached.Icon;
             }
         }
 
@@ -41,13 +46,25 @@ public static class ProcessIconCacheService
 
         lock (Sync)
         {
-            if (Cache.Count >= MaxCacheEntries)
+            if (Cache.TryGetValue(executablePath, out var existing))
             {
-                // Simple bounded reset without disposing bitmaps potentially still bound to UI frames.
-                Cache.Clear();
+                LruOrder.Remove(existing.Node);
+                LruOrder.AddLast(existing.Node);
+                return existing.Icon;
             }
 
-            Cache[executablePath] = extracted;
+            if (Cache.Count >= MaxCacheEntries)
+            {
+                // Evict the oldest batch without disposing bitmaps potentially bound to live UI frames.
+                for (var i = 0; i < EvictionBatchSize && LruOrder.First is { } oldest; i++)
+                {
+                    LruOrder.RemoveFirst();
+                    Cache.Remove(oldest.Value);
+                }
+            }
+
+            var node = LruOrder.AddLast(executablePath);
+            Cache[executablePath] = (extracted, node);
         }
 
         return extracted;

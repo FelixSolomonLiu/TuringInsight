@@ -101,7 +101,18 @@ public partial class MainViewModel
                 {
                     if (!IsFanControlBusy && !IsDisposed && IsThermalPage && IsFanControlPageVisible)
                     {
-                        await RunFanRequestAsync(new("probe"));
+                        try
+                        {
+                            await RunFanRequestAsync(new("probe"));
+                        }
+                        catch (ObjectDisposedException)
+                        {
+                            // Shutting down while the periodic probe fired.
+                        }
+                        catch (Exception exception)
+                        {
+                            ApplicationRuntimeLog.Write("FanControlPoll", exception);
+                        }
                     }
                 };
             }

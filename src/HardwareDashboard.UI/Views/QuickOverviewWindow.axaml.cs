@@ -1391,13 +1391,30 @@ public partial class QuickOverviewWindow : Window
         }
     }
 
+    private async Task TryCopyToClipboardAsync(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        try
+        {
+            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+            if (clipboard is not null)
+            {
+                await clipboard.SetTextAsync(text);
+            }
+        }
+        catch (Exception ex) when (ex is ExternalException or InvalidOperationException)
+        {
+            // Clipboard may be temporarily locked by another Windows process.
+        }
+    }
+
     private async void OnCopyPowerEnergyClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
     {
-        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-        if (clipboard is not null)
-        {
-            await clipboard.SetTextAsync($"{_viewModel.QuickOverviewTotalPowerText} · {_viewModel.QuickOverviewEnergyText}\n{_viewModel.QuickOverviewPowerEnergyTooltipText}");
-        }
+        await TryCopyToClipboardAsync($"{_viewModel.QuickOverviewTotalPowerText} · {_viewModel.QuickOverviewEnergyText}\n{_viewModel.QuickOverviewPowerEnergyTooltipText}");
     }
 
     private void OnResetDailyEnergyClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs args) =>
@@ -1406,10 +1423,9 @@ public partial class QuickOverviewWindow : Window
     private async void OnCopyIpClicked(object? sender, Avalonia.Interactivity.RoutedEventArgs args)
     {
         var ip = _viewModel.QuickOverviewActiveIpv4Text;
-        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-        if (clipboard is not null && !string.IsNullOrWhiteSpace(ip) && ip != "--")
+        if (!string.IsNullOrWhiteSpace(ip) && ip != "--")
         {
-            await clipboard.SetTextAsync(ip);
+            await TryCopyToClipboardAsync(ip);
         }
     }
 
@@ -1446,11 +1462,7 @@ public partial class QuickOverviewWindow : Window
     {
         if (sender is MenuItem { DataContext: QuickOverviewMemoryProcessItemViewModel item })
         {
-            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-            if (clipboard is not null)
-            {
-                await clipboard.SetTextAsync($"{item.DisplayName} | PID {item.PrimaryProcessId} | {item.SizeText} ({item.PercentText}) | {item.ExecutablePath ?? ""}".Trim());
-            }
+            await TryCopyToClipboardAsync($"{item.DisplayName} | PID {item.PrimaryProcessId} | {item.SizeText} ({item.PercentText}) | {item.ExecutablePath ?? ""}".Trim());
         }
     }
 
@@ -1459,11 +1471,7 @@ public partial class QuickOverviewWindow : Window
         if (sender is MenuItem { DataContext: QuickOverviewMemoryProcessItemViewModel item } &&
             !string.IsNullOrWhiteSpace(item.ExecutablePath))
         {
-            var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-            if (clipboard is not null)
-            {
-                await clipboard.SetTextAsync(item.ExecutablePath);
-            }
+            await TryCopyToClipboardAsync(item.ExecutablePath);
         }
     }
 
