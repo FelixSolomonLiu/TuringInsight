@@ -850,8 +850,11 @@ public sealed class EnvironmentReadinessService : IEnvironmentReadinessService
         var clrVer = Environment.Version;
         var osOk = OperatingSystem.IsWindows() && osVer.Major >= 10 && osVer.Build >= 17763 && arch == Architecture.X64;
         var runtimePatchOk = clrVer >= new Version(10, 0, 16);
-        var isSingleFileOrBundled = string.IsNullOrEmpty(typeof(object).Assembly.Location) ||
-                                    File.Exists(Path.Combine(AppContext.BaseDirectory, "coreclr.dll"));
+        var runtimeDir = RuntimeEnvironment.GetRuntimeDirectory();
+        var isSingleFileOrBundled = File.Exists(Path.Combine(AppContext.BaseDirectory, "coreclr.dll")) ||
+                                    runtimeDir.StartsWith(AppContext.BaseDirectory, StringComparison.OrdinalIgnoreCase) ||
+                                    (runtimeDir.Contains(".net", StringComparison.OrdinalIgnoreCase) &&
+                                     runtimeDir.Contains("Temp", StringComparison.OrdinalIgnoreCase));
         var modeZh = isSingleFileOrBundled ? "内置自包含运行时" : "系统共享运行时";
         var modeEn = isSingleFileOrBundled ? "self-contained runtime" : "system shared runtime";
 
