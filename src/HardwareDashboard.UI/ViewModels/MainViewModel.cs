@@ -4470,9 +4470,13 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         try
         {
             var favoriteSnapshot = new HashSet<string>(_favoriteSensorIds, StringComparer.Ordinal);
-            var result = await _persistentHistoryStore.AppendSnapshotAsync(
-                    snapshot,
-                    favoriteSnapshot,
+            // Microsoft.Data.Sqlite executes OpenAsync/Execute* synchronously; offload
+            // to the thread pool so initialization and writes can never stall the UI thread.
+            var result = await Task.Run(
+                    () => _persistentHistoryStore.AppendSnapshotAsync(
+                        snapshot,
+                        favoriteSnapshot,
+                        _samplingCancellation.Token),
                     _samplingCancellation.Token)
                 .ConfigureAwait(false);
             var recovery = _persistentHistoryStore.ConsumeLastRecovery();

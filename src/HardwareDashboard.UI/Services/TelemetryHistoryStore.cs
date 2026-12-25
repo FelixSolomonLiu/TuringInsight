@@ -713,35 +713,56 @@ public sealed class TelemetryHistoryStore
         SqliteConnection connection,
         CancellationToken cancellationToken)
     {
-        // Existing installations created before the 30-day aggregation policy have raw samples
-        // only. INSERT OR IGNORE makes this migration idempotent and never mutates or double
-        // counts a rollup that has already been maintained by a newer build.
+        // Fast path: once hourly rollups exist (maintained incrementally on every write),
+        // skip the legacy one-time backfill scan on startup so large databases open instantly.
+        await using (var existsCommand = connection.CreateCommand())
+        {
+            existsCommand.CommandText = "SELECT 1 FROM sensor_hourly_rollups LIMIT 1;";
+            if (await existsCommand.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null)
+            {
+                return;
+            }
+        }
+
+        // Legacy one-time migration using a PRIMARY KEY join on (max_captured_at_ms, sensor_id)
+        // instead of an O(N^2) non-SARGable correlated subquery.
         await using var command = connection.CreateCommand();
         command.CommandText =
             """
+            WITH buckets AS (
+                SELECT
+                    (r.captured_at_ms / 3600000) * 3600000 AS hour_ms,
+                    r.sensor_id,
+                    SUM(r.value) AS total_value,
+                    COUNT(*) AS sample_count,
+                    MIN(r.value) AS minimum_value,
+                    MAX(r.value) AS maximum_value,
+                    MAX(r.captured_at_ms) AS max_captured_at_ms,
+                    MAX(r.quality) AS quality,
+                    MAX(r.unit) AS unit,
+                    MAX(r.sensor_name) AS sensor_name,
+                    MAX(r.device_name) AS device_name
+                FROM sensor_readings AS r
+                GROUP BY (r.captured_at_ms / 3600000) * 3600000, r.sensor_id
+            )
             INSERT OR IGNORE INTO sensor_hourly_rollups
                 (hour_ms, sensor_id, total_value, sample_count, minimum_value, maximum_value, last_value, quality, unit, sensor_name, device_name)
             SELECT
-                (r.captured_at_ms / 3600000) * 3600000,
-                r.sensor_id,
-                SUM(r.value),
-                COUNT(*),
-                MIN(r.value),
-                MAX(r.value),
-                (
-                    SELECT latest.value
-                    FROM sensor_readings AS latest
-                    WHERE latest.sensor_id = r.sensor_id
-                      AND (latest.captured_at_ms / 3600000) * 3600000 = (r.captured_at_ms / 3600000) * 3600000
-                    ORDER BY latest.captured_at_ms DESC
-                    LIMIT 1
-                ),
-                MAX(r.quality),
-                MAX(r.unit),
-                MAX(r.sensor_name),
-                MAX(r.device_name)
-            FROM sensor_readings AS r
-            GROUP BY (r.captured_at_ms / 3600000) * 3600000, r.sensor_id;
+                b.hour_ms,
+                b.sensor_id,
+                b.total_value,
+                b.sample_count,
+                b.minimum_value,
+                b.maximum_value,
+                latest.value,
+                b.quality,
+                b.unit,
+                b.sensor_name,
+                b.device_name
+            FROM buckets AS b
+            JOIN sensor_readings AS latest
+              ON latest.captured_at_ms = b.max_captured_at_ms
+             AND latest.sensor_id = b.sensor_id;
             """;
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
