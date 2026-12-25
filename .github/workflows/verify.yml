@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   build-test-layout:
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -45,7 +46,7 @@ jobs:
         run: dotnet test HardwareDashboard.sln -c Release --no-build --no-restore
       - name: Run unit tests (Linux headless X11)
         if: ${{ !matrix.run_layout_script }}
-        run: xvfb-run -a dotnet test HardwareDashboard.sln -c Release --no-build --no-restore
+        run: xvfb-run -a dotnet test HardwareDashboard.sln -c Release --no-build --no-restore --blame-hang-timeout 45s --blame-hang-dump-type none
       - name: Run Avalonia layout regression gate (Windows)
         if: matrix.run_layout_script
         shell: pwsh
