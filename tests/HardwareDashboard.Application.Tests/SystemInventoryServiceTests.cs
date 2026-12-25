@@ -94,6 +94,7 @@ public sealed class SystemInventoryServiceTests
     [Fact]
     public async Task RuntimeProbe_ReturnsPortableMinimumWithoutSensitiveIdentifiers()
     {
+        var hasNative = NativeAbiContractTests.EnsureNativeDllForTests();
         ISystemInventoryService service = new SystemInventoryService();
 
         var inventory = await service.CaptureAsync();
@@ -104,7 +105,7 @@ public sealed class SystemInventoryServiceTests
         Assert.All(inventory.FixedDrives, drive => Assert.InRange(drive.AvailableBytes, 0, drive.TotalBytes));
         Assert.All(inventory.ActiveNetworkAdapters, adapter =>
             Assert.Equal(NetworkAdapterState.Up, adapter.State));
-        if (OperatingSystem.IsWindows())
+        if (OperatingSystem.IsWindows() && hasNative)
         {
             Assert.Contains(inventory.DetailedHardware, entry =>
                 entry.Category == HardwareInventoryCategory.Processor);

@@ -17,11 +17,11 @@
 namespace {
 
 #ifdef _WIN32
-constexpr const wchar_t* kShmName = L"Local\\TuringInsight.Ring.v1";
+constexpr const wchar_t* kShmName = L"Local\\TuringInsight.Ring.v2";
 HANDLE g_mapHandle = nullptr;
 bool g_writable = false;
 #else
-constexpr const char* kShmName = "/turing_insight_ring_v1";
+constexpr const char* kShmName = "/turing_insight_ring_v2";
 int g_shmFd = -1;
 bool g_writable = false;
 #endif
@@ -130,8 +130,8 @@ int32_t ShmPublish(const ti_shm_snapshot_t* snapshot) {
         ? static_cast<float>((static_cast<double>(snapshot->sys.mem_used_bytes) /
                               static_cast<double>(snapshot->sys.mem_total_bytes)) * 100.0)
         : 0.0f;
-    pt.disk_pct = 0.0f;
-    pt.cpu_temp_c = 0.0f;
+    pt.disk_pct = snapshot->disk_pct;
+    pt.cpu_temp_c = snapshot->cpu_temp_c;
     pt.gpu_temp_c = static_cast<float>(snapshot->gpu.temp_c);
     g_ring->points[idx] = pt;
     g_ring->write_index = g_ring->write_index + 1u;

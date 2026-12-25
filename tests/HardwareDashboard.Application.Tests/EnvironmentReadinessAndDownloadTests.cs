@@ -193,8 +193,9 @@ public sealed class EnvironmentReadinessAndDownloadTests
                 AgentIsElevated: false,
                 HistoryDatabasePath: Path.Combine(emptyDir, "history.db")));
 
-            Assert.Equal(14, liveReport.Entries.Count);
-            Assert.Equal(14, liveReport.Entries.Select(static e => e.Id).Distinct(StringComparer.Ordinal).Count());
+            var expectedCount = OperatingSystem.IsWindows() ? 14 : 6;
+            Assert.Equal(expectedCount, liveReport.Entries.Count);
+            Assert.Equal(expectedCount, liveReport.Entries.Select(static e => e.Id).Distinct(StringComparer.Ordinal).Count());
             var agent = Assert.Single(liveReport.Entries, static e => e.Id == "companion-agent");
             Assert.Equal(EnvironmentItemHealth.ActionRequired, agent.Health);
         }

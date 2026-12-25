@@ -14,6 +14,10 @@ int32_t SetPowerSchemeMode(int32_t mode);
 int32_t ShmPublish(const ti_shm_snapshot_t* snapshot);
 int32_t ShmReadLatest(ti_shm_snapshot_t* out_snapshot);
 int32_t ShmReadRing(ti_ring_point_t* out_points, int32_t capacity, int32_t* out_count);
+int32_t WmiQueryJson(const char* ns_utf8, const char* wql_utf8, char* out_json, int32_t capacity, int32_t* out_len);
+int32_t WmiClassExists(const char* ns_utf8, const char* class_name_utf8, int32_t* out_exists);
+int32_t LenovoReadSensors(double* out_cpu_temp, double* out_gpu_temp, double* out_cpu_fan, double* out_gpu_fan, int32_t* out_access_denied);
+int32_t LenovoSmartFanMode(int32_t set_mode, int32_t* out_current_mode, int32_t* out_supports_write);
 } // namespace ti_internal
 
 extern "C" {
@@ -79,6 +83,26 @@ TI_API int32_t ti_shm_read_latest(ti_shm_snapshot_t* out_snapshot) {
 
 TI_API int32_t ti_shm_read_ring(ti_ring_point_t* out_points, int32_t capacity, int32_t* out_count) {
     try { return ti_internal::ShmReadRing(out_points, capacity, out_count); }
+    catch (...) { return TI_ERR_INTERNAL; }
+}
+
+TI_API int32_t ti_wmi_query_json(const char* ns_utf8, const char* wql_utf8, char* out_json, int32_t capacity, int32_t* out_len) {
+    try { return ti_internal::WmiQueryJson(ns_utf8, wql_utf8, out_json, capacity, out_len); }
+    catch (...) { return TI_ERR_INTERNAL; }
+}
+
+TI_API int32_t ti_wmi_class_exists(const char* ns_utf8, const char* class_name_utf8, int32_t* out_exists) {
+    try { return ti_internal::WmiClassExists(ns_utf8, class_name_utf8, out_exists); }
+    catch (...) { return TI_ERR_INTERNAL; }
+}
+
+TI_API int32_t ti_lenovo_read_sensors(double* out_cpu_temp, double* out_gpu_temp, double* out_cpu_fan, double* out_gpu_fan, int32_t* out_access_denied) {
+    try { return ti_internal::LenovoReadSensors(out_cpu_temp, out_gpu_temp, out_cpu_fan, out_gpu_fan, out_access_denied); }
+    catch (...) { return TI_ERR_INTERNAL; }
+}
+
+TI_API int32_t ti_lenovo_smart_fan_mode(int32_t set_mode, int32_t* out_current_mode, int32_t* out_supports_write) {
+    try { return ti_internal::LenovoSmartFanMode(set_mode, out_current_mode, out_supports_write); }
     catch (...) { return TI_ERR_INTERNAL; }
 }
 

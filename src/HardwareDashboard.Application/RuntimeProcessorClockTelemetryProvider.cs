@@ -269,7 +269,7 @@ internal sealed class WindowsProcessorClockTelemetryProbe : IProcessorClockTelem
                 return new ProcessorClockProbeResult(null, _initializationDiagnostic);
             }
 
-            var status = NativeMethods.PdhCollectQueryData(_query);
+            var status = PdhNativeMethods.PdhCollectQueryData(_query);
             if (status != ErrorSuccess)
             {
                 return new ProcessorClockProbeResult(null, PdhDiagnostic("PdhCollectQueryData", status));
@@ -282,7 +282,7 @@ internal sealed class WindowsProcessorClockTelemetryProbe : IProcessorClockTelem
                 return new ProcessorClockProbeResult(null, _initializationDiagnostic, packageWatts, coreWatts);
             }
 
-            status = NativeMethods.PdhGetFormattedCounterValue(
+            status = PdhNativeMethods.PdhGetFormattedCounterValue(
                 _performanceCounter,
                 PdhFmtDouble | PdhFmtNoCap100,
                 nint.Zero,
@@ -323,7 +323,7 @@ internal sealed class WindowsProcessorClockTelemetryProbe : IProcessorClockTelem
         {
             if (_query != nint.Zero)
             {
-                _ = NativeMethods.PdhCloseQuery(_query);
+                _ = PdhNativeMethods.PdhCloseQuery(_query);
                 _query = nint.Zero;
                 _performanceCounter = nint.Zero;
                 _perCorePerformanceCounter = nint.Zero;
@@ -336,14 +336,14 @@ internal sealed class WindowsProcessorClockTelemetryProbe : IProcessorClockTelem
 
     private void InitializePdh()
     {
-        var status = NativeMethods.PdhOpenQueryW(null, nint.Zero, out _query);
+        var status = PdhNativeMethods.PdhOpenQueryW(null, nint.Zero, out _query);
         if (status != ErrorSuccess)
         {
             FailPdh("PdhOpenQuery", status);
             return;
         }
 
-        status = NativeMethods.PdhAddEnglishCounterW(
+        status = PdhNativeMethods.PdhAddEnglishCounterW(
             _query,
             @"\Processor Information(_Total)\% Processor Performance",
             nint.Zero,
@@ -354,7 +354,7 @@ internal sealed class WindowsProcessorClockTelemetryProbe : IProcessorClockTelem
             return;
         }
 
-        if (NativeMethods.PdhAddEnglishCounterW(
+        if (PdhNativeMethods.PdhAddEnglishCounterW(
                 _query,
                 @"\Processor Information(*)\% Processor Performance",
                 nint.Zero,
@@ -363,7 +363,7 @@ internal sealed class WindowsProcessorClockTelemetryProbe : IProcessorClockTelem
             _perCorePerformanceCounter = perCoreCounter;
         }
 
-        if (NativeMethods.PdhAddEnglishCounterW(
+        if (PdhNativeMethods.PdhAddEnglishCounterW(
                 _query,
                 @"\Energy Meter(*)\Power",
                 nint.Zero,
@@ -482,7 +482,7 @@ internal sealed class WindowsProcessorClockTelemetryProbe : IProcessorClockTelem
 
         uint bufferSize = 0;
         uint itemCount = 0;
-        var status = NativeMethods.PdhGetFormattedCounterArrayW(
+        var status = PdhNativeMethods.PdhGetFormattedCounterArrayW(
             counter,
             PdhFmtDouble | PdhFmtNoCap100,
             ref bufferSize,
@@ -496,7 +496,7 @@ internal sealed class WindowsProcessorClockTelemetryProbe : IProcessorClockTelem
         var buffer = Marshal.AllocHGlobal(checked((int)bufferSize));
         try
         {
-            status = NativeMethods.PdhGetFormattedCounterArrayW(
+            status = PdhNativeMethods.PdhGetFormattedCounterArrayW(
                 counter,
                 PdhFmtDouble | PdhFmtNoCap100,
                 ref bufferSize,
@@ -507,13 +507,13 @@ internal sealed class WindowsProcessorClockTelemetryProbe : IProcessorClockTelem
                 return list;
             }
 
-            var itemSize = Marshal.SizeOf<NativeMethods.PdhFmtCounterValueItem>();
+            var itemSize = Marshal.SizeOf<PdhNativeMethods.PdhFmtCounterValueItem>();
             for (var index = 0; index < itemCount; index++)
             {
                 var itemAddress = nint.Add(buffer, checked((int)(index * itemSize)));
-                var item = Marshal.PtrToStructure<NativeMethods.PdhFmtCounterValueItem>(itemAddress);
-                if (item.Value.CStatus is not (PdhCstatusValidData or PdhCstatusNewData) ||
-                    !double.IsFinite(item.Value.Value.DoubleValue))
+                var item = Marshal.PtrToStructure<PdhNativeMethods.PdhFmtCounterValueItem>(itemAddress);
+                if (item.FmtValue.CStatus is not (PdhCstatusValidData or PdhCstatusNewData) ||
+                    !double.IsFinite(item.FmtValue.Value.DoubleValue))
                 {
                     continue;
                 }
@@ -521,7 +521,7 @@ internal sealed class WindowsProcessorClockTelemetryProbe : IProcessorClockTelem
                 var name = Marshal.PtrToStringUni(item.Name);
                 if (!string.IsNullOrWhiteSpace(name))
                 {
-                    list.Add((name.Trim(), item.Value.Value.DoubleValue));
+                    list.Add((name.Trim(), item.FmtValue.Value.DoubleValue));
                 }
             }
         }
@@ -538,7 +538,7 @@ internal sealed class WindowsProcessorClockTelemetryProbe : IProcessorClockTelem
         _initializationDiagnostic = PdhDiagnostic(api, status);
         if (_query != nint.Zero)
         {
-            _ = NativeMethods.PdhCloseQuery(_query);
+            _ = PdhNativeMethods.PdhCloseQuery(_query);
         }
 
         _query = nint.Zero;
@@ -605,27 +605,6 @@ internal sealed class WindowsProcessorClockTelemetryProbe : IProcessorClockTelem
 
     private static class NativeMethods
     {
-        [StructLayout(LayoutKind.Explicit)]
-        internal struct PdhValueUnion
-        {
-            [FieldOffset(0)]
-            public double DoubleValue;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        internal struct PdhFmtCounterValue
-        {
-            public uint CStatus;
-            public PdhValueUnion Value;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        internal struct PdhFmtCounterValueItem
-        {
-            public nint Name;
-            public PdhFmtCounterValue Value;
-        }
-
         [StructLayout(LayoutKind.Sequential)]
         internal struct ProcessorPowerInformation
         {
@@ -636,37 +615,6 @@ internal sealed class WindowsProcessorClockTelemetryProbe : IProcessorClockTelem
             public uint MaxIdleState;
             public uint CurrentIdleState;
         }
-
-        [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
-        internal static extern uint PdhOpenQueryW(string? dataSource, nint userData, out nint query);
-
-        [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
-        internal static extern uint PdhAddEnglishCounterW(
-            nint query,
-            string fullCounterPath,
-            nint userData,
-            out nint counter);
-
-        [DllImport("pdh.dll")]
-        internal static extern uint PdhCollectQueryData(nint query);
-
-        [DllImport("pdh.dll")]
-        internal static extern uint PdhGetFormattedCounterValue(
-            nint counter,
-            uint format,
-            nint counterType,
-            out PdhFmtCounterValue value);
-
-        [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
-        internal static extern uint PdhGetFormattedCounterArrayW(
-            nint counter,
-            uint format,
-            ref uint bufferSize,
-            ref uint itemCount,
-            nint itemBuffer);
-
-        [DllImport("pdh.dll")]
-        internal static extern uint PdhCloseQuery(nint query);
 
         [DllImport("powrprof.dll")]
         internal static extern uint CallNtPowerInformation(

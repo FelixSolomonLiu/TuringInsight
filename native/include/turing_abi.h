@@ -17,7 +17,7 @@
 extern "C" {
 #endif
 
-#define TI_ABI_VERSION   1u
+#define TI_ABI_VERSION   2u
 #define TI_SHM_MAGIC     0x54495247u /* "TIRG" */
 #define TI_RING_CAPACITY 3600u       /* 30 minutes at 0.5s cadence */
 
@@ -32,6 +32,35 @@ extern "C" {
 #define TI_POWER_QUIET       0
 #define TI_POWER_BALANCED    1
 #define TI_POWER_PERFORMANCE 2
+
+#define TI_HUD_LAYOUT_HORIZONTAL 0u
+#define TI_HUD_LAYOUT_VERTICAL   1u
+#define TI_HUD_LAYOUT_DIAGNOSTIC 2u
+
+#define TI_HUD_SIZE_SMALL        0u
+#define TI_HUD_SIZE_STANDARD     1u
+#define TI_HUD_SIZE_LARGE        2u
+
+#define TI_HUD_ANCHOR_TOP_LEFT   0u
+#define TI_HUD_ANCHOR_TOP_CENTER 1u
+#define TI_HUD_ANCHOR_TOP_RIGHT  2u
+
+#define TI_HUD_FLAG_FPS          (1u << 0)
+#define TI_HUD_FLAG_ONE_PCT_LOW  (1u << 1)
+#define TI_HUD_FLAG_FRAME_TIME   (1u << 2)
+#define TI_HUD_FLAG_CLOCK        (1u << 3)
+#define TI_HUD_FLAG_CPU          (1u << 4)
+#define TI_HUD_FLAG_GPU          (1u << 5)
+#define TI_HUD_FLAG_MEM          (1u << 6)
+#define TI_HUD_FLAG_POWER        (1u << 7)
+#define TI_HUD_FLAG_FANS         (1u << 8)
+#define TI_HUD_FLAG_VRAM         (1u << 9)
+#define TI_HUD_FLAG_UTIL         (1u << 10)
+#define TI_HUD_FLAG_TEMP         (1u << 11)
+#define TI_HUD_FLAG_FREQ         (1u << 12)
+#define TI_HUD_FLAG_MEM_DETAILS  (1u << 13)
+#define TI_HUD_FLAG_MEM_RATE     (1u << 14)
+#define TI_HUD_FLAG_AUTO_ADJUST  (1u << 15)
 
 #pragma pack(push, 8)
 
@@ -137,16 +166,34 @@ typedef struct ti_shm_snapshot_t {
     float one_pct_low;
     float frame_time_ms;
     uint32_t hud_visible;
-    uint32_t hud_layout;       /* 0=Horizontal, 1=Compact */
+    uint32_t hud_layout;       /* 0=Horizontal, 1=Vertical, 2=Diagnostic */
     uint32_t hud_opacity_pct;
     int32_t hud_pos_x;
     int32_t hud_pos_y;
+    uint32_t hud_size;         /* 0=Small, 1=Standard, 2=Large */
+    uint32_t hud_anchor;       /* 0=TopLeft, 1=TopCenter, 2=TopRight */
+    uint32_t hud_flags;        /* TI_HUD_FLAG_* bitmask */
+    float p99_frame_time_ms;
+    float point_one_pct_low;
+    float cpu_temp_c;
+    float cpu_clock_mhz;
+    float cpu_power_w;
+    float cpu_fan_rpm;
+    float gpu_clock_mhz;
+    float gpu_fan_rpm;
+    float mem_data_rate_mts;
+    float disk_pct;
+    int32_t target_left;
+    int32_t target_top;
+    int32_t target_width;
+    int32_t target_height;
     uint32_t reserved0;
     ti_system_sample_t sys;
     ti_gpu_sample_t gpu;
     ti_disk_smart_t top_disk;
     char cpu_temp_label[32];
     char hud_game_name[64];
+    char hud_state[24];
 } ti_shm_snapshot_t;
 
 typedef struct ti_shm_ring_t {
@@ -169,7 +216,7 @@ static_assert(sizeof(ti_dimm_info_t) == 144, "ti_dimm_info_t ABI size mismatch")
 static_assert(sizeof(ti_disk_smart_t) == 104, "ti_disk_smart_t ABI size mismatch");
 static_assert(sizeof(ti_gpu_sample_t) == 200, "ti_gpu_sample_t ABI size mismatch");
 static_assert(sizeof(ti_ring_point_t) == 32, "ti_ring_point_t ABI size mismatch");
-static_assert(sizeof(ti_shm_snapshot_t) == 568, "ti_shm_snapshot_t ABI size mismatch");
+static_assert(sizeof(ti_shm_snapshot_t) == 656, "ti_shm_snapshot_t ABI size mismatch");
 #endif
 
 TI_API uint32_t ti_get_abi_version(void);
@@ -185,6 +232,10 @@ TI_API int32_t ti_set_power_scheme_mode(int32_t mode);
 TI_API int32_t ti_shm_publish(const ti_shm_snapshot_t* snapshot);
 TI_API int32_t ti_shm_read_latest(ti_shm_snapshot_t* out_snapshot);
 TI_API int32_t ti_shm_read_ring(ti_ring_point_t* out_points, int32_t capacity, int32_t* out_count);
+TI_API int32_t ti_wmi_query_json(const char* ns_utf8, const char* wql_utf8, char* out_json, int32_t capacity, int32_t* out_len);
+TI_API int32_t ti_wmi_class_exists(const char* ns_utf8, const char* class_name_utf8, int32_t* out_exists);
+TI_API int32_t ti_lenovo_read_sensors(double* out_cpu_temp, double* out_gpu_temp, double* out_cpu_fan, double* out_gpu_fan, int32_t* out_access_denied);
+TI_API int32_t ti_lenovo_smart_fan_mode(int32_t set_mode, int32_t* out_current_mode, int32_t* out_supports_write);
 
 #ifdef __cplusplus
 }

@@ -131,7 +131,7 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
 
             if (_query != nint.Zero)
             {
-                var collectStatus = NativeMethods.PdhCollectQueryData(_query);
+                var collectStatus = PdhNativeMethods.PdhCollectQueryData(_query);
                 if (collectStatus == ErrorSuccess)
                 {
                     var utilizationRead = ReadFormattedArray(_utilizationCounter);
@@ -200,6 +200,28 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
                 _nvmlProbe ??= new NvmlGpuTelemetryProbe();
                 supplemental = _nvmlProbe.Capture();
             }
+            else if (Native.TuringNativeInterop.TryReadGpus(8) is { Length: > 0 } nativeGpus)
+            {
+                var amd = nativeGpus.FirstOrDefault(static g => g.VendorId is 0x1002 or 0x1022);
+                if (amd.VendorId != 0)
+                {
+                    supplemental = new GpuSupplementalTelemetry(
+                        double.IsFinite(amd.TempC) ? amd.TempC : null,
+                        double.IsFinite(amd.PowerW) ? amd.PowerW : null,
+                        double.IsFinite(amd.CoreMhz) ? amd.CoreMhz : null,
+                        double.IsFinite(amd.FanDutyPct) ? amd.FanDutyPct : null,
+                        double.IsFinite(amd.FanRpm) ? amd.FanRpm : null,
+                        Source: amd.GetBackend(),
+                        MemoryClockMegahertz: double.IsFinite(amd.MemMhz) ? amd.MemMhz : null,
+                        PowerLimitWatts: double.IsFinite(amd.PowerLimitW) ? amd.PowerLimitW : null,
+                        HotSpotTemperatureCelsius: double.IsFinite(amd.HotspotC) ? amd.HotspotC : null,
+                        CoreVoltageVolts: double.IsFinite(amd.VoltageV) ? amd.VoltageV : null,
+                        NvmlTotalMemoryBytes: double.IsFinite(amd.VramTotalMib) && amd.VramTotalMib > 0 ? (ulong)(amd.VramTotalMib * 1024d * 1024d) : null,
+                        NvmlUsedMemoryBytes: double.IsFinite(amd.VramUsedMib) && amd.VramUsedMib >= 0 ? (ulong)(amd.VramUsedMib * 1024d * 1024d) : null,
+                        NvmlGpuUtilizationPercent: double.IsFinite(amd.UtilPct) ? amd.UtilPct : null,
+                        AdapterName: amd.GetName());
+                }
+            }
 
             return new GpuTelemetryProbeResult(adapters, inventory.Diagnostic, supplemental);
         }
@@ -216,7 +238,7 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
         {
             if (_query != nint.Zero)
             {
-                _ = NativeMethods.PdhCloseQuery(_query);
+                _ = PdhNativeMethods.PdhCloseQuery(_query);
                 _query = nint.Zero;
                 _utilizationCounter = nint.Zero;
                 _dedicatedUsageCounter = nint.Zero;
@@ -232,7 +254,7 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
 
     private void InitializePdhQuery()
     {
-        var status = NativeMethods.PdhOpenQueryW(null, nint.Zero, out _query);
+        var status = PdhNativeMethods.PdhOpenQueryW(null, nint.Zero, out _query);
         if (status != ErrorSuccess)
         {
             _initializationDiagnostic = PdhDiagnostic("PdhOpenQuery", status);
@@ -240,7 +262,7 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
             return;
         }
 
-        status = NativeMethods.PdhAddEnglishCounterW(
+        status = PdhNativeMethods.PdhAddEnglishCounterW(
             _query,
             UtilizationCounterPath,
             nint.Zero,
@@ -251,7 +273,7 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
             return;
         }
 
-        status = NativeMethods.PdhAddEnglishCounterW(
+        status = PdhNativeMethods.PdhAddEnglishCounterW(
             _query,
             DedicatedUsageCounterPath,
             nint.Zero,
@@ -263,7 +285,7 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
         }
 
         // Optional shared GPU memory counter; non-fatal if absent on older drivers.
-        if (NativeMethods.PdhAddEnglishCounterW(
+        if (PdhNativeMethods.PdhAddEnglishCounterW(
                 _query,
                 SharedUsageCounterPath,
                 nint.Zero,
@@ -278,7 +300,7 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
         _initializationDiagnostic = PdhDiagnostic(api, status);
         if (_query != nint.Zero)
         {
-            _ = NativeMethods.PdhCloseQuery(_query);
+            _ = PdhNativeMethods.PdhCloseQuery(_query);
         }
 
         _query = nint.Zero;
@@ -296,7 +318,7 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
 
         uint bufferSize = 0;
         uint itemCount = 0;
-        var status = NativeMethods.PdhGetFormattedCounterArrayW(
+        var status = PdhNativeMethods.PdhGetFormattedCounterArrayW(
             counter,
             PdhFmtDouble | PdhFmtNoCap100,
             ref bufferSize,
@@ -310,7 +332,7 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
         var buffer = Marshal.AllocHGlobal(checked((int)bufferSize));
         try
         {
-            status = NativeMethods.PdhGetFormattedCounterArrayW(
+            status = PdhNativeMethods.PdhGetFormattedCounterArrayW(
                 counter,
                 PdhFmtDouble | PdhFmtNoCap100,
                 ref bufferSize,
@@ -321,15 +343,15 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
                 return new([], PdhDiagnostic("PdhGetFormattedCounterArray(data)", status));
             }
 
-            var itemSize = Marshal.SizeOf<NativeMethods.PdhFmtCounterValueItem>();
+            var itemSize = Marshal.SizeOf<PdhNativeMethods.PdhFmtCounterValueItem>();
             var values = new List<GpuCounterValue>(checked((int)itemCount));
             for (var index = 0; index < itemCount; index++)
             {
                 var itemAddress = nint.Add(buffer, checked((int)(index * itemSize)));
-                var item = Marshal.PtrToStructure<NativeMethods.PdhFmtCounterValueItem>(itemAddress);
-                if (item.Value.CStatus is not (PdhCstatusValidData or PdhCstatusNewData) ||
-                    !double.IsFinite(item.Value.Value.DoubleValue) ||
-                    item.Value.Value.DoubleValue < 0)
+                var item = Marshal.PtrToStructure<PdhNativeMethods.PdhFmtCounterValueItem>(itemAddress);
+                if (item.FmtValue.CStatus is not (PdhCstatusValidData or PdhCstatusNewData) ||
+                    !double.IsFinite(item.FmtValue.Value.DoubleValue) ||
+                    item.FmtValue.Value.DoubleValue < 0)
                 {
                     continue;
                 }
@@ -337,7 +359,7 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
                 var name = Marshal.PtrToStringUni(item.Name);
                 if (!string.IsNullOrWhiteSpace(name))
                 {
-                    values.Add(new GpuCounterValue(name, item.Value.Value.DoubleValue));
+                    values.Add(new GpuCounterValue(name, item.FmtValue.Value.DoubleValue));
                 }
             }
 
@@ -510,27 +532,6 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
             public uint Flags;
         }
 
-        [StructLayout(LayoutKind.Explicit)]
-        internal struct PdhValueUnion
-        {
-            [FieldOffset(0)]
-            public double DoubleValue;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        internal struct PdhFmtCounterValue
-        {
-            public uint CStatus;
-            public PdhValueUnion Value;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        internal struct PdhFmtCounterValueItem
-        {
-            public nint Name;
-            public PdhFmtCounterValue Value;
-        }
-
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         internal delegate int EnumAdapters1Delegate(nint factory, uint adapterIndex, out nint adapter);
 
@@ -539,33 +540,6 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
 
         [DllImport("dxgi.dll")]
         internal static extern int CreateDXGIFactory1(ref Guid interfaceId, out nint factory);
-
-        [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
-        internal static extern uint PdhOpenQueryW(
-            string? dataSource,
-            nint userData,
-            out nint query);
-
-        [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
-        internal static extern uint PdhAddEnglishCounterW(
-            nint query,
-            string fullCounterPath,
-            nint userData,
-            out nint counter);
-
-        [DllImport("pdh.dll")]
-        internal static extern uint PdhCollectQueryData(nint query);
-
-        [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
-        internal static extern uint PdhGetFormattedCounterArrayW(
-            nint counter,
-            uint format,
-            ref uint bufferSize,
-            ref uint itemCount,
-            nint itemBuffer);
-
-        [DllImport("pdh.dll")]
-        internal static extern uint PdhCloseQuery(nint query);
     }
 }
 

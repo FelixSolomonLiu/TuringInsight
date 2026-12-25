@@ -325,6 +325,33 @@ public sealed class TelemetryHistoryStoreTests
         }
     }
 
+    [Fact]
+    public async Task UpdateRetentionAndCompact_WorkWithIncrementalAutoVacuum()
+    {
+        var path = TemporaryFilePath();
+        try
+        {
+            var store = new TelemetryHistoryStore(path, writeInterval: TimeSpan.Zero);
+            Assert.Equal(TimeSpan.FromDays(30), store.Retention);
+
+            store.UpdateRetention(TimeSpan.FromDays(7));
+            Assert.Equal(TimeSpan.FromDays(7), store.Retention);
+            Assert.Throws<ArgumentOutOfRangeException>(() => store.UpdateRetention(TimeSpan.Zero));
+
+            await store.AppendSnapshotAsync(CreateSnapshot(FixedNow.AddDays(-20), 42));
+            await store.AppendSnapshotAsync(CreateSnapshot(FixedNow, 64));
+
+            var compactResult = await store.CompactAsync();
+            Assert.True(compactResult.Healthy, compactResult.Diagnostic);
+            Assert.Contains("Compacted:", compactResult.Diagnostic, StringComparison.Ordinal);
+            Assert.Contains("MiB", compactResult.Diagnostic, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteTemporaryDirectory(path);
+        }
+    }
+
     private static HardwareSnapshot CreateSnapshot(
         DateTimeOffset capturedAt,
         double value,

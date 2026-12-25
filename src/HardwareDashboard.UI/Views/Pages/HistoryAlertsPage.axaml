@@ -204,8 +204,15 @@
                     <WrapPanel>
                         <Button Classes="profile" Command="{Binding ExportHistoryCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconExport}" /><TextBlock Text="{Binding Text[CsvButton]}" /></StackPanel></Button>
                         <Button Classes="profile" Command="{Binding ExportPersistentHistoryRangeCommand}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconExport}" /><TextBlock Text="{Binding Text[PersistentHistoryExport]}" /></StackPanel></Button>
+                        <Button Classes="profile" Command="{Binding CompactHistoryDatabaseCommand}" IsEnabled="{Binding IsHistoryMaintenanceAvailable}" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconDatabase}" /><TextBlock Text="{Binding Text[HistoryCompactDb]}" /></StackPanel></Button>
                         <Button Classes="profile" Click="OnOpenReplayClick" Margin="0,0,7,4"><StackPanel Orientation="Horizontal" Spacing="5"><Path Classes="btn-icon" Data="{StaticResource IconFolderOpen}" /><TextBlock Text="{Binding Text[HistoryReplayOpen]}" /></StackPanel></Button>
                     </WrapPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Text[HistoryRetentionLabel]}" Classes="muted" FontSize="{StaticResource TypeMetadataSize}" VerticalAlignment="Center" />
+                        <Button Content="7D" Classes="profile" Classes.active="{Binding IsHistoryRetention7Days}" Command="{Binding SelectHistoryRetentionDaysCommand}" CommandParameter="7" />
+                        <Button Content="14D" Classes="profile" Classes.active="{Binding IsHistoryRetention14Days}" Command="{Binding SelectHistoryRetentionDaysCommand}" CommandParameter="14" />
+                        <Button Content="30D" Classes="profile" Classes.active="{Binding IsHistoryRetention30Days}" Command="{Binding SelectHistoryRetentionDaysCommand}" CommandParameter="30" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
 

@@ -26,6 +26,8 @@
 | xunit.runner.visualstudio | 3.1.4 | 测试适配器 | Apache-2.0 | 仅开发/测试 |
 | WiX Toolset | 4.0.6 | 生成 Windows Installer MSI | Microsoft Reciprocal License (MS-RL) | 仅构建/验证工具；固定安装在 `work/wix`，不随应用、MSI 或便携包分发 |
 | PresentMon Console | 2.6.0 | Windows 游戏逐帧 ETW 采集，用于真实 FPS、帧时间与 1% Low | MIT | 随 Windows 便携包分发固定的官方 x64 单文件；SHA-256 `B2A706BC6AD475749E3B7E3409263AA1E6906D45BDCF993F6DBC0F660188F1AF`；只读取帧事件，不注入游戏，不启用上游注入实验功能；许可证见 `LICENSES/PresentMon-MIT.txt` |
+| Intel Graphics Control Library (IGCL) 头文件 | `native/third_party/igcl/igcl_api.h` | Windows Intel Arc / Xe 原生只读 GPU 遥测 ABI 声明 | MIT | 仅编译期头文件，运行时动态加载系统已有 `ControlLib.dll`，不静态链接或分发厂商 DLL；许可证见 `native/third_party/igcl/LICENSE` |
+| AMD ADLX SDK 头文件 | `v2.0.0.125` (`native/third_party/adlx/`) | Windows AMD Radeon 原生只读 GPU 遥测 ABI 声明 | MIT | 仅编译期头文件，运行时动态加载系统已有 `amdadlx64.dll`（失败时回退至 `atiadlxx.dll` ADL2），不静态链接或分发厂商 DLL；许可证见 `native/third_party/adlx/LICENSE` |
 
 “预期许可证”必须由自动生成的依赖清单复核，不能作为发行审核的唯一依据。
 

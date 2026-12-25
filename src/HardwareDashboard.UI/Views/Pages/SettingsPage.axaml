@@ -1,7 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="using:HardwareDashboard.UI.Controls"
-             xmlns:overlay="clr-namespace:HardwareDashboard.Overlay.Controls;assembly=TuringInsight.Overlay"
+             xmlns:overlay="clr-namespace:HardwareDashboard.Overlay.Controls;assembly=TuringInsight"
              xmlns:vm="using:HardwareDashboard.UI.ViewModels"
              x:Class="HardwareDashboard.UI.Views.Pages.SettingsPage"
              x:DataType="vm:MainViewModel">
@@ -228,6 +228,7 @@
                             <TextBlock Grid.Column="1" Text="{Binding Text[QuickOverviewTitle]}" FontSize="27" FontWeight="SemiBold" TextWrapping="Wrap" />
                         </Grid>
                         <TextBlock Text="{Binding Text[QuickOverviewDescription]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Text[QuickOverviewDiscoverabilityHint]}" Classes="muted" FontSize="{StaticResource TypeMetadataSize}" Opacity="0.88" TextWrapping="Wrap" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                         <TextBlock Text="{Binding QuickOverviewShortcutDisplayText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" />
@@ -415,23 +416,19 @@
                 <StackPanel Spacing="8">
                     <TextBlock Text="{Binding Text[GameHudSectionLaunch]}" Classes="preference-section"/>
                     <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1"><controls:SettingsRowPanel StackDescription="True" Classes="preference-row">
-                        <TextBlock Text="{Binding Text[GameHudEnable]}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Text[GameHudModeLabel]}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
                         <StackPanel Grid.Column="1" Spacing="3">
-                            <TextBlock Text="{Binding Text[GameHudEnableDescription]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Text[GameHudModeDescription]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding GameHudRuntimeStatusText}" Classes="mono" FontSize="{StaticResource TypeBodySize}" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" />
                         </StackPanel>
                         <WrapPanel Grid.Column="2">
-                            <Button Content="{Binding Text[GameHudShowNow]}" Classes="profile" Classes.active="{Binding GameHudEnabled}" Command="{Binding ShowGameHudCommand}" Margin="0,0,7,4" />
-                            <Button Content="{Binding Text[GameHudHideNow]}" Classes="profile" Classes.active="{Binding IsGameHudManuallyHidden}" Command="{Binding HideGameHudCommand}" Margin="0,0,7,4" />
+                            <Button Content="{Binding Text[GameHudModeOff]}" Classes="profile" Classes.active="{Binding IsGameHudModeOff}" Command="{Binding SelectGameHudModeCommand}" CommandParameter="Off" Margin="0,0,7,4" />
+                            <Button Content="{Binding Text[GameHudModeAutoGame]}" Classes="profile" Classes.active="{Binding IsGameHudModeAutoGame}" Command="{Binding SelectGameHudModeCommand}" CommandParameter="AutoGame" Margin="0,0,7,4" />
+                            <Button Content="{Binding Text[GameHudModeAlwaysOn]}" Classes="profile" Classes.active="{Binding IsGameHudModeAlwaysOn}" Command="{Binding SelectGameHudModeCommand}" CommandParameter="AlwaysOn" Margin="0,0,10,4" />
                             <Button Content="{Binding Text[GameHudPreview]}" Classes="profile" Command="{Binding PreviewGameHudCommand}" Margin="0,0,7,4" />
                             <Button Content="{Binding Text[GameHudGrantAccess]}" ToolTip.Tip="{Binding Text[GameHudGrantAccessTip]}" Classes="profile" Command="{Binding RequestPresentMonAccessCommand}" Margin="0,0,7,4" />
                             <Button Content="{Binding Text[OpenEnvironmentCheck]}" Classes="profile" Command="{Binding OpenEnvironmentSettingsCommand}" Margin="0,0,7,4" />
                         </WrapPanel>
-                    </controls:SettingsRowPanel></Border>
-                    <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1"><controls:SettingsRowPanel StackDescription="True" Classes="preference-row">
-                        <TextBlock Text="{Binding Text[GameHudAutoStart]}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                        <TextBlock Grid.Column="1" Text="{Binding Text[GameHudAutoStartDescription]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
-                        <ToggleSwitch Grid.Column="2" IsChecked="{Binding GameHudAutoStartWithGame, Mode=OneWay}" Command="{Binding ToggleGameHudAutoStartCommand}" OnContent="" OffContent="" AutomationProperties.Name="{Binding Text[GameHudAutoStart]}" />
                     </controls:SettingsRowPanel></Border>
                     <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1"><controls:SettingsRowPanel StackDescription="True" Classes="preference-row">
                         <TextBlock Text="{Binding Text[GameHudProcessFilters]}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
@@ -754,6 +751,13 @@
                                     <TextBlock Text="{Binding Text[SettingsOpenGitHub]}" />
                                 </StackPanel>
                             </Button>
+                            <Button Classes="settings-select" Command="{Binding CheckForUpdatesCommand}" IsEnabled="{Binding !IsCheckingForUpdates}" MinWidth="136">
+                                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                    <Path Width="12" Height="12" Stretch="Uniform" Fill="{DynamicResource AccentBrush}" Data="{StaticResource IconRefresh}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Text[AboutCheckUpdates]}" />
+                                </StackPanel>
+                            </Button>
+                            <TextBlock Text="{Binding UpdateCheckStatusText}" IsVisible="{Binding HasUpdateCheckStatus}" Classes="mono muted" FontSize="{StaticResource TypeMetadataSize}" MaxWidth="180" TextWrapping="Wrap" />
                         </StackPanel>
                     </Grid>
                 </Border>

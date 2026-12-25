@@ -44,7 +44,7 @@ internal static class ResourceMemoryAudit
         using var before = Process.GetCurrentProcess();
         var initial = before.PrivateMemorySize64;
         var typography = (ResourceDictionary)AvaloniaXamlLoader.Load(
-            new Uri("avares://TuringInsight.Overlay/Styles/Typography.axaml"));
+            new Uri("avares://TuringInsight/Styles/Typography.axaml"));
         var family = (FontFamily)typography["MetricFontFamily"]!;
         foreach (var weight in new[] { FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold })
         {

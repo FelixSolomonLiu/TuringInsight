@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using System.Globalization;
-using System.Management;
-using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
 using HardwareDashboard.Domain;
 
 namespace HardwareDashboard.Application;
@@ -173,10 +169,7 @@ internal sealed record LenovoLegionTelemetryProbeResult(
 
 internal sealed class WindowsLenovoLegionTelemetryProbe : ILenovoLegionTelemetryProbe
 {
-    private const string ScopePath = @"root\WMI";
     private const string ClassName = "LENOVO_FAN_METHOD";
-    private const string FanGetter = "Fan_GetCurrentFanSpeed";
-    private const string TemperatureGetter = "Fan_GetCurrentSensorTemperature";
     private static int _classNotPresent;
 
     public LenovoLegionTelemetryProbeResult Capture()
@@ -193,115 +186,30 @@ internal sealed class WindowsLenovoLegionTelemetryProbe : ILenovoLegionTelemetry
                 $"{ClassName} is not present on this firmware.");
         }
 
-        try
-        {
-            var scope = new ManagementScope(ScopePath);
-            scope.Connect();
-            using var searcher = new ManagementObjectSearcher(
-                scope,
-                new ObjectQuery($"SELECT * FROM {ClassName}"));
-            using var instances = searcher.Get();
-            using var instance = instances.Cast<ManagementObject>().FirstOrDefault();
-            if (instance is null)
-            {
-                return LenovoLegionTelemetryProbeResult.Unavailable(
-                    $"{ClassName} is not present on this firmware.");
-            }
-
-            // Strict getter-only whitelist. FanID 0/1 and SensorID 3/4 are the
-            // firmware-defined CPU/GPU channels used by Lenovo Legion systems.
-            var cpuTemperature = InvokeGetter(instance, TemperatureGetter, "SensorID", (byte)3);
-            var gpuTemperature = InvokeGetter(instance, TemperatureGetter, "SensorID", (byte)4);
-            var cpuFan = InvokeGetter(instance, FanGetter, "FanID", (byte)0);
-            var gpuFan = InvokeGetter(instance, FanGetter, "FanID", (byte)1);
-
-            var values = new[] { cpuTemperature, gpuTemperature, cpuFan, gpuFan };
-            var diagnostics = values
-                .Select(static value => value.Diagnostic)
-                .Where(static value => !string.IsNullOrWhiteSpace(value))
-                .Cast<string>()
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
-            return new LenovoLegionTelemetryProbeResult(
-                NormalizeTemperature(cpuTemperature.Value),
-                NormalizeTemperature(gpuTemperature.Value),
-                NormalizeFan(cpuFan.Value),
-                NormalizeFan(gpuFan.Value),
-                diagnostics.Length == 0
-                    ? "Lenovo firmware getters; read-only elevated Agent."
-                    : string.Join("; ", diagnostics));
-        }
-        catch (UnauthorizedAccessException)
+        var rc = Native.TuringNativeInterop.LenovoReadSensors(
+            out var cpuTemp,
+            out var gpuTemp,
+            out var cpuFan,
+            out var gpuFan,
+            out var accessDenied);
+        if (accessDenied)
         {
             return LenovoLegionTelemetryProbeResult.Unavailable(RuntimeLenovoLegionTelemetryProvider.FirmwareAccessDeniedDiagnostic);
         }
-        catch (ManagementException exception)
-        {
-            if (exception.ErrorCode is ManagementStatus.InvalidClass or ManagementStatus.InvalidNamespace)
-            {
-                // Avoid throwing ManagementException every second on non-Lenovo motherboards.
-                Volatile.Write(ref _classNotPresent, 1);
-                return LenovoLegionTelemetryProbeResult.Unavailable(
-                    $"{ClassName} is not present on this firmware.");
-            }
 
-            var detail = exception.ErrorCode == ManagementStatus.AccessDenied
-                ? RuntimeLenovoLegionTelemetryProvider.FirmwareAccessDeniedDiagnostic
-                : $"Lenovo firmware WMI query failed ({exception.ErrorCode}).";
-            return LenovoLegionTelemetryProbeResult.Unavailable(detail);
-        }
-        catch (Exception exception) when (exception is InvalidOperationException
-            or COMException
-            or FormatException
-            or OverflowException)
+        if (rc != Native.TiNativeConstants.Ok)
         {
+            Volatile.Write(ref _classNotPresent, 1);
             return LenovoLegionTelemetryProbeResult.Unavailable(
-                $"Lenovo firmware WMI query failed ({exception.GetType().Name}).");
+                $"{ClassName} is not present on this firmware.");
         }
-    }
 
-    [SupportedOSPlatform("windows")]
-    private static GetterResult InvokeGetter(
-        ManagementObject instance,
-        string methodName,
-        string inputName,
-        byte inputValue)
-    {
-        try
-        {
-            using var input = instance.GetMethodParameters(methodName);
-            input[inputName] = inputValue;
-            using var output = instance.InvokeMethod(methodName, input, null);
-            if (output is null)
-            {
-                return new GetterResult(null, $"{methodName} returned no output.");
-            }
-
-            foreach (PropertyData property in output.Properties)
-            {
-                if (string.Equals(property.Name, "ReturnValue", StringComparison.OrdinalIgnoreCase) ||
-                    property.Value is null)
-                {
-                    continue;
-                }
-
-                if (double.TryParse(
-                        Convert.ToString(property.Value, CultureInfo.InvariantCulture),
-                        NumberStyles.Float,
-                        CultureInfo.InvariantCulture,
-                        out var value) &&
-                    double.IsFinite(value))
-                {
-                    return new GetterResult(value);
-                }
-            }
-
-            return new GetterResult(null, $"{methodName} returned no numeric sensor value.");
-        }
-        catch (ManagementException exception)
-        {
-            return new GetterResult(null, $"{methodName} failed ({exception.ErrorCode}).");
-        }
+        return new LenovoLegionTelemetryProbeResult(
+            NormalizeTemperature(cpuTemp),
+            NormalizeTemperature(gpuTemp),
+            NormalizeFan(cpuFan),
+            NormalizeFan(gpuFan),
+            "Lenovo firmware getters (native COM); read-only elevated Agent.");
     }
 
     private static double? NormalizeTemperature(double? value) =>
@@ -309,6 +217,4 @@ internal sealed class WindowsLenovoLegionTelemetryProbe : ILenovoLegionTelemetry
 
     private static double? NormalizeFan(double? value) =>
         value is >= 0 and <= 50_000 ? value : null;
-
-    private readonly record struct GetterResult(double? Value, string? Diagnostic = null);
 }

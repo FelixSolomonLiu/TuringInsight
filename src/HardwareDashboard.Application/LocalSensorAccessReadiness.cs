@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Runtime.CompilerServices;
 using LibreHardwareMonitor.PawnIo;
 
 namespace HardwareDashboard.Application;
@@ -30,7 +31,7 @@ public static class LocalSensorAccessReadinessProbe
 
         try
         {
-            if (PawnIo.IsInstalled)
+            if (IsPawnIoInstalledWindows())
             {
                 return new LocalSensorAccessReadiness(
                     true,
@@ -57,4 +58,7 @@ public static class LocalSensorAccessReadinessProbe
                 $"The optional hardware-access driver could not be checked ({exception.GetType().Name}).");
         }
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool IsPawnIoInstalledWindows() => PawnIo.IsInstalled;
 }

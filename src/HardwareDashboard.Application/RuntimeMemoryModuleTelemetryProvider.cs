@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Globalization;
-using System.Management;
 using HardwareDashboard.Domain;
 
 namespace HardwareDashboard.Application;
@@ -164,28 +163,28 @@ internal sealed class WindowsMemoryModuleTelemetryProbe : IMemoryModuleTelemetry
             }
         }
 
-        using var searcher = new ManagementObjectSearcher(
-            "root\\CIMV2",
+        var (wmiStatus, wmiRows) = Native.NativeWmiClient.Query(
+            @"root\CIMV2",
             "SELECT ConfiguredClockSpeed, Speed FROM Win32_PhysicalMemory");
-        using var modules = searcher.Get();
-        var rates = new List<double>();
-        foreach (ManagementObject module in modules)
+        if (wmiStatus != Native.TiNativeConstants.Ok)
         {
-            using (module)
-            {
-                var raw = module["ConfiguredClockSpeed"] ?? module["Speed"];
-                if (raw is null || !double.TryParse(
-                        Convert.ToString(raw, CultureInfo.InvariantCulture),
-                        NumberStyles.Float,
-                        CultureInfo.InvariantCulture,
-                        out var rate) ||
-                    !double.IsFinite(rate) || rate is <= 0 or > 100_000)
-                {
-                    continue;
-                }
+            return new MemoryModuleProbeResult(
+                null,
+                0,
+                false,
+                "Neither native SMBIOS nor Win32_PhysicalMemory exposed DRAM rates.");
+        }
 
-                rates.Add(rate);
+        var rates = new List<double>();
+        foreach (var module in wmiRows)
+        {
+            var rate = module.GetDouble("ConfiguredClockSpeed") ?? module.GetDouble("Speed");
+            if (!rate.HasValue || !double.IsFinite(rate.Value) || rate.Value is <= 0 or > 100_000)
+            {
+                continue;
             }
+
+            rates.Add(rate.Value);
         }
 
         if (rates.Count == 0)

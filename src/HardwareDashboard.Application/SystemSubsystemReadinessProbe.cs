@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Globalization;
-using System.Management;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
@@ -95,7 +94,7 @@ public static class SystemSubsystemReadinessProbe
         nint query = nint.Zero;
         try
         {
-            var openStatus = NativeMethods.PdhOpenQueryW(null, nint.Zero, out query);
+            var openStatus = PdhNativeMethods.PdhOpenQueryW(null, nint.Zero, out query);
             if (openStatus != ErrorSuccess || query == nint.Zero)
             {
                 return (
@@ -105,7 +104,7 @@ public static class SystemSubsystemReadinessProbe
             }
 
             var failed = new List<string>();
-            if (NativeMethods.PdhAddEnglishCounterW(
+            if (PdhNativeMethods.PdhAddEnglishCounterW(
                     query,
                     @"\Processor Information(_Total)\% Processor Utility",
                     nint.Zero,
@@ -114,7 +113,7 @@ public static class SystemSubsystemReadinessProbe
                 failed.Add("Processor Information");
             }
 
-            if (NativeMethods.PdhAddEnglishCounterW(
+            if (PdhNativeMethods.PdhAddEnglishCounterW(
                     query,
                     @"\PhysicalDisk(_Total)\% Disk Time",
                     nint.Zero,
@@ -123,7 +122,7 @@ public static class SystemSubsystemReadinessProbe
                 failed.Add("PhysicalDisk");
             }
 
-            var gpuCounterOk = NativeMethods.PdhAddEnglishCounterW(
+            var gpuCounterOk = PdhNativeMethods.PdhAddEnglishCounterW(
                 query,
                 @"\GPU Engine(*)\Utilization Percentage",
                 nint.Zero,
@@ -157,7 +156,7 @@ public static class SystemSubsystemReadinessProbe
         {
             if (query != nint.Zero)
             {
-                _ = NativeMethods.PdhCloseQuery(query);
+                _ = PdhNativeMethods.PdhCloseQuery(query);
             }
         }
     }
@@ -170,68 +169,43 @@ public static class SystemSubsystemReadinessProbe
         }
 
         var dimmCount = 0;
-        try
+        if (Native.TuringNativeInterop.TryReadSmbios(out _, out var dimms) && dimms.Length > 0)
         {
-            using var memSearcher = new ManagementObjectSearcher(
+            dimmCount = dimms.Length;
+        }
+        else
+        {
+            var (memStatus, memRows) = Native.NativeWmiClient.Query(
                 @"root\CIMV2",
                 "SELECT ConfiguredClockSpeed, Speed FROM Win32_PhysicalMemory");
-            using var memResults = memSearcher.Get();
-            foreach (ManagementBaseObject item in memResults)
+            if (memStatus != Native.TiNativeConstants.Ok)
             {
-                using (item)
-                {
-                    dimmCount++;
-                }
+                return (
+                    false,
+                    false,
+                    0,
+                    0,
+                    $"WMI root\\CIMV2 query failed (native status {memStatus}). Check Winmgmt service.",
+                    $"WMI 基础服务 (Winmgmt / root\\CIMV2) 查询异常（native status {memStatus}），请检查系统 Windows Management Instrumentation 服务。");
             }
+
+            dimmCount = memRows.Count;
         }
-        catch (Exception ex) when (ex is ManagementException or COMException or UnauthorizedAccessException)
+
+        var nativeDisks = Native.TuringNativeInterop.TryReadDisksSmart(16);
+        var diskCount = nativeDisks?.Length ?? 0;
+        var (diskStatus, diskRows) = Native.NativeWmiClient.Query(
+            @"root\Microsoft\Windows\Storage",
+            "SELECT FriendlyName FROM MSFT_PhysicalDisk");
+        if (diskStatus == Native.TiNativeConstants.Ok && diskRows.Count > 0)
         {
-            return (
-                false,
-                false,
-                0,
-                0,
-                $"WMI root\\CIMV2 query failed ({ex.GetType().Name}: {ex.Message}). Check Winmgmt service.",
-                $"WMI 基础服务 (Winmgmt / root\\CIMV2) 查询异常（{ex.GetType().Name}），请检查系统 Windows Management Instrumentation 服务。");
+            diskCount = diskRows.Count;
         }
 
-        var diskCount = 0;
-        try
-        {
-            using var diskSearcher = new ManagementObjectSearcher(
-                @"root\Microsoft\Windows\Storage",
-                "SELECT FriendlyName FROM MSFT_PhysicalDisk");
-            using var diskResults = diskSearcher.Get();
-            foreach (ManagementBaseObject item in diskResults)
-            {
-                using (item)
-                {
-                    diskCount++;
-                }
-            }
-
-            // Also verify MSFT_StorageReliabilityCounter access permission
-            using var relSearcher = new ManagementObjectSearcher(
-                @"root\Microsoft\Windows\Storage",
-                "SELECT Temperature FROM MSFT_StorageReliabilityCounter");
-            using var relResults = relSearcher.Get();
-            foreach (ManagementBaseObject item in relResults)
-            {
-                using (item)
-                {
-                    break;
-                }
-            }
-
-            return (
-                true,
-                false,
-                diskCount,
-                dimmCount,
-                $"Winmgmt active · {diskCount} physical drive(s) and {dimmCount} memory module(s) readable.",
-                $"已就绪 · Winmgmt 正常响应，已识别 {diskCount.ToString(CultureInfo.InvariantCulture)} 块物理磁盘与 {dimmCount.ToString(CultureInfo.InvariantCulture)} 条内存模组。");
-        }
-        catch (ManagementException mex) when (mex.ErrorCode == ManagementStatus.AccessDenied)
+        var (relStatus, _) = Native.NativeWmiClient.Query(
+            @"root\Microsoft\Windows\Storage",
+            "SELECT Temperature FROM MSFT_StorageReliabilityCounter");
+        if (relStatus == Native.TiNativeConstants.ErrAccess)
         {
             return (
                 false,
@@ -241,26 +215,25 @@ public static class SystemSubsystemReadinessProbe
                 "WMI is running, but MSFT_StorageReliabilityCounter requires the elevated read-only Agent.",
                 "Winmgmt 服务正常，但读取物理磁盘 SMART 温度/寿命/TBW 需要启用并授权只读提权 Agent。");
         }
-        catch (UnauthorizedAccessException)
-        {
-            return (
-                false,
-                true,
-                diskCount,
-                dimmCount,
-                "WMI is running, but storage reliability counters require the elevated read-only Agent.",
-                "Winmgmt 服务正常，但读取物理磁盘 SMART 温度/寿命/TBW 需要启用并授权只读提权 Agent。");
-        }
-        catch (Exception ex) when (ex is ManagementException or COMException)
+
+        if (relStatus != Native.TiNativeConstants.Ok && diskCount == 0)
         {
             return (
                 false,
                 false,
                 diskCount,
                 dimmCount,
-                $"Storage WMI namespace query failed ({ex.Message}).",
-                $"Windows 存储健康 WMI 命名空间 (MSFT_PhysicalDisk) 异常：{ex.Message}");
+                $"Storage WMI namespace query failed (native status {relStatus}).",
+                $"Windows 存储健康 WMI 命名空间 (MSFT_PhysicalDisk) 异常（native status {relStatus}）。");
         }
+
+        return (
+            true,
+            false,
+            diskCount,
+            dimmCount,
+            $"Winmgmt active · {diskCount} physical drive(s) and {dimmCount} memory module(s) readable.",
+            $"已就绪 · Winmgmt 正常响应，已识别 {diskCount.ToString(CultureInfo.InvariantCulture)} 块物理磁盘与 {dimmCount.ToString(CultureInfo.InvariantCulture)} 条内存模组。");
     }
 
     private static (string Manufacturer, bool IsLenovo, bool WmiPresent, bool AccessDenied) ProbeLenovoFirmware()
@@ -292,27 +265,13 @@ public static class SystemSubsystemReadinessProbe
             return (manufacturer, false, false, false);
         }
 
-        try
-        {
-            var scope = new ManagementScope(@"root\WMI");
-            scope.Connect();
-            using var searcher = new ManagementObjectSearcher(scope, new ObjectQuery("SELECT * FROM LENOVO_FAN_METHOD"));
-            using var instances = searcher.Get();
-            var any = instances.Cast<ManagementBaseObject>().Any();
-            return (manufacturer, true, any, false);
-        }
-        catch (UnauthorizedAccessException)
+        var rc = Native.TuringNativeInterop.WmiClassExists(@"root\WMI", "LENOVO_FAN_METHOD", out var exists);
+        if (rc == Native.TiNativeConstants.ErrAccess)
         {
             return (manufacturer, true, true, true);
         }
-        catch (ManagementException mex) when (mex.ErrorCode == ManagementStatus.AccessDenied)
-        {
-            return (manufacturer, true, true, true);
-        }
-        catch
-        {
-            return (manufacturer, true, false, false);
-        }
+
+        return (manufacturer, true, exists, false);
     }
 
     private static (string Vendor, string AdapterName, string DriverVersion, bool Healthy, string En, string Zh) ProbeGpuVendorRuntime()
@@ -472,21 +431,5 @@ public static class SystemSubsystemReadinessProbe
         }
 
         return list;
-    }
-
-    private static class NativeMethods
-    {
-        [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
-        internal static extern uint PdhOpenQueryW(string? dataSource, nint userData, out nint query);
-
-        [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
-        internal static extern uint PdhAddEnglishCounterW(
-            nint query,
-            string fullCounterPath,
-            nint userData,
-            out nint counter);
-
-        [DllImport("pdh.dll")]
-        internal static extern uint PdhCloseQuery(nint query);
     }
 }

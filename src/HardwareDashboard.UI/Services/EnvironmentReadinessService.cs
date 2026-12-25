@@ -74,13 +74,13 @@ public sealed class EnvironmentReadinessService : IEnvironmentReadinessService
 
         var overlayEntry = InspectCompanionExecutable(
             id: "companion-overlay",
-            exeName: "TuringInsight.Overlay.exe",
-            titleZh: "TuringInsight.Overlay 独立透明游戏 HUD 进程",
-            titleEn: "TuringInsight.Overlay Standalone Game HUD Process",
-            impactZh: "游戏内顶部/角落独立透明性能 HUD 悬浮窗渲染与桌面预览",
-            impactEn: "Standalone transparent in-game performance HUD overlay window and desktop preview",
+            exeName: OperatingSystem.IsWindows() ? "turing_hud.exe" : "turing_hud",
+            titleZh: "turing_hud 原生轻量游戏 HUD 进程",
+            titleEn: "turing_hud Native Lightweight Game HUD",
+            impactZh: "游戏内零拷贝透明性能 HUD 悬浮窗渲染与桌面预览（~6 MB 内存）",
+            impactEn: "Zero-copy native transparent in-game HUD overlay (~6 MB RAM)",
             downloadSpecId: "companion-overlay",
-            expectedUiVersion: uiVersion,
+            expectedUiVersion: null,
             readyAction: EnvironmentActionKind.PreviewGameHud);
 
         var sqliteEntry = InspectSqliteEngine(context.HistoryDatabasePath);
@@ -213,23 +213,15 @@ public sealed class EnvironmentReadinessService : IEnvironmentReadinessService
     {
         var primaryPath = Path.Combine(_baseDirectory, exeName);
         var resolvedPath = File.Exists(primaryPath) ? primaryPath : null;
-        if (resolvedPath is null && exeName == "TuringInsight.Overlay.exe")
+        if (resolvedPath is null && (exeName == "turing_hud.exe" || exeName == "turing_hud"))
         {
-            var devFallback = Path.GetFullPath(Path.Combine(
+            var devNative = Path.GetFullPath(Path.Combine(
                 _baseDirectory,
                 "..", "..", "..", "..", "..",
-                "HardwareDashboard.Overlay", "bin", "Debug", "net10.0-windows", exeName));
-            var releaseFallback = Path.GetFullPath(Path.Combine(
-                _baseDirectory,
-                "..", "..", "..", "..", "..",
-                "HardwareDashboard.Overlay", "bin", "Release", "net10.0-windows", exeName));
-            if (File.Exists(releaseFallback))
+                "native", "build", "Release", exeName));
+            if (File.Exists(devNative))
             {
-                resolvedPath = releaseFallback;
-            }
-            else if (File.Exists(devFallback))
-            {
-                resolvedPath = devFallback;
+                resolvedPath = devNative;
             }
         }
 
@@ -443,9 +435,9 @@ public sealed class EnvironmentReadinessService : IEnvironmentReadinessService
         var fontsVerified = false;
         try
         {
-            var cjkAssets = AssetLoader.GetAssets(new Uri("avares://TuringInsight.Overlay/Assets/Fonts/CJK"), null);
-            var monoAssets = AssetLoader.GetAssets(new Uri("avares://TuringInsight.Overlay/Assets/Fonts/Mono"), null);
-            var sansAssets = AssetLoader.GetAssets(new Uri("avares://TuringInsight.Overlay/Assets/Fonts/Sans"), null);
+            var cjkAssets = AssetLoader.GetAssets(new Uri("avares://TuringInsight/Assets/Fonts/CJK"), null);
+            var monoAssets = AssetLoader.GetAssets(new Uri("avares://TuringInsight/Assets/Fonts/Mono"), null);
+            var sansAssets = AssetLoader.GetAssets(new Uri("avares://TuringInsight/Assets/Fonts/Sans"), null);
             fontsVerified = cjkAssets.Any() && monoAssets.Any() && sansAssets.Any();
         }
         catch

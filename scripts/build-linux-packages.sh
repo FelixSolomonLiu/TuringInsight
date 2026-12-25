@@ -24,11 +24,7 @@ dotnet publish "${REPO_ROOT}/src/HardwareDashboard.Agent/HardwareDashboard.Agent
   -f net10.0 -r "${RID}" -c Release --self-contained true \
   -p:PublishSingleFile=false -o "${STAGE_DIR}"
 
-dotnet publish "${REPO_ROOT}/src/HardwareDashboard.Overlay/HardwareDashboard.Overlay.csproj" \
-  -f net10.0 -r "${RID}" -c Release --self-contained true \
-  -p:PublishSingleFile=false -o "${STAGE_DIR}"
-
-chmod +x "${STAGE_DIR}/TuringInsight" "${STAGE_DIR}/TuringInsight.Agent" "${STAGE_DIR}/TuringInsight.Overlay"
+chmod +x "${STAGE_DIR}/TuringInsight" "${STAGE_DIR}/TuringInsight.Agent"
 
 # Build & bundle native C++20 engine + fan guard when building natively on the target arch.
 HOST_ARCH="$(uname -m)"
@@ -44,6 +40,10 @@ if [[ ( "${HOST_ARCH}" == "x86_64" && "${RID}" == "linux-x64" ) || ( "${HOST_ARC
     if [[ -f "${NATIVE_BUILD}/turing_fan_guard" ]]; then
       cp "${NATIVE_BUILD}/turing_fan_guard" "${STAGE_DIR}/turing_fan_guard"
       chmod +x "${STAGE_DIR}/turing_fan_guard"
+    fi
+    if [[ -f "${NATIVE_BUILD}/turing_hud" ]]; then
+      cp "${NATIVE_BUILD}/turing_hud" "${STAGE_DIR}/turing_hud"
+      chmod +x "${STAGE_DIR}/turing_hud"
     fi
   else
     echo "Warning: cmake or g++ not found; skipping native C++20 build (managed fallback remains active)."
@@ -82,7 +82,7 @@ Section: utils
 Priority: optional
 Architecture: ${DEB_ARCH}
 Maintainer: TuringInsight Contributors <https://github.com/FelixSolomonLiu/TuringInsight>
-Depends: libc6, libgcc-s1, libstdc++6, libfontconfig1, libx11-6, libxext6, libxrandr2, libxi6
+Depends: libc6, libgcc-s1, libstdc++6, libfontconfig1, libx11-6, libxext6, libxrandr2, libxi6, libcairo2, libpango-1.0-0, libpangocairo-1.0-0
 Recommends: libnotify-bin, smartmontools, policykit-1
 Description: Cross-platform hardware telemetry workbench (TuringInsight)
  Read-only CPU/GPU/storage/fan telemetry, 30-day SQLite history, Quick Overview

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Text.Json;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using HardwareDashboard.UI.Services;
 
@@ -10,6 +13,61 @@ public sealed record AboutDependencyItem(string Name, string Version, string Rol
 
 public sealed partial class MainViewModel
 {
+    [ObservableProperty] private string _updateCheckStatusText = string.Empty;
+    [ObservableProperty] private bool _isCheckingForUpdates;
+    public bool HasUpdateCheckStatus => !string.IsNullOrWhiteSpace(UpdateCheckStatusText);
+    partial void OnUpdateCheckStatusTextChanged(string value) => OnPropertyChanged(nameof(HasUpdateCheckStatus));
+
+    [RelayCommand]
+    private async Task CheckForUpdatesAsync()
+    {
+        if (IsCheckingForUpdates)
+        {
+            return;
+        }
+
+        IsCheckingForUpdates = true;
+        UpdateCheckStatusText = IsEnglishLanguage ? "Checking GitHub Releases..." : "正在查询 GitHub Releases…";
+        try
+        {
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("TuringInsight-UpdateCheck/1.0");
+            using var response = await client.GetAsync(
+                "https://api.github.com/repos/FelixSolomonLiu/TuringInsight/releases/latest").ConfigureAwait(true);
+            if (!response.IsSuccessStatusCode)
+            {
+                UpdateCheckStatusText = IsEnglishLanguage
+                    ? $"Check failed (HTTP {(int)response.StatusCode})"
+                    : $"检查失败（HTTP {(int)response.StatusCode}）";
+                return;
+            }
+
+            await using var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(true);
+            using var doc = await JsonDocument.ParseAsync(stream).ConfigureAwait(true);
+            var tag = doc.RootElement.TryGetProperty("tag_name", out var tagProp) ? tagProp.GetString() : null;
+            if (string.IsNullOrWhiteSpace(tag))
+            {
+                UpdateCheckStatusText = IsEnglishLanguage ? "No release tag found." : "未检测到发行标签。";
+                return;
+            }
+
+            var current = $"v{BuildIdentity.Current.Replace("+", "-", StringComparison.Ordinal)}";
+            UpdateCheckStatusText = string.Equals(tag, current, StringComparison.OrdinalIgnoreCase)
+                ? (IsEnglishLanguage ? $"Up to date ({current})" : $"已是最新版本（{current}）")
+                : (IsEnglishLanguage ? $"Latest available: {tag} (current {current})" : $"发现新版本：{tag}（当前 {current}）");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            UpdateCheckStatusText = IsEnglishLanguage
+                ? "Unable to reach GitHub (offline or timed out)."
+                : "无法连接 GitHub（离线或超时）。";
+        }
+        finally
+        {
+            IsCheckingForUpdates = false;
+        }
+    }
+
     public bool IsSettingsTabAbout => SelectedSettingsTab == "About";
 
     public string AboutBuildVersionText => BuildIdentity.Current;

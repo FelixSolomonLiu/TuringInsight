@@ -24,7 +24,6 @@ public partial class OverlayViewModel : ObservableObject, IDisposable
     private readonly IClassicDesktopStyleApplicationLifetime _desktop;
     private readonly CancellationTokenSource _cancellation = new();
     private readonly MetricReadoutController _metricReadouts = new();
-    private GameOverlayWindow? _window;
     private Task? _readerTask;
     private GameOverlaySnapshot? _latestSnapshot;
     private double? _displayFps;
@@ -111,8 +110,6 @@ public partial class OverlayViewModel : ObservableObject, IDisposable
         _metricReadouts.ReadoutsAdvanced += OnMetricReadoutsAdvanced;
     }
 
-    public void Attach(GameOverlayWindow window) => _window = window;
-
     public void Start()
     {
         _readerTask ??= Task.Run(() => ReadSnapshotsAsync(_cancellation.Token));
@@ -163,7 +160,6 @@ public partial class OverlayViewModel : ObservableObject, IDisposable
             {
                 if (!cancellationToken.IsCancellationRequested)
                 {
-                    Dispatcher.UIThread.Post(() => _window?.Hide());
                     await Task.Delay(250, cancellationToken).ConfigureAwait(false);
                 }
             }
@@ -204,7 +200,6 @@ public partial class OverlayViewModel : ObservableObject, IDisposable
             ? "WAITING FOR GAME"
             : snapshot.ProcessName.ToUpperInvariant();
         HudRuntimeStateText = snapshot.RuntimeState;
-        _window?.ApplySnapshot(snapshot);
     }
 
     private void RetargetMetricReadouts(GameOverlaySnapshot snapshot)

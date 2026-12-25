@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
@@ -36,27 +37,24 @@ public partial class App : Avalonia.Application
         {
             _viewModel = new MainViewModel();
             _gameOverlayCoordinator = new GameOverlayCoordinator(_viewModel);
+            ThemePackCatalog.Apply(_viewModel.SelectedTheme);
             if (Environment.GetCommandLineArgs().Any(static argument =>
                     string.Equals(argument, "--preview-hud", StringComparison.OrdinalIgnoreCase)))
             {
                 _viewModel.PreviewGameHudCommand.Execute(null);
             }
-            _mainWindow = new MainWindow
+            var startMinimized = Environment.GetCommandLineArgs().Any(static argument =>
+                string.Equals(argument, "--minimized", StringComparison.OrdinalIgnoreCase));
+            desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            if (!startMinimized || !_viewModel.MinimizeToTrayEnabled)
             {
-                DataContext = _viewModel,
-                ShouldMinimizeToTray = () => _viewModel.MinimizeToTrayEnabled,
-                HasRememberedMinimizeDecision = () => _viewModel.MinimizeToTrayDecisionRemembered,
-                RequestMinimizePrompt = ShowMinimizePromptAsync,
-                ApplyMinimizePromptResult = _viewModel.ApplyMinimizeToTrayPromptResult,
-                StartHidden = Environment.GetCommandLineArgs().Any(static argument =>
-                    string.Equals(argument, "--minimized", StringComparison.OrdinalIgnoreCase)),
-            };
-            desktop.MainWindow = _mainWindow;
+                EnsureMainWindow();
+            }
             _quickOverviewWindow = new QuickOverviewWindow(_viewModel);
             _quickOverviewWindow.OpenFullDashboardRequested += (_, _) =>
             {
                 _quickOverviewWindow.CollapseForDashboardActivation();
-                _mainWindow?.ShowFromTray();
+                EnsureMainWindow()?.ShowFromTray();
             };
             _viewModel.QuickOverviewExpandRequested += (_, _) => _quickOverviewWindow?.OpenFromTray();
             RegisterQuickOverviewHotkey();
@@ -100,8 +98,44 @@ public partial class App : Avalonia.Application
         };
     }
 
+    private MainWindow? EnsureMainWindow()
+    {
+        if (_mainWindow is not null || _viewModel is null)
+        {
+            return _mainWindow;
+        }
+
+        _mainWindow = new MainWindow
+        {
+            DataContext = _viewModel,
+            ShouldMinimizeToTray = () => _viewModel.MinimizeToTrayEnabled,
+            HasRememberedMinimizeDecision = () => _viewModel.MinimizeToTrayDecisionRemembered,
+            RequestMinimizePrompt = ShowMinimizePromptAsync,
+            ApplyMinimizePromptResult = _viewModel.ApplyMinimizeToTrayPromptResult,
+        };
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            desktop.MainWindow = _mainWindow;
+            desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
+        }
+        return _mainWindow;
+    }
+
+    private void RequestApplicationExit()
+    {
+        if (_mainWindow is not null)
+        {
+            _mainWindow.RequestExplicitClose();
+            return;
+        }
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            desktop.Shutdown();
+        }
+    }
+
     private void OnTrayOpenRequested(object? sender, EventArgs args) =>
-        Dispatcher.UIThread.Post(() => _mainWindow?.ShowFromTray());
+        Dispatcher.UIThread.Post(() => EnsureMainWindow()?.ShowFromTray());
 
     private void OnTrayQuickOverviewRequested(object? sender, EventArgs args) =>
         Dispatcher.UIThread.Post(() => _quickOverviewWindow?.OpenFromTray());
@@ -114,9 +148,9 @@ public partial class App : Avalonia.Application
         if (_taskbarOverviewWindow is null && _viewModel is not null)
         {
             _taskbarOverviewWindow = new TaskbarOverviewWindow(_viewModel);
-            _taskbarOverviewWindow.OpenFullDashboardRequested += (_, _) => _mainWindow?.ShowFromTray();
+            _taskbarOverviewWindow.OpenFullDashboardRequested += (_, _) => EnsureMainWindow()?.ShowFromTray();
             _taskbarOverviewWindow.OpenEdgeOverviewRequested += (_, _) => _quickOverviewWindow?.OpenFromTray();
-            _taskbarOverviewWindow.ExitApplicationRequested += (_, _) => _mainWindow?.RequestExplicitClose();
+            _taskbarOverviewWindow.ExitApplicationRequested += (_, _) => RequestApplicationExit();
         }
         return _taskbarOverviewWindow;
     }
@@ -153,7 +187,7 @@ public partial class App : Avalonia.Application
     private void OnExistingInstanceActivationRequested() => Dispatcher.UIThread.Post(() =>
     {
         _quickOverviewWindow?.CollapseForDashboardActivation();
-        _mainWindow?.ShowFromTray();
+        EnsureMainWindow()?.ShowFromTray();
     });
 
     private void OnQuickOverviewToggleRequested(object? sender, EventArgs args) =>
@@ -163,7 +197,7 @@ public partial class App : Avalonia.Application
         Dispatcher.UIThread.Post(() => _viewModel?.ToggleNotificationPauseCommand.Execute(null));
 
     private void OnTrayExitRequested(object? sender, EventArgs args) =>
-        Dispatcher.UIThread.Post(() => _mainWindow?.RequestExplicitClose());
+        Dispatcher.UIThread.Post(RequestApplicationExit);
 
     private void OnAlertNotificationRequested(object? sender, DesktopAlertNotification notification)
     {
@@ -268,5 +302,6 @@ public partial class App : Avalonia.Application
         _taskbarOverviewWindow = null;
         _gameOverlayCoordinator?.Dispose();
         _gameOverlayCoordinator = null;
+        _viewModel?.Dispose();
     }
 }

@@ -56,17 +56,31 @@ int main() {
     snap.sys = sys;
     if (gpuCount > 0) snap.gpu = gpus[0];
     snap.hud_opacity_pct = 82;
+    snap.hud_flags = TI_HUD_FLAG_FPS | TI_HUD_FLAG_CPU | TI_HUD_FLAG_GPU | TI_HUD_FLAG_MEM;
+    snap.disk_pct = 12.5f;
+    snap.cpu_temp_c = 54.0f;
     CHECK(ti_shm_publish(&snap) == TI_OK);
 
     ti_shm_snapshot_t readBack{};
     CHECK(ti_shm_read_latest(&readBack) == TI_OK);
     CHECK(readBack.sequence == 42);
     CHECK(readBack.sys.mem_total_bytes == sys.mem_total_bytes);
+    CHECK(readBack.hud_flags == snap.hud_flags);
 
     ti_ring_point_t ring[16]{};
     int32_t ringCount = 0;
     CHECK(ti_shm_read_ring(ring, 16, &ringCount) == TI_OK);
     CHECK(ringCount >= 1);
+
+#ifdef _WIN32
+    char jsonBuf[4096]{};
+    int32_t jsonLen = 0;
+    CHECK(ti_wmi_query_json("root\\cimv2", "SELECT Caption FROM Win32_OperatingSystem", jsonBuf, sizeof(jsonBuf), &jsonLen) == TI_OK);
+    CHECK(jsonLen > 5 && jsonBuf[0] == '[');
+    int32_t hasOs = 0;
+    CHECK(ti_wmi_class_exists("root\\cimv2", "Win32_OperatingSystem", &hasOs) == TI_OK);
+    CHECK(hasOs == 1);
+#endif
 
     std::printf(
         "native_abi_tests PASS: abi=%u procs=%d (top=%s) dimms=%d board=%s/%s mem=%lluMiB disks=%d(rc=%d) gpus=%d(rc=%d) pwr=%d(rc=%d) ring=%d\n",

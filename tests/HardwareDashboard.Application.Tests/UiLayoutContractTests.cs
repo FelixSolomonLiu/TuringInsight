@@ -76,7 +76,7 @@ public sealed class UiLayoutContractTests
         Assert.Contains("IsVisible=\"{Binding ShowQuickOverviewCpuFan}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("IsVisible=\"{Binding ShowQuickOverviewGpuFan}\"", xaml, StringComparison.Ordinal);
 
-        var metricMotion = ReadSource("src", "HardwareDashboard.Overlay", "Animation", "MetricMotionController.cs");
+        var metricMotion = ReadSource("src", "HardwareDashboard.UI", "OverlayShared", "Animation", "MetricMotionController.cs");
         Assert.Contains("1000d / 60d", metricMotion, StringComparison.Ordinal);
         Assert.Contains("DispatcherPriority.Render", metricMotion, StringComparison.Ordinal);
 
@@ -384,7 +384,7 @@ public sealed class UiLayoutContractTests
     {
         var app = ReadSource("src", "HardwareDashboard.UI", "App.axaml");
         var overview = ReadSource("src", "HardwareDashboard.UI", "Views", "Pages", "OverviewPage.axaml");
-        var overlay = ReadSource("src", "HardwareDashboard.Overlay", "Controls", "GameHudView.axaml");
+        var overlay = ReadSource("src", "HardwareDashboard.UI", "OverlayShared", "Controls", "GameHudView.axaml");
 
         Assert.Contains("x:Key=\"CpuBrush\" Color=\"#00D9FF\"", app, StringComparison.Ordinal);
         Assert.Contains("x:Key=\"GpuBrush\" Color=\"#B66CFF\"", app, StringComparison.Ordinal);
@@ -404,7 +404,7 @@ public sealed class UiLayoutContractTests
     [Fact]
     public void GameHud_UsesAFaintBorderlessBackdropInsteadOfAnOpaqueFrame()
     {
-        var overlay = ReadSource("src", "HardwareDashboard.Overlay", "Controls", "GameHudView.axaml");
+        var overlay = ReadSource("src", "HardwareDashboard.UI", "OverlayShared", "Controls", "GameHudView.axaml");
 
         Assert.Equal(3, Regex.Matches(
             overlay,
@@ -418,7 +418,7 @@ public sealed class UiLayoutContractTests
     [Fact]
     public void GameHud_ColorsTemperatureAndMemoryAsIndependentSemanticRuns()
     {
-        var overlay = ReadSource("src", "HardwareDashboard.Overlay", "Controls", "GameHudView.axaml");
+        var overlay = ReadSource("src", "HardwareDashboard.UI", "OverlayShared", "Controls", "GameHudView.axaml");
 
         Assert.Contains("HudCpuTemperaturePartText", overlay, StringComparison.Ordinal);
         Assert.Contains("HudGpuTemperaturePartText", overlay, StringComparison.Ordinal);
@@ -434,7 +434,7 @@ public sealed class UiLayoutContractTests
     [Fact]
     public void GameHud_HorizontalSegmentsUseContentWidthAndStableGroupSpacing()
     {
-        var overlay = ReadSource("src", "HardwareDashboard.Overlay", "Controls", "GameHudView.axaml");
+        var overlay = ReadSource("src", "HardwareDashboard.UI", "OverlayShared", "Controls", "GameHudView.axaml");
 
         Assert.Contains("Margin=\"10,0\" Spacing=\"18\"", overlay, StringComparison.Ordinal);
         Assert.Contains("<Setter Property=\"Padding\" Value=\"0\" />", overlay, StringComparison.Ordinal);
@@ -447,7 +447,7 @@ public sealed class UiLayoutContractTests
     [Fact]
     public void GameHud_ValueSeparatorsKeepTheOriginalCompactSpacing()
     {
-        var viewModel = ReadSource("src", "HardwareDashboard.Overlay", "ViewModels", "OverlayViewModel.cs");
+        var viewModel = ReadSource("src", "HardwareDashboard.UI", "OverlayShared", "ViewModels", "OverlayViewModel.cs");
 
         Assert.Contains("hasPrevious ? \"/\" : string.Empty", viewModel, StringComparison.Ordinal);
         Assert.DoesNotContain("hasPrevious ? \"\\u00A0/\" : string.Empty", viewModel, StringComparison.Ordinal);

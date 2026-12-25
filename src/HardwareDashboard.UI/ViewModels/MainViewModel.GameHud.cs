@@ -114,6 +114,14 @@ public partial class MainViewModel
     public bool IsGameHudTopCenter => SelectedGameHudPosition == "TopCenter";
     public bool IsGameHudTopRight => SelectedGameHudPosition == "TopRight";
     public bool IsGameHudManuallyHidden => !GameHudEnabled;
+    public string GameHudMode => GameHudEnabled
+        ? "AlwaysOn"
+        : GameHudAutoStartWithGame
+            ? "AutoGame"
+            : "Off";
+    public bool IsGameHudModeOff => GameHudMode == "Off";
+    public bool IsGameHudModeAutoGame => GameHudMode == "AutoGame";
+    public bool IsGameHudModeAlwaysOn => GameHudMode == "AlwaysOn";
     public double HudOpacity => GameHudOpacityPercent / 100d;
     public double HudBackdropOpacity => HudOpacity * 0.35d;
     public double HudPreviewDesignWidth => SelectedGameHudLayout switch
@@ -425,6 +433,40 @@ public partial class MainViewModel
     }
 
     [RelayCommand]
+    private void SelectGameHudMode(string? mode)
+    {
+        GameHudSetupCompleted = true;
+        switch (mode)
+        {
+            case "Off":
+                GameHudAutoStartWithGame = false;
+                GameHudEnabled = false;
+                GameHudVisibilityRequested?.Invoke(this, new GameHudVisibilityRequestEventArgs(false));
+                break;
+            case "AlwaysOn":
+                GameHudAutoStartWithGame = true;
+                GameHudEnabled = true;
+                GameHudVisibilityRequested?.Invoke(this, new GameHudVisibilityRequestEventArgs(true));
+                break;
+            default: // "AutoGame"
+                GameHudAutoStartWithGame = true;
+                GameHudEnabled = false;
+                GameHudVisibilityRequested?.Invoke(this, new GameHudVisibilityRequestEventArgs(false));
+                break;
+        }
+
+        NotifyGameHudModeChanged();
+    }
+
+    private void NotifyGameHudModeChanged()
+    {
+        OnPropertyChanged(nameof(GameHudMode));
+        OnPropertyChanged(nameof(IsGameHudModeOff));
+        OnPropertyChanged(nameof(IsGameHudModeAutoGame));
+        OnPropertyChanged(nameof(IsGameHudModeAlwaysOn));
+    }
+
+    [RelayCommand]
     private void ToggleGameHudAutoStart()
     {
         GameHudSetupCompleted = true;
@@ -544,12 +586,14 @@ public partial class MainViewModel
     {
         OnPropertyChanged(nameof(GameHudEnabledText));
         OnPropertyChanged(nameof(IsGameHudManuallyHidden));
+        NotifyGameHudModeChanged();
         PersistGameHudChange();
     }
 
     partial void OnGameHudAutoStartWithGameChanged(bool value)
     {
         OnPropertyChanged(nameof(GameHudAutoStartText));
+        NotifyGameHudModeChanged();
         PersistGameHudChange();
     }
 

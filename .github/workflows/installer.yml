@@ -65,16 +65,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rid: [linux-x64, linux-arm64]
-    runs-on: ubuntu-24.04
+        include:
+          - rid: linux-x64
+            runner: ubuntu-24.04
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      - name: Install native C++20 build dependencies (linux-x64)
-        if: matrix.rid == 'linux-x64'
-        run: sudo apt-get update && sudo apt-get install -y cmake g++
+      - name: Install native C++20 build dependencies
+        run: sudo apt-get update && sudo apt-get install -y cmake g++ pkg-config libx11-dev libxext-dev libcairo2-dev libpango1.0-dev
       - name: Build Linux packages (${{ matrix.rid }})
         run: |
           chmod +x scripts/build-linux-packages.sh

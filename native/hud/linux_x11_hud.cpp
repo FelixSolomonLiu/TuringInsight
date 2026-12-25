@@ -1,35 +1,372 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Lightweight Linux X11 HUD companion reading TuringInsight shared memory ring.
+// Lightweight Linux X11 + XShape click-through game HUD reading TuringInsight shared memory ring.
+// Uses Cairo + Pango when available (anti-aliased rounded pill, semantic colors, UTF-8/CJK),
+// falling back cleanly to X11 core text on minimal environments.
 #include "turing_abi.h"
 
+#include <algorithm>
+#include <cmath>
+#include <cstdarg>
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
 #include <unistd.h>
 #include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <X11/extensions/shape.h>
+
+#ifdef TI_HAVE_CAIRO_PANGO
+#include <cairo/cairo.h>
+#include <cairo/cairo-xlib.h>
+#include <pango/pangocairo.h>
+#endif
 
 namespace ti_internal {
 int32_t ShmReadLatest(ti_shm_snapshot_t* out_snapshot);
 }
 
-int main() {
+namespace {
+
+volatile sig_atomic_t g_running = 1;
+void HandleStop(int) { g_running = 0; }
+
+constexpr uint32_t kDefaultFlags =
+    TI_HUD_FLAG_FPS | TI_HUD_FLAG_ONE_PCT_LOW | TI_HUD_FLAG_FRAME_TIME |
+    TI_HUD_FLAG_CPU | TI_HUD_FLAG_GPU | TI_HUD_FLAG_MEM |
+    TI_HUD_FLAG_UTIL | TI_HUD_FLAG_TEMP | TI_HUD_FLAG_FREQ |
+    TI_HUD_FLAG_POWER | TI_HUD_FLAG_VRAM | TI_HUD_FLAG_AUTO_ADJUST;
+
+struct Segment {
+    std::string text;
+    uint32_t rgb;
+};
+
+bool ValidPos(double v) { return std::isfinite(v) && v >= 0.0; }
+
+uint32_t TempColor(double c) {
+    if (c >= 85.0) return 0xFF5555u;
+    if (c >= 70.0) return 0xFFB020u;
+    return 0xF4F7FBu;
+}
+
+std::string Fmt(const char* fmt, ...) {
+    char buf[160]{};
+    va_list args;
+    va_start(args, fmt);
+    std::vsnprintf(buf, sizeof(buf), fmt, args);
+    va_end(args);
+    return buf;
+}
+
+std::string BuildHorizontalMarkup(const ti_shm_snapshot_t& snap, bool hasData, std::string& outPlain) {
+    if (!hasData) {
+        outPlain = "图灵洞见 HUD · 等待遥测";
+        return "<span foreground='#00D9FF'>图灵洞见 HUD</span> <span foreground='#9EB4C0'>· 等待遥测</span>";
+    }
+    const uint32_t flags = snap.hud_flags != 0 ? snap.hud_flags : kDefaultFlags;
+    std::vector<Segment> segs;
+    auto push = [&](std::string s, uint32_t rgb) {
+        if (!s.empty()) segs.push_back({ std::move(s), rgb });
+    };
+
+    if (flags & TI_HUD_FLAG_FPS) {
+        push("FPS ", 0x9EB4C0u);
+        push(snap.fps > 0.0f ? Fmt("%.0f", snap.fps) : "--", 0xF4F7FBu);
+        push("  ", 0x9EB4C0u);
+    }
+    if (flags & TI_HUD_FLAG_ONE_PCT_LOW) {
+        push("1%L ", 0x9EB4C0u);
+        push(snap.one_pct_low > 0.0f ? Fmt("%.0f", snap.one_pct_low) : "--", 0xF4F7FBu);
+        push("  ", 0x9EB4C0u);
+    }
+    if (flags & TI_HUD_FLAG_FRAME_TIME) {
+        push("FT ", 0x9EB4C0u);
+        push(snap.frame_time_ms > 0.0f ? Fmt("%.1fms", snap.frame_time_ms) : "--ms", 0xF4F7FBu);
+        push("   ", 0x9EB4C0u);
+    }
+    if (flags & TI_HUD_FLAG_CPU) {
+        push("CPU ", 0x00D9FFu);
+        bool any = false;
+        if (flags & TI_HUD_FLAG_UTIL) {
+            push(ValidPos(snap.sys.cpu_usage_pct) ? Fmt("%.0f%%", snap.sys.cpu_usage_pct) : "--%", 0xF4F7FBu);
+            any = true;
+        }
+        if (flags & TI_HUD_FLAG_TEMP) {
+            if (any) push("/", 0x9EB4C0u);
+            const bool ok = snap.cpu_temp_c > 0.0f && std::isfinite(snap.cpu_temp_c);
+            push(ok ? Fmt("%.0f°C", snap.cpu_temp_c) : "--°C", ok ? TempColor(snap.cpu_temp_c) : 0xF4F7FBu);
+            any = true;
+        }
+        if ((flags & TI_HUD_FLAG_FREQ) && snap.cpu_clock_mhz > 0.0f) {
+            if (any) push("/", 0x9EB4C0u);
+            push(Fmt("%.2fGHz", snap.cpu_clock_mhz / 1000.0f), 0xF4F7FBu);
+            any = true;
+        }
+        if ((flags & TI_HUD_FLAG_POWER) && snap.cpu_power_w > 0.0f) {
+            if (any) push("/", 0x9EB4C0u);
+            push(Fmt("%.0fW", snap.cpu_power_w), 0xFFE066u);
+        }
+        push("   ", 0x9EB4C0u);
+    }
+    if (flags & TI_HUD_FLAG_GPU) {
+        push("GPU ", 0xB66CFFu);
+        bool any = false;
+        if (flags & TI_HUD_FLAG_UTIL) {
+            push(ValidPos(snap.gpu.util_pct) ? Fmt("%.0f%%", snap.gpu.util_pct) : "--%", 0xF4F7FBu);
+            any = true;
+        }
+        if (flags & TI_HUD_FLAG_TEMP) {
+            if (any) push("/", 0x9EB4C0u);
+            const bool ok = std::isfinite(snap.gpu.temp_c) && snap.gpu.temp_c > 0.0;
+            push(ok ? Fmt("%.0f°C", snap.gpu.temp_c) : "--°C", ok ? TempColor(snap.gpu.temp_c) : 0xF4F7FBu);
+            any = true;
+        }
+        if ((flags & TI_HUD_FLAG_POWER) && std::isfinite(snap.gpu.power_w) && snap.gpu.power_w >= 0.0) {
+            if (any) push("/", 0x9EB4C0u);
+            push(Fmt("%.0fW", snap.gpu.power_w), 0xFFE066u);
+            any = true;
+        }
+        if ((flags & TI_HUD_FLAG_VRAM) && std::isfinite(snap.gpu.vram_used_mib) && std::isfinite(snap.gpu.vram_total_mib) && snap.gpu.vram_total_mib > 0.0) {
+            if (any) push("/", 0x9EB4C0u);
+            push(Fmt("%.1fG", snap.gpu.vram_used_mib / 1024.0), 0xF4F7FBu);
+        }
+        push("   ", 0x9EB4C0u);
+    }
+    if (flags & TI_HUD_FLAG_MEM) {
+        push("RAM ", 0x7CFF6Bu);
+        const double pct = snap.sys.mem_total_bytes > 0
+            ? (static_cast<double>(snap.sys.mem_used_bytes) / static_cast<double>(snap.sys.mem_total_bytes)) * 100.0
+            : -1.0;
+        push(pct >= 0.0 ? Fmt("%.0f%%", pct) : "--%", 0xF4F7FBu);
+    }
+
+    std::string markup;
+    outPlain.clear();
+    for (const auto& s : segs) {
+        outPlain += s.text;
+        std::string escaped;
+        escaped.reserve(s.text.size());
+        for (char ch : s.text) {
+            if (ch == '&') escaped += "&amp;";
+            else if (ch == '<') escaped += "&lt;";
+            else if (ch == '>') escaped += "&gt;";
+            else escaped += ch;
+        }
+        markup += Fmt("<span foreground='#%06X'>%s</span>", s.rgb, escaped.c_str());
+    }
+    return markup;
+}
+
+std::string BuildMultilineMarkup(const ti_shm_snapshot_t& snap, bool hasData, bool diagnostic, std::string& outPlain) {
+    if (!hasData) {
+        return BuildHorizontalMarkup(snap, false, outPlain);
+    }
+    const double ramPct = snap.sys.mem_total_bytes > 0
+        ? (static_cast<double>(snap.sys.mem_used_bytes) / static_cast<double>(snap.sys.mem_total_bytes)) * 100.0
+        : -1.0;
+    const double cpuPct = ValidPos(snap.sys.cpu_usage_pct) ? snap.sys.cpu_usage_pct : 0.0;
+    const double gpuPct = ValidPos(snap.gpu.util_pct) ? snap.gpu.util_pct : 0.0;
+    const char* cpuTempCol = snap.cpu_temp_c >= 85.0f ? "#FF5555" : (snap.cpu_temp_c >= 70.0f ? "#FFB020" : "#F4F7FB");
+    const char* gpuTempCol = snap.gpu.temp_c >= 85.0 ? "#FF5555" : (snap.gpu.temp_c >= 70.0 ? "#FFB020" : "#F4F7FB");
+
+    outPlain = Fmt("FPS %.0f  1%%L %.0f  FT %.1fms\nCPU %.0f%% %.0fC\nGPU %.0f%% %.0fC\nRAM %.0f%%",
+        snap.fps, snap.one_pct_low, snap.frame_time_ms, cpuPct, snap.cpu_temp_c, gpuPct, snap.gpu.temp_c,
+        ramPct >= 0.0 ? ramPct : 0.0);
+
+    std::string m;
+    if (diagnostic) {
+        m += "<span foreground='#00D9FF'>图灵洞见 详细诊断</span>\n";
+    }
+    m += Fmt("<span foreground='#9EB4C0'>FPS</span> <span foreground='#F4F7FB'>%s</span>  <span foreground='#9EB4C0'>1%%L</span> <span foreground='#F4F7FB'>%s</span>  <span foreground='#9EB4C0'>FT</span> <span foreground='#F4F7FB'>%s</span>\n",
+        snap.fps > 0.0f ? Fmt("%.0f", snap.fps).c_str() : "--",
+        snap.one_pct_low > 0.0f ? Fmt("%.0f", snap.one_pct_low).c_str() : "--",
+        snap.frame_time_ms > 0.0f ? Fmt("%.1fms", snap.frame_time_ms).c_str() : "--");
+    m += Fmt("<span foreground='#00D9FF'>CPU</span> <span foreground='#F4F7FB'>%.0f%%</span>  <span foreground='%s'>%s</span>  <span foreground='#FFE066'>%s</span>\n",
+        cpuPct, cpuTempCol,
+        snap.cpu_temp_c > 0.0f ? Fmt("%.0f°C", snap.cpu_temp_c).c_str() : "--°C",
+        snap.cpu_power_w > 0.0f ? Fmt("%.0fW", snap.cpu_power_w).c_str() : "--W");
+    m += Fmt("<span foreground='#B66CFF'>GPU</span> <span foreground='#F4F7FB'>%.0f%%</span>  <span foreground='%s'>%s</span>  <span foreground='#FFE066'>%s</span>\n",
+        gpuPct, gpuTempCol,
+        (std::isfinite(snap.gpu.temp_c) && snap.gpu.temp_c > 0.0) ? Fmt("%.0f°C", snap.gpu.temp_c).c_str() : "--°C",
+        (std::isfinite(snap.gpu.power_w) && snap.gpu.power_w >= 0.0) ? Fmt("%.0fW", snap.gpu.power_w).c_str() : "--W");
+    m += Fmt("<span foreground='#7CFF6B'>RAM</span> <span foreground='#F4F7FB'>%s</span>",
+        ramPct >= 0.0 ? Fmt("%.0f%%  %.1f/%.1f GiB", ramPct,
+            static_cast<double>(snap.sys.mem_used_bytes) / (1024.0 * 1024.0 * 1024.0),
+            static_cast<double>(snap.sys.mem_total_bytes) / (1024.0 * 1024.0 * 1024.0)).c_str() : "--%");
+    return m;
+}
+
+#ifdef TI_HAVE_CAIRO_PANGO
+void DrawRoundedRect(cairo_t* cr, double x, double y, double w, double h, double r) {
+    constexpr double kPi = 3.14159265358979323846;
+    cairo_new_sub_path(cr);
+    cairo_arc(cr, x + w - r, y + r, r, -kPi / 2.0, 0.0);
+    cairo_arc(cr, x + w - r, y + h - r, r, 0.0, kPi / 2.0);
+    cairo_arc(cr, x + r, y + h - r, r, kPi / 2.0, kPi);
+    cairo_arc(cr, x + r, y + r, r, kPi, 3.0 * kPi / 2.0);
+    cairo_close_path(cr);
+}
+
+void ApplyRoundedWindowShape(Display* dpy, Window win, int w, int h, int radius) {
+    int evt = 0, err = 0;
+    if (!XShapeQueryExtension(dpy, &evt, &err)) return;
+    Pixmap mask = XCreatePixmap(dpy, win, static_cast<unsigned int>(w), static_cast<unsigned int>(h), 1);
+    cairo_surface_t* s = cairo_xlib_surface_create_for_bitmap(dpy, mask, DefaultScreenOfDisplay(dpy), w, h);
+    cairo_t* cr = cairo_create(s);
+    cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+    cairo_set_source_rgba(cr, 0, 0, 0, 0);
+    cairo_paint(cr);
+    cairo_set_source_rgba(cr, 1, 1, 1, 1);
+    DrawRoundedRect(cr, 0, 0, w, h, radius);
+    cairo_fill(cr);
+    cairo_destroy(cr);
+    cairo_surface_destroy(s);
+    XShapeCombineMask(dpy, win, ShapeBounding, 0, 0, mask, ShapeSet);
+    XShapeCombineRectangles(dpy, win, ShapeInput, 0, 0, nullptr, 0, ShapeSet, Unsorted);
+    XFreePixmap(dpy, mask);
+}
+#endif
+
+} // namespace
+
+int main(int argc, char** argv) {
+    pid_t ownerPid = 0;
+    bool preview = false;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--preview") == 0) preview = true;
+        else if (std::strcmp(argv[i], "--owner") == 0 && i + 1 < argc) {
+            ownerPid = static_cast<pid_t>(std::strtol(argv[++i], nullptr, 10));
+        }
+    }
+
+    std::signal(SIGTERM, HandleStop);
+    std::signal(SIGINT, HandleStop);
+
     Display* dpy = XOpenDisplay(nullptr);
     if (!dpy) return 1;
     int screen = DefaultScreen(dpy);
-    Window win = XCreateSimpleWindow(dpy, RootWindow(dpy, screen), 24, 24, 420, 34, 1,
-        WhitePixel(dpy, screen), BlackPixel(dpy, screen));
-    XStoreName(dpy, win, "TuringInsight HUD");
-    XMapWindow(dpy, win);
-    XFlush(dpy);
+    int screenW = DisplayWidth(dpy, screen);
+    int winW = 540;
+    int winH = 34;
 
-    for (int tick = 0; tick < 12000; ++tick) {
+    XSetWindowAttributes attrs{};
+    attrs.override_redirect = True;
+    attrs.background_pixel = 0x080D11ul;
+    attrs.border_pixel = 0x203E4Eul;
+
+    Window win = XCreateWindow(
+        dpy, RootWindow(dpy, screen), 16, 16,
+        static_cast<unsigned int>(winW), static_cast<unsigned int>(winH), 0,
+        CopyFromParent, InputOutput, CopyFromParent,
+        CWOverrideRedirect | CWBackPixel | CWBorderPixel, &attrs);
+    XStoreName(dpy, win, "TuringInsight HUD");
+
+    int shapeEvt = 0, shapeErr = 0;
+    if (XShapeQueryExtension(dpy, &shapeEvt, &shapeErr)) {
+        XShapeCombineRectangles(dpy, win, ShapeInput, 0, 0, nullptr, 0, ShapeSet, Unsorted);
+    }
+
+    GC gc = XCreateGC(dpy, win, 0, nullptr);
+    bool mapped = false;
+    uint64_t lastSeq = 0;
+    int lastW = -1, lastH = -1, lastX = -99999, lastY = -99999;
+
+    while (g_running) {
+        if (ownerPid > 0 && kill(ownerPid, 0) != 0) break;
+
         ti_shm_snapshot_t snap{};
-        if (ti_internal::ShmReadLatest(&snap) == TI_OK && snap.hud_visible == 0) {
-            usleep(500000);
+        bool hasData = ti_internal::ShmReadLatest(&snap) == TI_OK &&
+                       snap.magic == TI_SHM_MAGIC &&
+                       snap.version == TI_ABI_VERSION;
+        bool shouldShow = preview || (hasData && snap.hud_visible != 0);
+
+        if (!shouldShow) {
+            if (mapped) {
+                XUnmapWindow(dpy, win);
+                XFlush(dpy);
+                mapped = false;
+            }
+            usleep(250000);
             continue;
         }
+
+        if (!mapped) {
+            XMapRaised(dpy, win);
+            mapped = true;
+        }
+
+        if (!hasData || snap.sequence != lastSeq) {
+            if (hasData) lastSeq = snap.sequence;
+            const uint32_t layout = hasData ? snap.hud_layout : TI_HUD_LAYOUT_HORIZONTAL;
+            const uint32_t sizeMode = hasData ? snap.hud_size : TI_HUD_SIZE_STANDARD;
+            const uint32_t anchor = hasData ? snap.hud_anchor : TI_HUD_ANCHOR_TOP_LEFT;
+            const int fontPt = (sizeMode == TI_HUD_SIZE_SMALL) ? 10 : ((sizeMode == TI_HUD_SIZE_LARGE) ? 13 : 11);
+
+            std::string plain;
+            std::string markup = (layout == TI_HUD_LAYOUT_HORIZONTAL)
+                ? BuildHorizontalMarkup(snap, hasData, plain)
+                : BuildMultilineMarkup(snap, hasData, layout == TI_HUD_LAYOUT_DIAGNOSTIC, plain);
+
+#ifdef TI_HAVE_CAIRO_PANGO
+            cairo_surface_t* surface = cairo_xlib_surface_create(dpy, win, DefaultVisual(dpy, screen), winW, winH);
+            cairo_t* cr = cairo_create(surface);
+            PangoLayout* pango = pango_cairo_create_layout(cr);
+            PangoFontDescription* desc = pango_font_description_from_string(
+                Fmt("Sans Semi-Bold %d", fontPt).c_str());
+            pango_layout_set_font_description(pango, desc);
+            pango_layout_set_markup(pango, markup.c_str(), -1);
+            pango_layout_set_spacing(pango, 3 * PANGO_SCALE);
+            int tw = 0, th = 0;
+            pango_layout_get_pixel_size(pango, &tw, &th);
+            const int padX = 14, padY = 8;
+            const int needW = std::max(180, tw + padX * 2);
+            const int needH = std::max(30, th + padY * 2);
+            const int targetX = (anchor == TI_HUD_ANCHOR_TOP_CENTER) ? (screenW - needW) / 2
+                              : (anchor == TI_HUD_ANCHOR_TOP_RIGHT) ? (screenW - needW - 16)
+                              : 16;
+            const int targetY = 16;
+
+            if (needW != lastW || needH != lastH || targetX != lastX || targetY != lastY) {
+                winW = needW;
+                winH = needH;
+                XMoveResizeWindow(dpy, win, targetX, targetY,
+                    static_cast<unsigned int>(winW), static_cast<unsigned int>(winH));
+                cairo_xlib_surface_set_size(surface, winW, winH);
+                ApplyRoundedWindowShape(dpy, win, winW, winH, 8);
+                lastW = winW; lastH = winH; lastX = targetX; lastY = targetY;
+            }
+
+            // Fill rounded pill background + subtle cyan border
+            cairo_set_source_rgb(cr, 8.0 / 255.0, 13.0 / 255.0, 17.0 / 255.0);
+            cairo_paint(cr);
+            DrawRoundedRect(cr, 0.5, 0.5, winW - 1.0, winH - 1.0, 7.5);
+            cairo_set_source_rgba(cr, 32.0 / 255.0, 62.0 / 255.0, 78.0 / 255.0, 0.85);
+            cairo_set_line_width(cr, 1.0);
+            cairo_stroke(cr);
+
+            cairo_move_to(cr, padX, padY);
+            pango_cairo_show_layout(cr, pango);
+
+            pango_font_description_free(desc);
+            g_object_unref(pango);
+            cairo_destroy(cr);
+            cairo_surface_destroy(surface);
+#else
+            (void)fontPt; (void)markup; (void)anchor; (void)screenW; (void)lastW; (void)lastH; (void)lastX; (void)lastY;
+            XClearWindow(dpy, win);
+            XSetForeground(dpy, gc, 0xF4F7FBul);
+            XDrawString(dpy, win, gc, 12, 21, plain.c_str(), static_cast<int>(plain.size()));
+#endif
+            XFlush(dpy);
+        }
+
         usleep(250000);
     }
 
+    XFreeGC(dpy, gc);
     XDestroyWindow(dpy, win);
     XCloseDisplay(dpy);
     return 0;

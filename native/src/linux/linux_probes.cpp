@@ -190,17 +190,112 @@ int32_t ReadSmbios(ti_smbios_info_t* out_info, ti_dimm_info_t* out_dimms, int32_
 }
 
 int32_t ReadDisksSmart(ti_disk_smart_t* out_disks, int32_t capacity, int32_t* out_count) {
-    (void)out_disks; (void)capacity;
-    if (!out_count) return TI_ERR_INVALID_ARG;
+    if (!out_disks || !out_count || capacity <= 0) return TI_ERR_INVALID_ARG;
     *out_count = 0;
-    return TI_ERR_UNSUPPORTED;
+
+    // Non-privileged sysfs discovery of NVMe/block devices and hwmon drive temperatures.
+    DIR* blockDir = opendir("/sys/block");
+    if (!blockDir) return TI_ERR_UNAVAILABLE;
+
+    int32_t count = 0;
+    while (auto* ent = readdir(blockDir)) {
+        if (count >= capacity) break;
+        const std::string dev = ent->d_name;
+        if (dev.rfind("loop", 0) == 0 || dev.rfind("ram", 0) == 0 || dev.rfind("zram", 0) == 0 || dev[0] == '.') {
+            continue;
+        }
+        const std::string model = ReadTrimmed("/sys/block/" + dev + "/device/model");
+        if (model.empty()) continue;
+
+        ti_disk_smart_t d{};
+        d.disk_index = static_cast<uint32_t>(count);
+        d.temp_celsius = std::numeric_limits<int32_t>::min();
+        d.health_pct = -1;
+        d.is_nvme = dev.rfind("nvme", 0) == 0 ? 1u : 0u;
+        CopyStr(d.model, sizeof(d.model), model);
+
+        const std::string hwmonRoot = "/sys/block/" + dev + "/device/hwmon";
+        if (DIR* hdir = opendir(hwmonRoot.c_str())) {
+            while (auto* hent = readdir(hdir)) {
+                if (hent->d_name[0] == '.') continue;
+                const std::string tStr = ReadTrimmed(hwmonRoot + "/" + hent->d_name + "/temp1_input");
+                if (!tStr.empty()) {
+                    const long mC = std::strtol(tStr.c_str(), nullptr, 10);
+                    if (mC > -40000 && mC < 200000) d.temp_celsius = static_cast<int32_t>(mC / 1000L);
+                    break;
+                }
+            }
+            closedir(hdir);
+        }
+
+        out_disks[count++] = d;
+    }
+    closedir(blockDir);
+    *out_count = count;
+    return count > 0 ? TI_OK : TI_ERR_UNAVAILABLE;
 }
 
 int32_t ReadGpus(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out_count) {
-    (void)out_gpus; (void)capacity;
-    if (!out_count) return TI_ERR_INVALID_ARG;
+    if (!out_gpus || !out_count || capacity <= 0) return TI_ERR_INVALID_ARG;
     *out_count = 0;
-    return TI_ERR_UNAVAILABLE;
+
+    DIR* drmDir = opendir("/sys/class/drm");
+    if (!drmDir) return TI_ERR_UNAVAILABLE;
+
+    int32_t count = 0;
+    while (auto* ent = readdir(drmDir)) {
+        if (count >= capacity) break;
+        const std::string name = ent->d_name;
+        if (name.rfind("card", 0) != 0 || name.find('-') != std::string::npos) continue;
+        const std::string devDir = "/sys/class/drm/" + name + "/device";
+        const std::string vendorHex = ReadTrimmed(devDir + "/vendor");
+        if (vendorHex.empty()) continue;
+
+        ti_gpu_sample_t g{};
+        g.vendor_id = static_cast<uint32_t>(std::strtoul(vendorHex.c_str(), nullptr, 16));
+        g.util_pct = std::numeric_limits<double>::quiet_NaN();
+        g.temp_c = std::numeric_limits<double>::quiet_NaN();
+        g.hotspot_c = std::numeric_limits<double>::quiet_NaN();
+        g.power_w = std::numeric_limits<double>::quiet_NaN();
+        g.power_limit_w = std::numeric_limits<double>::quiet_NaN();
+        g.vram_used_mib = std::numeric_limits<double>::quiet_NaN();
+        g.vram_total_mib = std::numeric_limits<double>::quiet_NaN();
+        g.core_mhz = std::numeric_limits<double>::quiet_NaN();
+        g.mem_mhz = std::numeric_limits<double>::quiet_NaN();
+        g.fan_rpm = std::numeric_limits<double>::quiet_NaN();
+        g.fan_duty_pct = std::numeric_limits<double>::quiet_NaN();
+        g.voltage_v = std::numeric_limits<double>::quiet_NaN();
+
+        const std::string busy = ReadTrimmed(devDir + "/gpu_busy_percent");
+        if (!busy.empty()) g.util_pct = std::strtod(busy.c_str(), nullptr);
+        const std::string vramTotal = ReadTrimmed(devDir + "/mem_info_vram_total");
+        if (!vramTotal.empty()) g.vram_total_mib = std::strtod(vramTotal.c_str(), nullptr) / (1024.0 * 1024.0);
+        const std::string vramUsed = ReadTrimmed(devDir + "/mem_info_vram_used");
+        if (!vramUsed.empty()) g.vram_used_mib = std::strtod(vramUsed.c_str(), nullptr) / (1024.0 * 1024.0);
+
+        const std::string hwmonRoot = devDir + "/hwmon";
+        if (DIR* hdir = opendir(hwmonRoot.c_str())) {
+            while (auto* hent = readdir(hdir)) {
+                if (hent->d_name[0] == '.') continue;
+                const std::string hp = hwmonRoot + "/" + hent->d_name;
+                const std::string t1 = ReadTrimmed(hp + "/temp1_input");
+                if (!t1.empty()) g.temp_c = std::strtod(t1.c_str(), nullptr) / 1000.0;
+                const std::string p1 = ReadTrimmed(hp + "/power1_average");
+                if (!p1.empty()) g.power_w = std::strtod(p1.c_str(), nullptr) / 1000000.0;
+                const std::string f1 = ReadTrimmed(hp + "/fan1_input");
+                if (!f1.empty()) g.fan_rpm = std::strtod(f1.c_str(), nullptr);
+                break;
+            }
+            closedir(hdir);
+        }
+
+        CopyStr(g.backend, sizeof(g.backend), "sysfs-drm");
+        CopyStr(g.name, sizeof(g.name), name + " (" + vendorHex + ")");
+        out_gpus[count++] = g;
+    }
+    closedir(drmDir);
+    *out_count = count;
+    return count > 0 ? TI_OK : TI_ERR_UNAVAILABLE;
 }
 
 int32_t SetNvidiaFanDuty(uint32_t, uint32_t, uint32_t) { return TI_ERR_UNSUPPORTED; }
@@ -229,5 +324,10 @@ int32_t SetPowerSchemeMode(int32_t mode) {
     out << value;
     return out.good() ? TI_OK : TI_ERR_ACCESS;
 }
+
+int32_t WmiQueryJson(const char*, const char*, char*, int32_t, int32_t*) { return TI_ERR_UNSUPPORTED; }
+int32_t WmiClassExists(const char*, const char*, int32_t*) { return TI_ERR_UNSUPPORTED; }
+int32_t LenovoReadSensors(double*, double*, double*, double*, int32_t*) { return TI_ERR_UNSUPPORTED; }
+int32_t LenovoSmartFanMode(int32_t, int32_t*, int32_t*) { return TI_ERR_UNSUPPORTED; }
 
 } // namespace ti_internal

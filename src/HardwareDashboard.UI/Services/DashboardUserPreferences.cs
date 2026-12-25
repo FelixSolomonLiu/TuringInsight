@@ -192,7 +192,8 @@ public sealed record DashboardUserPreferences(
     GameOverlayPreferences? GameOverlay = null,
     string MetricMotionProfile = "Balanced",
     QuickOverviewPreferences? QuickOverview = null,
-    IReadOnlyList<GameHudProcessProfile>? GameHudProfiles = null)
+    IReadOnlyList<GameHudProcessProfile>? GameHudProfiles = null,
+    int PersistentHistoryRetentionDays = 30)
 {
     public const int CurrentSchemaVersion = 8;
 
@@ -266,7 +267,8 @@ public sealed record DashboardUserPreferences(
             gameOverlay,
             metricMotionProfile,
             (QuickOverview ?? QuickOverviewPreferences.Default).Normalize(),
-            gameHudProfiles.Count == 0 ? null : gameHudProfiles);
+            gameHudProfiles.Count == 0 ? null : gameHudProfiles,
+            PersistentHistoryRetentionDays is 7 or 14 ? PersistentHistoryRetentionDays : 30);
     }
 
     /// <summary>

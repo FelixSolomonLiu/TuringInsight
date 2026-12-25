@@ -1,8 +1,9 @@
 using System.ComponentModel;
 using System.Globalization;
-using System.Management;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using System.Text.Json;
+using HardwareDashboard.Application.Native;
 using HardwareDashboard.Domain;
 using Microsoft.Win32;
 
@@ -242,9 +243,7 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
                combined.Contains("Local Area Connection*", StringComparison.OrdinalIgnoreCase);
     }
 
-    // Every System.Management call below is protected by the explicit Windows guard.
-    // CA1416 cannot follow that guard through the query projector delegates.
-#pragma warning disable CA1416
+    // Windows hardware inventory queries route through C++20 NativeWmiClient (no System.Management).
     public IReadOnlyList<HardwareInventoryEntry> ReadDetailedHardware(
         CancellationToken cancellationToken)
     {
@@ -470,8 +469,8 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
             cancellationToken,
             row =>
             {
-                var name = DecodeManagementCharacterArray(row["UserFriendlyName"]);
-                var manufacturer = DecodeManagementCharacterArray(row["ManufacturerName"]);
+                var name = DecodeManagementCharacterArray(row, "UserFriendlyName");
+                var manufacturer = DecodeManagementCharacterArray(row, "ManufacturerName");
                 if (name is null) return null;
                 var details = new List<string>();
                 AddNamedDetail(details, "Vendor", manufacturer);
@@ -703,36 +702,24 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
         string namespacePath,
         string query,
         CancellationToken cancellationToken,
-        Func<ManagementBaseObject, (HardwareInventoryEntry Entry, int SortPriority)?> projector,
+        Func<NativeWmiClient.WmiRow, (HardwareInventoryEntry Entry, int SortPriority)?> projector,
         ICollection<(HardwareInventoryEntry Entry, int SortPriority)> destination)
     {
-        try
+        cancellationToken.ThrowIfCancellationRequested();
+        var (status, rows) = NativeWmiClient.Query(namespacePath, query);
+        if (status != TiNativeConstants.Ok || rows.Count == 0)
         {
-            using var searcher = new ManagementObjectSearcher(namespacePath, query);
-            using var results = searcher.Get();
-            foreach (ManagementBaseObject row in results)
+            return;
+        }
+
+        foreach (var row in rows)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var entry = projector(row);
+            if (entry is not null)
             {
-                using (row)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var entry = projector(row);
-                    if (entry is not null)
-                    {
-                        destination.Add(entry.Value);
-                    }
-                }
+                destination.Add(entry.Value);
             }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception) when (exception is ManagementException
-            or UnauthorizedAccessException
-            or InvalidOperationException
-            or COMException)
-        {
-            // One unavailable WMI class must not hide independently readable hardware groups.
         }
     }
 
@@ -746,34 +733,29 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
     {
         var slots = 0;
         ulong maxBytes = 0;
-        try
+        cancellationToken.ThrowIfCancellationRequested();
+        var (status, rows) = NativeWmiClient.Query(
+            @"root\cimv2",
+            "SELECT MemoryDevices, MaxCapacity, MaxCapacityEx FROM Win32_PhysicalMemoryArray WHERE Use = 3");
+        if (status != TiNativeConstants.Ok)
         {
-            using var searcher = new ManagementObjectSearcher(
-                @"root\cimv2",
-                "SELECT MemoryDevices, MaxCapacity, MaxCapacityEx FROM Win32_PhysicalMemoryArray WHERE Use = 3");
-            using var results = searcher.Get();
-            foreach (ManagementBaseObject row in results)
-            {
-                using (row)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var dev = ManagementUInt64(row, "MemoryDevices");
-                    if (dev is > 0 and <= 128)
-                    {
-                        slots += (int)dev.Value;
-                    }
-
-                    var capExKb = ManagementUInt64(row, "MaxCapacityEx") ?? ManagementUInt64(row, "MaxCapacity");
-                    if (capExKb is > 0 and < 1_000_000_000UL)
-                    {
-                        maxBytes += capExKb.Value * 1024UL;
-                    }
-                }
-            }
+            return (slots, maxBytes);
         }
-        catch
+
+        foreach (var row in rows)
         {
-            // Optional SMBIOS memory array metadata.
+            cancellationToken.ThrowIfCancellationRequested();
+            var dev = ManagementUInt64(row, "MemoryDevices");
+            if (dev is > 0 and <= 128)
+            {
+                slots += (int)dev.Value;
+            }
+
+            var capExKb = ManagementUInt64(row, "MaxCapacityEx") ?? ManagementUInt64(row, "MaxCapacity");
+            if (capExKb is > 0 and < 1_000_000_000UL)
+            {
+                maxBytes += capExKb.Value * 1024UL;
+            }
         }
 
         return (slots, maxBytes);
@@ -781,31 +763,18 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
 
     private static int CountWmiRows(string namespacePath, string query, CancellationToken cancellationToken)
     {
-        var count = 0;
-        try
-        {
-            using var searcher = new ManagementObjectSearcher(namespacePath, query);
-            using var results = searcher.Get();
-            foreach (ManagementBaseObject row in results)
-            {
-                using (row)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    count++;
-                }
-            }
-        }
-        catch
-        {
-            return 0;
-        }
-
-        return count;
+        cancellationToken.ThrowIfCancellationRequested();
+        var (status, rows) = NativeWmiClient.Query(namespacePath, query);
+        return status == TiNativeConstants.Ok ? rows.Count : 0;
     }
 
     private static Dictionary<string, ulong> ReadRegistryGpuMemorySizes()
     {
         var map = new Dictionary<string, ulong>(StringComparer.OrdinalIgnoreCase);
+        if (!OperatingSystem.IsWindows())
+        {
+            return map;
+        }
         try
         {
             using var displayClass = Registry.LocalMachine.OpenSubKey(
@@ -881,31 +850,26 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
     private static Dictionary<string, string> ReadMonitorPhysicalSizes(CancellationToken cancellationToken)
     {
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        try
+        cancellationToken.ThrowIfCancellationRequested();
+        var (status, rows) = NativeWmiClient.Query(
+            @"root\wmi",
+            "SELECT InstanceName, MaxHorizontalImageSize, MaxVerticalImageSize FROM WmiMonitorBasicDisplayParams WHERE Active = True");
+        if (status != TiNativeConstants.Ok)
         {
-            using var searcher = new ManagementObjectSearcher(
-                @"root\wmi",
-                "SELECT InstanceName, MaxHorizontalImageSize, MaxVerticalImageSize FROM WmiMonitorBasicDisplayParams WHERE Active = True");
-            using var results = searcher.Get();
-            foreach (ManagementBaseObject row in results)
-            {
-                using (row)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var instance = ManagementText(row, "InstanceName");
-                    var widthCm = ManagementUInt64(row, "MaxHorizontalImageSize");
-                    var heightCm = ManagementUInt64(row, "MaxVerticalImageSize");
-                    if (instance is not null && widthCm is >= 15 and <= 250 && heightCm is >= 10 and <= 160)
-                    {
-                        var diagInches = Math.Sqrt(widthCm.Value * widthCm.Value + heightCm.Value * heightCm.Value) / 2.54d;
-                        map[instance] = $"{diagInches:0.0}\" ({widthCm} × {heightCm} cm)";
-                    }
-                }
-            }
+            return map;
         }
-        catch
+
+        foreach (var row in rows)
         {
-            // Optional EDID physical display dimensions.
+            cancellationToken.ThrowIfCancellationRequested();
+            var instance = ManagementText(row, "InstanceName");
+            var widthCm = ManagementUInt64(row, "MaxHorizontalImageSize");
+            var heightCm = ManagementUInt64(row, "MaxVerticalImageSize");
+            if (instance is not null && widthCm is >= 15 and <= 250 && heightCm is >= 10 and <= 160)
+            {
+                var diagInches = Math.Sqrt(widthCm.Value * widthCm.Value + heightCm.Value * heightCm.Value) / 2.54d;
+                map[instance] = $"{diagInches:0.0}\" ({widthCm} × {heightCm} cm)";
+            }
         }
 
         return map;
@@ -914,76 +878,84 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
     private static Dictionary<int, StorageDiskMeta> ReadPhysicalDiskMetadata(CancellationToken cancellationToken)
     {
         var map = new Dictionary<int, StorageDiskMeta>();
-        try
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var nativeHours = new Dictionary<int, ulong>();
+        if (TuringNativeInterop.TryReadDisksSmart(16) is { Length: > 0 } nativeDisks)
         {
-            using var searcher = new ManagementObjectSearcher(
-                @"root\Microsoft\Windows\Storage",
-                "SELECT * FROM MSFT_PhysicalDisk");
-            using var results = searcher.Get();
-            foreach (ManagementObject disk in results)
+            foreach (var d in nativeDisks)
             {
-                using (disk)
+                if (d.PowerOnHours is > 0 and <= 1_000_000)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var idText = ManagementText(disk, "DeviceId");
-                    if (!int.TryParse(idText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var diskIndex))
-                    {
-                        continue;
-                    }
-
-                    var bus = ManagementUInt64(disk, "BusType") switch
-                    {
-                        17 => "NVMe",
-                        11 => "SATA",
-                        10 => "SAS",
-                        8 => "RAID",
-                        7 => "USB",
-                        3 => "ATA",
-                        1 => "SCSI",
-                        _ => null,
-                    };
-                    var media = ManagementUInt64(disk, "MediaType") switch
-                    {
-                        4 => "SSD",
-                        3 => "HDD",
-                        5 => "SCM",
-                        _ => null,
-                    };
-                    var health = ManagementUInt64(disk, "HealthStatus") switch
-                    {
-                        0 => "Healthy",
-                        1 => "Warning",
-                        2 => "Unhealthy",
-                        _ => null,
-                    };
-
-                    ulong? hours = null;
-                    try
-                    {
-                        using var related = disk.GetRelated("MSFT_StorageReliabilityCounter");
-                        if (related is not null)
-                        {
-                            foreach (ManagementBaseObject rel in related)
-                            {
-                                using (rel)
-                                {
-                                    hours ??= ManagementUInt64(rel, "PowerOnHours");
-                                }
-                            }
-                        }
-                    }
-                    catch
-                    {
-                        // Optional reliability association.
-                    }
-
-                    map[diskIndex] = new StorageDiskMeta(bus, media, health, hours);
+                    nativeHours[(int)d.DiskIndex] = d.PowerOnHours;
                 }
             }
         }
-        catch
+
+        var (status, rows) = NativeWmiClient.Query(
+            @"root\Microsoft\Windows\Storage",
+            "SELECT DeviceId, BusType, MediaType, HealthStatus FROM MSFT_PhysicalDisk");
+        if (status != TiNativeConstants.Ok)
         {
-            // Optional Windows Storage WMI enrichment.
+            return map;
+        }
+
+        var relHours = new Dictionary<string, ulong>(StringComparer.OrdinalIgnoreCase);
+        var (relStatus, relRows) = NativeWmiClient.Query(
+            @"root\Microsoft\Windows\Storage",
+            "SELECT DeviceId, PowerOnHours FROM MSFT_StorageReliabilityCounter");
+        if (relStatus == TiNativeConstants.Ok)
+        {
+            foreach (var rel in relRows)
+            {
+                var devId = ManagementText(rel, "DeviceId");
+                var poh = ManagementUInt64(rel, "PowerOnHours");
+                if (devId is not null && poh is > 0 and <= 1_000_000)
+                {
+                    relHours[devId] = poh.Value;
+                }
+            }
+        }
+
+        foreach (var disk in rows)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var idText = ManagementText(disk, "DeviceId");
+            if (!int.TryParse(idText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var diskIndex))
+            {
+                continue;
+            }
+
+            var bus = ManagementUInt64(disk, "BusType") switch
+            {
+                17 => "NVMe",
+                11 => "SATA",
+                10 => "SAS",
+                8 => "RAID",
+                7 => "USB",
+                3 => "ATA",
+                1 => "SCSI",
+                _ => null,
+            };
+            var media = ManagementUInt64(disk, "MediaType") switch
+            {
+                4 => "SSD",
+                3 => "HDD",
+                5 => "SCM",
+                _ => null,
+            };
+            var health = ManagementUInt64(disk, "HealthStatus") switch
+            {
+                0 => "Healthy",
+                1 => "Warning",
+                2 => "Unhealthy",
+                _ => null,
+            };
+
+            ulong? hours = nativeHours.TryGetValue(diskIndex, out var nh)
+                ? nh
+                : (idText is not null && relHours.TryGetValue(idText, out var rh) ? rh : null);
+            map[diskIndex] = new StorageDiskMeta(bus, media, health, hours);
         }
 
         return map;
@@ -992,65 +964,85 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
     private static Dictionary<int, string> ReadDiskDriveLetters(CancellationToken cancellationToken)
     {
         var map = new Dictionary<int, string>();
-        try
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // Map partition ("Disk #0, Partition #2") -> physical disk index (0) via standard CIMV2 associator table.
+        var partitionToDisk = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var (pStatus, pRows) = NativeWmiClient.Query(
+            @"root\cimv2",
+            "SELECT Antecedent, Dependent FROM Win32_DiskDriveToDiskPartition");
+        if (pStatus == TiNativeConstants.Ok)
         {
-            using var searcher = new ManagementObjectSearcher(
-                @"root\cimv2",
-                "SELECT * FROM Win32_DiskDrive");
-            using var drives = searcher.Get();
-            foreach (ManagementObject drive in drives)
+            foreach (var row in pRows)
             {
-                using (drive)
+                cancellationToken.ThrowIfCancellationRequested();
+                var ant = ManagementText(row, "Antecedent");
+                var dep = ManagementText(row, "Dependent");
+                var diskIdx = ExtractTrailingIndex(ant, "PHYSICALDRIVE");
+                var partId = ExtractQuotedDeviceId(dep);
+                if (diskIdx.HasValue && partId is not null)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var idx = ManagementUInt64(drive, "Index");
-                    if (!idx.HasValue)
-                    {
-                        continue;
-                    }
-
-                    var letters = new List<string>();
-                    using var partitions = drive.GetRelated("Win32_DiskPartition");
-                    if (partitions is not null)
-                    {
-                        foreach (ManagementObject part in partitions)
-                        {
-                            using (part)
-                            {
-                                using var logicals = part.GetRelated("Win32_LogicalDisk");
-                                if (logicals is null)
-                                {
-                                    continue;
-                                }
-
-                                foreach (ManagementBaseObject logical in logicals)
-                                {
-                                    using (logical)
-                                    {
-                                        var letter = ManagementText(logical, "DeviceID");
-                                        if (!string.IsNullOrWhiteSpace(letter))
-                                        {
-                                            letters.Add(letter);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (letters.Count > 0)
-                    {
-                        map[(int)idx.Value] = string.Join(", ", letters.OrderBy(static x => x, StringComparer.OrdinalIgnoreCase));
-                    }
+                    partitionToDisk[partId] = diskIdx.Value;
                 }
             }
         }
-        catch
+
+        var lettersByDisk = new Dictionary<int, List<string>>();
+        var (lStatus, lRows) = NativeWmiClient.Query(
+            @"root\cimv2",
+            "SELECT Antecedent, Dependent FROM Win32_LogicalDiskToPartition");
+        if (lStatus == TiNativeConstants.Ok)
         {
-            // Optional drive-to-volume association.
+            foreach (var row in lRows)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var partId = ExtractQuotedDeviceId(ManagementText(row, "Antecedent"));
+                var driveLetter = ExtractQuotedDeviceId(ManagementText(row, "Dependent"));
+                if (partId is null || string.IsNullOrWhiteSpace(driveLetter) ||
+                    !partitionToDisk.TryGetValue(partId, out var diskIdx))
+                {
+                    continue;
+                }
+
+                if (!lettersByDisk.TryGetValue(diskIdx, out var list))
+                {
+                    list = [];
+                    lettersByDisk[diskIdx] = list;
+                }
+                list.Add(driveLetter);
+            }
+        }
+
+        foreach (var (idx, letters) in lettersByDisk)
+        {
+            map[idx] = string.Join(", ", letters.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(static x => x, StringComparer.OrdinalIgnoreCase));
         }
 
         return map;
+    }
+
+    private static string? ExtractQuotedDeviceId(string? wmiPath)
+    {
+        if (string.IsNullOrWhiteSpace(wmiPath)) return null;
+        var eq = wmiPath.IndexOf("=\"", StringComparison.Ordinal);
+        if (eq < 0) return null;
+        var start = eq + 2;
+        var end = wmiPath.LastIndexOf('"');
+        if (end <= start) return null;
+        return wmiPath[start..end].Replace("\\\\", "\\", StringComparison.Ordinal);
+    }
+
+    private static int? ExtractTrailingIndex(string? wmiPath, string marker)
+    {
+        if (string.IsNullOrWhiteSpace(wmiPath)) return null;
+        var idx = wmiPath.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (idx < 0) return null;
+        var span = wmiPath.AsSpan(idx + marker.Length);
+        var len = 0;
+        while (len < span.Length && char.IsAsciiDigit(span[len])) len++;
+        return len > 0 && int.TryParse(span[..len], NumberStyles.Integer, CultureInfo.InvariantCulture, out var num)
+            ? num
+            : null;
     }
 
     private static string? NormalizeLegacyDiskInterface(string? raw, string model)
@@ -1151,60 +1143,31 @@ internal sealed class RuntimeSystemInventoryProbe : ISystemInventoryProbe
         details.Add($"{label}: {(string.IsNullOrWhiteSpace(value) ? "--" : value)}");
     }
 
-    private static string? ManagementText(ManagementBaseObject row, string propertyName)
+    private static string? ManagementText(NativeWmiClient.WmiRow row, string propertyName) =>
+        row.GetString(propertyName);
+
+    private static ulong? ManagementUInt64(NativeWmiClient.WmiRow row, string propertyName) =>
+        row.GetUInt64(propertyName);
+
+    private static bool? ManagementBoolean(NativeWmiClient.WmiRow row, string propertyName) =>
+        row.GetBoolean(propertyName);
+
+    private static string? DecodeManagementCharacterArray(NativeWmiClient.WmiRow row, string propertyName)
     {
-        var value = row[propertyName]?.ToString()?.Trim();
-        return string.IsNullOrWhiteSpace(value) ? null : value;
-    }
-
-    private static ulong? ManagementUInt64(ManagementBaseObject row, string propertyName)
-    {
-        var value = row[propertyName];
-        if (value is null)
+        if (!row.TryGetProperty(propertyName, out var el) || el.ValueKind != JsonValueKind.Array)
         {
             return null;
         }
 
-        try
+        var chars = new List<char>(32);
+        foreach (var item in el.EnumerateArray())
         {
-            return Convert.ToUInt64(value, CultureInfo.InvariantCulture);
-        }
-        catch (Exception exception) when (exception is FormatException or InvalidCastException or OverflowException)
-        {
-            return null;
-        }
-    }
-
-    private static bool? ManagementBoolean(ManagementBaseObject row, string propertyName)
-    {
-        var value = row[propertyName];
-        if (value is null)
-        {
-            return null;
+            if (item.ValueKind != JsonValueKind.Number || !item.TryGetInt32(out var code)) continue;
+            if (code == 0) break;
+            chars.Add((char)code);
         }
 
-        try
-        {
-            return Convert.ToBoolean(value, CultureInfo.InvariantCulture);
-        }
-        catch (Exception exception) when (exception is FormatException or InvalidCastException)
-        {
-            return null;
-        }
-    }
-#pragma warning restore CA1416
-
-    private static string? DecodeManagementCharacterArray(object? value)
-    {
-        if (value is not ushort[] characters)
-        {
-            return null;
-        }
-
-        var text = new string(characters
-            .TakeWhile(static character => character != 0)
-            .Select(static character => (char)character)
-            .ToArray()).Trim();
+        var text = new string(chars.ToArray()).Trim();
         return text.Length == 0 ? null : text;
     }
 

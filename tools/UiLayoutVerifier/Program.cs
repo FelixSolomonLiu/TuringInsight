@@ -91,7 +91,7 @@ AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().WithInterFont()
 var fontChecks = new List<object>();
 foreach (var weight in new[] { FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold })
 {
-    var family = new FontFamily("avares://TuringInsight.Overlay/Assets/Fonts/CJK#TuringInsight CJK");
+    var family = new FontFamily("avares://TuringInsight/Assets/Fonts/CJK#TuringInsight CJK");
     var glyphs = new Typeface(family, FontStyle.Normal, weight, FontStretch.Normal).GlyphTypeface;
     var uiFamily = (FontFamily)Application.Current!.Resources["UiFontFamily"]!;
     var matched = FontManager.Current.TryMatchCharacter('设', FontStyle.Normal, weight,

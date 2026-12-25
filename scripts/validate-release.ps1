@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$ReleaseVersion,
     [string]$Revision,
@@ -66,7 +66,7 @@ $portableEntries = Get-ZipEntries $portableZip
 Assert-ContainsAll $portableEntries @(
     'TuringInsight.exe',
     'TuringInsight.Agent.exe',
-    'TuringInsight.Overlay.exe',
+    'turing_hud.exe',
     'Tools/PresentMon/PresentMon-2.6.0-x64.exe',
     'LICENSES/PresentMon-MIT.txt',
     'LICENSES/IBM-Plex-OFL-1.1.txt',

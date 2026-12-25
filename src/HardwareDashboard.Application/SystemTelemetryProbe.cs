@@ -213,6 +213,13 @@ internal sealed class SystemTelemetryProbe : ISystemTelemetryProbe
         uint? processCount = null;
         uint? threadCount = null;
         uint? handleCount = null;
+        if (Native.TuringNativeInterop.TryReadSystem(out var nativeSys) && nativeSys.ProcessCount > 0)
+        {
+            processCount = nativeSys.ProcessCount;
+            threadCount = nativeSys.ThreadCount > 0 ? nativeSys.ThreadCount : null;
+            handleCount = nativeSys.HandleCount > 0 ? nativeSys.HandleCount : null;
+        }
+
         var performance = new WindowsNativeMethods.PerformanceInformation
         {
             Size = (uint)Marshal.SizeOf<WindowsNativeMethods.PerformanceInformation>(),
@@ -220,17 +227,17 @@ internal sealed class SystemTelemetryProbe : ISystemTelemetryProbe
         if (WindowsNativeMethods.GetPerformanceInfo(ref performance, performance.Size))
         {
             var pageSize = performance.PageSize.ToUInt64();
-            if (performance.ProcessCount > 0)
+            if (!processCount.HasValue && performance.ProcessCount > 0)
             {
                 processCount = performance.ProcessCount;
             }
 
-            if (performance.ThreadCount > 0)
+            if (!threadCount.HasValue && performance.ThreadCount > 0)
             {
                 threadCount = performance.ThreadCount;
             }
 
-            if (performance.HandleCount > 0)
+            if (!handleCount.HasValue && performance.HandleCount > 0)
             {
                 handleCount = performance.HandleCount;
             }

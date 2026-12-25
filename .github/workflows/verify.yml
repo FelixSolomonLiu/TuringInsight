@@ -27,8 +27,25 @@ jobs:
         run: dotnet restore HardwareDashboard.sln --locked-mode
       - name: Build release binaries
         run: dotnet build HardwareDashboard.sln -c Release --no-restore
-      - name: Run unit tests
+      - name: Install headless X11 and native C++20 dependencies (Linux)
+        if: ${{ !matrix.run_layout_script }}
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth cmake g++ pkg-config libx11-dev libxext-dev libcairo2-dev libpango1.0-dev
+      - name: Build and test native C++20 layer (Windows)
+        if: matrix.run_layout_script
+        shell: pwsh
+        run: ./scripts/build-native.ps1 -Configuration Release -RunTests:$true
+      - name: Build and test native C++20 layer (Linux)
+        if: ${{ !matrix.run_layout_script }}
+        run: |
+          cmake -S native -B native/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build native/build -j
+          ctest --test-dir native/build --output-on-failure
+      - name: Run unit tests (Windows)
+        if: matrix.run_layout_script
         run: dotnet test HardwareDashboard.sln -c Release --no-build --no-restore
+      - name: Run unit tests (Linux headless X11)
+        if: ${{ !matrix.run_layout_script }}
+        run: xvfb-run -a dotnet test HardwareDashboard.sln -c Release --no-build --no-restore
       - name: Run Avalonia layout regression gate (Windows)
         if: matrix.run_layout_script
         shell: pwsh

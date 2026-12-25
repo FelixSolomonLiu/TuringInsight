@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Globalization;
-using System.Runtime.InteropServices;
 
 namespace HardwareDashboard.Application;
 
@@ -70,7 +69,7 @@ internal sealed class WindowsStorageTelemetryProbe : IStorageTelemetryProbe, IDi
                 return new(null, null, null, _initializationDiagnostic);
             }
 
-            var status = NativeMethods.PdhCollectQueryData(_query);
+            var status = PdhNativeMethods.PdhCollectQueryData(_query);
             if (status != ErrorSuccess)
             {
                 return new(null, null, null, Diagnostic("PdhCollectQueryData", status));
@@ -114,7 +113,7 @@ internal sealed class WindowsStorageTelemetryProbe : IStorageTelemetryProbe, IDi
         {
             if (_query != nint.Zero)
             {
-                _ = NativeMethods.PdhCloseQuery(_query);
+                _ = PdhNativeMethods.PdhCloseQuery(_query);
                 _query = nint.Zero;
             }
         }
@@ -124,7 +123,7 @@ internal sealed class WindowsStorageTelemetryProbe : IStorageTelemetryProbe, IDi
 
     private void Initialize()
     {
-        var status = NativeMethods.PdhOpenQueryW(null, nint.Zero, out _query);
+        var status = PdhNativeMethods.PdhOpenQueryW(null, nint.Zero, out _query);
         if (status != ErrorSuccess)
         {
             Fail("PdhOpenQuery", status);
@@ -163,7 +162,7 @@ internal sealed class WindowsStorageTelemetryProbe : IStorageTelemetryProbe, IDi
 
     private bool Add(string path, out nint counter, out uint status)
     {
-        status = NativeMethods.PdhAddEnglishCounterW(_query, path, nint.Zero, out counter);
+        status = PdhNativeMethods.PdhAddEnglishCounterW(_query, path, nint.Zero, out counter);
         return status == ErrorSuccess;
     }
 
@@ -172,7 +171,7 @@ internal sealed class WindowsStorageTelemetryProbe : IStorageTelemetryProbe, IDi
         _initializationDiagnostic = Diagnostic(api, status);
         if (_query != nint.Zero)
         {
-            _ = NativeMethods.PdhCloseQuery(_query);
+            _ = PdhNativeMethods.PdhCloseQuery(_query);
         }
 
         _query = nint.Zero;
@@ -180,7 +179,7 @@ internal sealed class WindowsStorageTelemetryProbe : IStorageTelemetryProbe, IDi
 
     private static CounterReadResult Read(nint counter)
     {
-        var status = NativeMethods.PdhGetFormattedCounterValue(
+        var status = PdhNativeMethods.PdhGetFormattedCounterValue(
             counter,
             PdhFmtDouble | PdhFmtNoCap100,
             nint.Zero,
@@ -209,45 +208,5 @@ internal sealed class WindowsStorageTelemetryProbe : IStorageTelemetryProbe, IDi
     private readonly record struct CounterReadResult(double? Value, string? Diagnostic = null)
     {
         public bool HasValue => Value.HasValue;
-    }
-
-    private static class NativeMethods
-    {
-        [StructLayout(LayoutKind.Explicit)]
-        internal struct PdhValueUnion
-        {
-            [FieldOffset(0)]
-            public double DoubleValue;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        internal struct PdhFmtCounterValue
-        {
-            public uint CStatus;
-            public PdhValueUnion Value;
-        }
-
-        [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
-        internal static extern uint PdhOpenQueryW(string? dataSource, nint userData, out nint query);
-
-        [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
-        internal static extern uint PdhAddEnglishCounterW(
-            nint query,
-            string fullCounterPath,
-            nint userData,
-            out nint counter);
-
-        [DllImport("pdh.dll")]
-        internal static extern uint PdhCollectQueryData(nint query);
-
-        [DllImport("pdh.dll")]
-        internal static extern uint PdhGetFormattedCounterValue(
-            nint counter,
-            uint format,
-            nint counterType,
-            out PdhFmtCounterValue value);
-
-        [DllImport("pdh.dll")]
-        internal static extern uint PdhCloseQuery(nint query);
     }
 }

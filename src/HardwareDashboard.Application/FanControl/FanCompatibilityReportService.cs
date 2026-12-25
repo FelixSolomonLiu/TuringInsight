@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using System.Management;
 using System.Text.Json;
 
 namespace HardwareDashboard.Application.FanControl;
@@ -81,15 +80,9 @@ public static class FanCompatibilityReportService
 
         foreach (var (scope, cls) in candidates)
         {
-            try
+            if (Native.NativeWmiClient.ClassExists(scope, cls))
             {
-                using var searcher = new ManagementObjectSearcher(scope, $"SELECT * FROM meta_class WHERE __CLASS = '{cls}'");
-                using var results = searcher.Get();
-                if (results.Count > 0) found.Add($"{scope}:{cls}");
-            }
-            catch
-            {
-                // Ignore inaccessible or missing namespaces cleanly.
+                found.Add($"{scope}:{cls}");
             }
         }
         return found.ToArray();

@@ -41,9 +41,29 @@ public static class ProcessMemoryRankingService
         }
 
         var isLinux = OperatingSystem.IsLinux();
-        var samples = isLinux
-            ? LinuxProcessSnapshotHelper.EnumerateMemorySamples()
-            : EnumerateWindowsProcessMemory();
+        IReadOnlyList<RawProcessMemorySample> samples;
+        if (HardwareDashboard.Application.Native.TuringNativeInterop.IsAvailable &&
+            !groupByName &&
+            HardwareDashboard.Application.Native.TuringNativeInterop.TryReadTopProcesses(Math.Clamp(topCount * 2, 16, 128)) is { Length: > 0 } nativeEntries)
+        {
+            var nativeList = new RawProcessMemorySample[nativeEntries.Length];
+            for (var i = 0; i < nativeEntries.Length; i++)
+            {
+                var entry = nativeEntries[i];
+                nativeList[i] = new RawProcessMemorySample(
+                    unchecked((int)entry.Pid),
+                    entry.GetName(),
+                    entry.WorkingSetBytes,
+                    entry.PrivateBytes > 0 ? entry.PrivateBytes : entry.WorkingSetBytes);
+            }
+            samples = nativeList;
+        }
+        else
+        {
+            samples = isLinux
+                ? LinuxProcessSnapshotHelper.EnumerateMemorySamples()
+                : EnumerateWindowsProcessMemory();
+        }
         var ranked = RankSnapshots(samples, totalPhysicalBytes, topCount, groupByName, usePrivateBytes);
         if (ranked.Count == 0)
         {

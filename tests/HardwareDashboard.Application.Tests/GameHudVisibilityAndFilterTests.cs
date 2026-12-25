@@ -101,6 +101,29 @@ public sealed class GameHudVisibilityAndFilterTests
         Assert.False(GameOverlayCoordinator.KeepCaptureDuringForegroundLoss(1234, 1234, TimeSpan.FromSeconds(2)));
     }
 
+    [Theory]
+    [InlineData(false, false, false, false)]
+    [InlineData(false, false, true, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, true, true, true)]
+    [InlineData(true, true, false, true)]
+    [InlineData(true, true, true, true)]
+    public void ShouldShowOverlay_MatchesThreeStateModeMatrix(
+        bool manualEnabled,
+        bool autoEnabled,
+        bool hasConnectedGame,
+        bool expectedVisible)
+    {
+        var actual = GameOverlayCoordinator.ShouldShowOverlay(
+            manualEnabled,
+            autoEnabled,
+            manualHidden: false,
+            hasConnectedGame,
+            autoSuppressed: false,
+            profileAllows: true);
+        Assert.Equal(expectedVisible, actual);
+    }
+
     [Fact]
     public void DiagnosticLayoutSizing_MatchesViewModelPreviewHeight()
     {

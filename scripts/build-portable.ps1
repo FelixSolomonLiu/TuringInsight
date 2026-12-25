@@ -36,7 +36,6 @@ $portableZip = Join-Path $outputDirectory "$artifactName.zip"
 $checksumFile = Join-Path $outputDirectory "$artifactName-SHA256SUMS.txt"
 $uiProject = Join-Path $repositoryRoot 'src\HardwareDashboard.UI\HardwareDashboard.UI.csproj'
 $agentProject = Join-Path $repositoryRoot 'src\HardwareDashboard.Agent\HardwareDashboard.Agent.csproj'
-$overlayProject = Join-Path $repositoryRoot 'src\HardwareDashboard.Overlay\HardwareDashboard.Overlay.csproj'
 
 foreach ($target in @($payload, $portableZip, $checksumFile)) {
     if (Test-Path -LiteralPath $target) {
@@ -63,14 +62,6 @@ if ($LASTEXITCODE -ne 0) {
     throw "UI publish failed with exit code $LASTEXITCODE."
 }
 
-& $dotnet publish $overlayProject -c Release -f net10.0-windows -r win-x64 --self-contained true `
-    -p:PublishSingleFile=false -p:DebugType=embedded `
-    $publishLock `
-    "-p:Version=$ReleaseVersion" "-p:FileVersion=$fileVersion" "-p:InformationalVersion=$informationalVersion" -o $payload
-if ($LASTEXITCODE -ne 0) {
-    throw "Overlay publish failed with exit code $LASTEXITCODE."
-}
-
 & $dotnet publish $agentProject -c Release -r win-x64 --self-contained true `
     -p:PublishSingleFile=false -p:DebugType=embedded `
     $publishLock `
@@ -92,7 +83,6 @@ foreach ($nativeBinary in @('turing_native.dll', 'turing_fan_guard.exe', 'turing
 # payload's generated runtime configuration, rather than assuming the SDK pin won.
 $runtimeManifest = foreach ($runtime in @(
     @{ Executable = 'TuringInsight.exe'; Config = 'src\HardwareDashboard.UI\bin\Release\net10.0-windows\win-x64\TuringInsight.runtimeconfig.json' },
-    @{ Executable = 'TuringInsight.Overlay.exe'; Config = 'src\HardwareDashboard.Overlay\bin\Release\net10.0-windows\win-x64\TuringInsight.Overlay.runtimeconfig.json' },
     @{ Executable = 'TuringInsight.Agent.exe'; Config = 'src\HardwareDashboard.Agent\bin\Release\net10.0\win-x64\TuringInsight.Agent.runtimeconfig.json' }
 )) {
     $runtimeOptions = (Get-Content -Raw -LiteralPath (Join-Path $repositoryRoot $runtime.Config) | ConvertFrom-Json).runtimeOptions
@@ -159,13 +149,13 @@ if (Test-Path -LiteralPath $executionStatus -PathType Leaf) {
     Copy-Item -LiteralPath $executionStatus -Destination (Join-Path $payload 'EXECUTION_STATUS.md')
 }
 
-foreach ($requiredFile in @('TuringInsight.exe', 'TuringInsight.Agent.exe', 'TuringInsight.Overlay.exe', 'turing_native.dll', 'turing_fan_guard.exe', 'turing_hud.exe', 'Tools\PresentMon\PresentMon-2.6.0-x64.exe', 'LICENSES\PresentMon-MIT.txt', 'LICENSES\Lucide-ISC.txt', 'LICENSES\IBM-Plex-OFL-1.1.txt', 'LICENSES\Noto-CJK-OFL-1.1.txt', 'FONT_ASSETS.md', '打开说明.txt')) {
+foreach ($requiredFile in @('TuringInsight.exe', 'TuringInsight.Agent.exe', 'turing_native.dll', 'turing_fan_guard.exe', 'turing_hud.exe', 'Tools\PresentMon\PresentMon-2.6.0-x64.exe', 'LICENSES\PresentMon-MIT.txt', 'LICENSES\Lucide-ISC.txt', 'LICENSES\IBM-Plex-OFL-1.1.txt', 'LICENSES\Noto-CJK-OFL-1.1.txt', 'FONT_ASSETS.md', '打开说明.txt')) {
     if (-not (Test-Path -LiteralPath (Join-Path $payload $requiredFile) -PathType Leaf)) {
         throw "Required portable payload file was not produced: $requiredFile"
     }
 }
 
-foreach ($executableName in @('TuringInsight.exe', 'TuringInsight.Agent.exe', 'TuringInsight.Overlay.exe')) {
+foreach ($executableName in @('TuringInsight.exe', 'TuringInsight.Agent.exe')) {
     $actualVersion = (Get-Item -LiteralPath (Join-Path $payload $executableName)).VersionInfo.FileVersion
     if ($actualVersion -ne $fileVersion) {
         throw "$executableName has embedded version $actualVersion; expected $fileVersion."

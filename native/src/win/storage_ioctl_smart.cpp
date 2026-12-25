@@ -105,6 +105,64 @@ void QueryBasicDescriptor(HANDLE h, ti_disk_smart_t& disk) {
     }
 }
 
+bool TryReadAtaSmart(HANDLE h, uint32_t driveIdx, ti_disk_smart_t& disk) {
+    // SENDCMDINPARAMS (32 bytes) + 512-byte sector output = SMART_RCV_DRIVE_DATA (0x0007C088)
+    SENDCMDINPARAMS in{};
+    in.cBufferSize = READ_ATTRIBUTE_BUFFER_SIZE;
+    in.bDriveNumber = static_cast<BYTE>(driveIdx);
+    in.irDriveRegs.bFeaturesReg = READ_ATTRIBUTES;
+    in.irDriveRegs.bSectorCountReg = 1;
+    in.irDriveRegs.bSectorNumberReg = 1;
+    in.irDriveRegs.bCylLowReg = SMART_CYL_LOW;
+    in.irDriveRegs.bCylHighReg = SMART_CYL_HI;
+    in.irDriveRegs.bDriveHeadReg = static_cast<BYTE>(0xA0 | ((driveIdx & 1) << 4));
+    in.irDriveRegs.bCommandReg = SMART_CMD;
+
+    alignas(8) uint8_t outBuf[sizeof(SENDCMDOUTPARAMS) + READ_ATTRIBUTE_BUFFER_SIZE]{};
+    DWORD returned = 0;
+    if (!DeviceIoControl(h, SMART_RCV_DRIVE_DATA, &in, sizeof(in) - 1, outBuf, sizeof(outBuf), &returned, nullptr) ||
+        returned < sizeof(SENDCMDOUTPARAMS) - 1 + 362) {
+        return false;
+    }
+
+    const auto* out = reinterpret_cast<const SENDCMDOUTPARAMS*>(outBuf);
+    const uint8_t* data = out->bBuffer;
+    bool gotAny = false;
+    for (size_t i = 0; i < 30; ++i) {
+        const uint8_t* attr = data + 2 + i * 12;
+        const uint8_t id = attr[0];
+        if (id == 0) continue;
+        const uint8_t normalized = attr[3];
+        uint64_t raw = 0;
+        for (int b = 0; b < 6; ++b) {
+            raw |= static_cast<uint64_t>(attr[5 + b]) << (8 * b);
+        }
+
+        if ((id == 0xC2 || id == 0xBE) && disk.temp_celsius == INT32_MIN) {
+            const int32_t tempC = static_cast<int32_t>(raw & 0xFF);
+            if (tempC >= 5 && tempC <= 100) {
+                disk.temp_celsius = tempC;
+                gotAny = true;
+            }
+        } else if (id == 0x09 && disk.power_on_hours == 0) {
+            disk.power_on_hours = raw & 0xFFFFFFFFull;
+            gotAny = true;
+        } else if (id == 0x0C && disk.power_cycles == 0) {
+            disk.power_cycles = raw & 0xFFFFFFFFull;
+            gotAny = true;
+        } else if ((id == 0xE7 || id == 0xCA) && disk.health_pct < 0) {
+            if (normalized >= 1 && normalized <= 100) {
+                disk.health_pct = static_cast<int32_t>(normalized);
+                gotAny = true;
+            }
+        } else if (id == 0xF1 && disk.tbw_gb == 0) {
+            // Host Writes in 512-byte LBAs (common) -> rough GiB if plausible
+            if (raw > 0) disk.tbw_gb = (raw * 512ull) / (1000ull * 1000ull * 1000ull);
+        }
+    }
+    return gotAny;
+}
+
 } // namespace
 
 namespace ti_internal {
@@ -118,9 +176,13 @@ int32_t ReadDisksSmart(ti_disk_smart_t* out_disks, int32_t capacity, int32_t* ou
         const std::wstring path = L"\\\\.\\PhysicalDrive" + std::to_wstring(idx);
         // Zero-access query works WITHOUT administrator rights for model/bus descriptor;
         // fallback to GENERIC_READ when elevated to read NVMe Health Log directly.
-        ScopedHandle h{ CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+        ScopedHandle h{ CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
                                     nullptr, OPEN_EXISTING, 0, nullptr) };
         bool elevated = true;
+        if (h.h == INVALID_HANDLE_VALUE) {
+            h.h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                              nullptr, OPEN_EXISTING, 0, nullptr);
+        }
         if (h.h == INVALID_HANDLE_VALUE) {
             elevated = false;
             h.h = CreateFileW(path.c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE,
@@ -134,7 +196,9 @@ int32_t ReadDisksSmart(ti_disk_smart_t* out_disks, int32_t capacity, int32_t* ou
         disk.health_pct = -1;
         QueryBasicDescriptor(h.h, disk);
         if (elevated) {
-            (void)TryReadNvmeHealth(h.h, disk);
+            if (!TryReadNvmeHealth(h.h, disk)) {
+                (void)TryReadAtaSmart(h.h, idx, disk);
+            }
         }
         out_disks[found++] = disk;
     }

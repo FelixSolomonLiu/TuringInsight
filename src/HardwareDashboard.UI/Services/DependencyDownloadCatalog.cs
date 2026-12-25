@@ -53,13 +53,13 @@ public static class DependencyDownloadCatalog
 
             ["companion-overlay"] = new(
                 "companion-overlay",
-                "TuringInsight.Overlay 独立游戏 HUD 进程",
-                "TuringInsight.Overlay Standalone Game HUD",
+                "turing_hud 原生轻量游戏 HUD 进程",
+                "turing_hud Native Lightweight Game HUD",
                 TuringInsightReleasesLatestPage,
                 TuringInsightReleasesLatestPage,
-                "TuringInsight.Overlay.exe",
+                "turing_hud.exe",
                 DependencyInstallMode.RestoreCompanionFromOfficialRelease,
-                TargetRelativePath: "TuringInsight.Overlay.exe"),
+                TargetRelativePath: "turing_hud.exe"),
 
             ["pawnio-setup"] = new(
                 "pawnio-setup",

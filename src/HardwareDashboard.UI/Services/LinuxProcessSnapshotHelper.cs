@@ -165,6 +165,14 @@ public static class LinuxProcessSnapshotHelper
             return false;
         }
 
+        // Ignore Windows drive-letter paths passed on Linux so Path.GetFullPath
+        // never resolves them against the current working directory.
+        if (executablePath.Length >= 3 && char.IsAsciiLetter(executablePath[0]) &&
+            executablePath[1] == ':' && (executablePath[2] == '\\' || executablePath[2] == '/'))
+        {
+            return false;
+        }
+
         try
         {
             var fullPath = Path.GetFullPath(executablePath);

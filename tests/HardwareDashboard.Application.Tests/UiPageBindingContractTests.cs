@@ -68,9 +68,9 @@ public sealed class UiPageBindingContractTests
             "SelectTelemetryModeCommand", "ExportDiagnosticReportCommand", "ExportComparisonCaptureCommand", "CheckAndRepairHistoryDatabaseCommand",
             "BackupHistoryDatabaseCommand", "CreateConfigurationBackupCommand", "RestoreLatestConfigurationBackupCommand", "RestoreSafeConfigurationDefaultsCommand",
             "SelectSimulationScenarioCommand",
-            "ShowGameHudCommand", "HideGameHudCommand", "ToggleGameHudAutoStartCommand", "PreviewGameHudCommand", "SelectGameHudLayoutCommand", "SelectGameHudSizeCommand",
+            "SelectGameHudModeCommand", "PreviewGameHudCommand", "SelectGameHudLayoutCommand", "SelectGameHudSizeCommand",
             "SelectGameHudPositionCommand", "SetGameHudOpacityCommand",
-            "RequestPresentMonAccessCommand",
+            "RequestPresentMonAccessCommand", "CheckForUpdatesCommand",
         })
         {
             Assert.Contains(commands, c => c != null && (c == "{Binding " + command + "}" || c.EndsWith("." + command + "}", StringComparison.Ordinal)));

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Globalization;
-using System.Management;
-using System.Runtime.Versioning;
 using HardwareDashboard.Domain;
 
 namespace HardwareDashboard.Application;
@@ -183,107 +181,91 @@ internal sealed class WindowsStorageHealthTelemetryProbe : IStorageHealthTelemet
                 "Storage reliability telemetry is available only on Windows.");
         }
 
-        try
+        // Prefer zero-WMI native DeviceIoControl (NVMe Health Log / SATA SMART) first.
+        var nativeDisks = Native.TuringNativeInterop.TryReadDisksSmart(16);
+        if (nativeDisks is { Length: > 0 })
         {
-            var associated = QueryReliabilityViaPhysicalDisks();
-            if (associated.DriveCount > 0)
+            var nTemps = new List<double>();
+            var nHours = new List<double>();
+            var nWears = new List<double>();
+            foreach (var d in nativeDisks)
             {
-                return associated;
+                if (d.TempCelsius is > 0 and <= 100) nTemps.Add(d.TempCelsius);
+                if (d.PowerOnHours is > 0 and <= 1_000_000) nHours.Add(d.PowerOnHours);
+                if (d.HealthPct is >= 0 and <= 100) nWears.Add(100 - d.HealthPct);
             }
 
-            return QueryReliabilityCounters("SELECT Temperature, Wear, PowerOnHours FROM MSFT_StorageReliabilityCounter");
-        }
-        catch (ManagementException exception) when (exception.ErrorCode != ManagementStatus.AccessDenied)
-        {
-            try
+            if (nTemps.Count > 0 || nWears.Count > 0 || nHours.Count > 0)
             {
-                return QueryReliabilityCounters("SELECT Temperature FROM MSFT_StorageReliabilityCounter");
-            }
-            catch (ManagementException fallbackException)
-            {
-                var detail = fallbackException.ErrorCode == ManagementStatus.AccessDenied
-                    ? "Windows storage reliability access was denied; enable and approve the read-only elevated Agent."
-                    : $"Windows storage reliability query failed ({fallbackException.ErrorCode}).";
-                return new StorageHealthProbeResult(null, 0, detail);
+                var diag = nTemps.Count > 0
+                    ? $"{nTemps.Count.ToString(CultureInfo.InvariantCulture)} of {nativeDisks.Length.ToString(CultureInfo.InvariantCulture)} drive(s) exposed temperature via native IOCTL; highest shown."
+                    : $"{nativeDisks.Length.ToString(CultureInfo.InvariantCulture)} drive(s) read via native IOCTL.";
+                return new StorageHealthProbeResult(
+                    nTemps.Count > 0 ? nTemps.Max() : null,
+                    nativeDisks.Length,
+                    diag,
+                    nWears.Count > 0 ? nWears.Max() : null,
+                    nHours.Count > 0 ? nHours.Max() : null);
             }
         }
-        catch (UnauthorizedAccessException)
+
+        var (status, rows) = Native.NativeWmiClient.Query(
+            @"root\Microsoft\Windows\Storage",
+            "SELECT Temperature, Wear, PowerOnHours FROM MSFT_StorageReliabilityCounter");
+        if (status == Native.TiNativeConstants.ErrAccess)
         {
             return new StorageHealthProbeResult(
                 null,
-                0,
+                nativeDisks?.Length ?? 0,
                 "Windows storage reliability access was denied; enable and approve the read-only elevated Agent.");
         }
-        catch (ManagementException exception)
-        {
-            var detail = exception.ErrorCode == ManagementStatus.AccessDenied
-                ? "Windows storage reliability access was denied; enable and approve the read-only elevated Agent."
-                : $"Windows storage reliability query failed ({exception.ErrorCode}).";
-            return new StorageHealthProbeResult(null, 0, detail);
-        }
-    }
 
-    [SupportedOSPlatform("windows")]
-    private static StorageHealthProbeResult QueryReliabilityViaPhysicalDisks()
-    {
-        using var searcher = new ManagementObjectSearcher(
-            @"root\Microsoft\Windows\Storage",
-            "SELECT * FROM MSFT_PhysicalDisk");
-        using var disks = searcher.Get();
+        if (status != Native.TiNativeConstants.Ok || rows.Count == 0)
+        {
+            var (tempStatus, tempRows) = Native.NativeWmiClient.Query(
+                @"root\Microsoft\Windows\Storage",
+                "SELECT Temperature FROM MSFT_StorageReliabilityCounter");
+            if (tempStatus == Native.TiNativeConstants.ErrAccess)
+            {
+                return new StorageHealthProbeResult(
+                    null,
+                    nativeDisks?.Length ?? 0,
+                    "Windows storage reliability access was denied; enable and approve the read-only elevated Agent.");
+            }
+
+            if (tempStatus != Native.TiNativeConstants.Ok)
+            {
+                return new StorageHealthProbeResult(
+                    null,
+                    nativeDisks?.Length ?? 0,
+                    $"Windows storage reliability query failed (native status {tempStatus}).");
+            }
+
+            rows = tempRows;
+        }
+
         var temperatures = new List<double>();
         var wears = new List<double>();
         var hoursList = new List<double>();
-        var driveCount = 0;
-
-        foreach (ManagementObject disk in disks)
+        foreach (var item in rows)
         {
-            using (disk)
+            if (item.GetDouble("Temperature") is double temperature && temperature is > 0 and <= 100)
             {
-                driveCount++;
-                try
-                {
-                    using var related = disk.GetRelated("MSFT_StorageReliabilityCounter");
-                    if (related is null)
-                    {
-                        continue;
-                    }
+                temperatures.Add(temperature);
+            }
 
-                    foreach (ManagementBaseObject counterObj in related)
-                    {
-                        using (counterObj)
-                        {
-                            if (counterObj is not ManagementObject item)
-                            {
-                                continue;
-                            }
+            if (item.GetDouble("Wear") is double wear && wear is >= 0 and <= 100)
+            {
+                wears.Add(wear);
+            }
 
-                            if (TryReadDouble(item, "Temperature", out var temperature) &&
-                                temperature is > 0 and <= 100)
-                            {
-                                temperatures.Add(temperature);
-                            }
-
-                            if (TryReadDouble(item, "Wear", out var wear) &&
-                                wear is >= 0 and <= 100)
-                            {
-                                wears.Add(wear);
-                            }
-
-                            if (TryReadDouble(item, "PowerOnHours", out var hours) &&
-                                hours is >= 0 and <= 1_000_000)
-                            {
-                                hoursList.Add(hours);
-                            }
-                        }
-                    }
-                }
-                catch (ManagementException)
-                {
-                    // Individual disk without reliability association must not abort remaining disks.
-                }
+            if (item.GetDouble("PowerOnHours") is double hours && hours is >= 0 and <= 1_000_000)
+            {
+                hoursList.Add(hours);
             }
         }
 
+        var driveCount = Math.Max(rows.Count, nativeDisks?.Length ?? 0);
         var diagnostic = temperatures.Count > 0
             ? $"{temperatures.Count.ToString(CultureInfo.InvariantCulture)} of {driveCount.ToString(CultureInfo.InvariantCulture)} drive(s) exposed current temperature; highest shown."
             : driveCount == 0
@@ -296,76 +278,5 @@ internal sealed class WindowsStorageHealthTelemetryProbe : IStorageHealthTelemet
             diagnostic,
             wears.Count > 0 ? wears.Max() : null,
             hoursList.Count > 0 ? hoursList.Max() : null);
-    }
-
-    [SupportedOSPlatform("windows")]
-    private static StorageHealthProbeResult QueryReliabilityCounters(string query)
-    {
-        using var searcher = new ManagementObjectSearcher(
-            @"root\Microsoft\Windows\Storage",
-            query);
-        using var results = searcher.Get();
-        var temperatures = new List<double>();
-        var wears = new List<double>();
-        var hoursList = new List<double>();
-        var driveCount = 0;
-        foreach (ManagementObject item in results)
-        {
-            using (item)
-            {
-                driveCount++;
-                if (TryReadDouble(item, "Temperature", out var temperature) &&
-                    temperature is > 0 and <= 100)
-                {
-                    temperatures.Add(temperature);
-                }
-
-                if (TryReadDouble(item, "Wear", out var wear) &&
-                    wear is >= 0 and <= 100)
-                {
-                    wears.Add(wear);
-                }
-
-                if (TryReadDouble(item, "PowerOnHours", out var hours) &&
-                    hours is >= 0 and <= 1_000_000)
-                {
-                    hoursList.Add(hours);
-                }
-            }
-        }
-
-        var diagnostic = temperatures.Count > 0
-            ? $"{temperatures.Count.ToString(CultureInfo.InvariantCulture)} of {driveCount.ToString(CultureInfo.InvariantCulture)} drive(s) exposed current temperature; highest shown."
-            : driveCount == 0
-                ? "Windows returned no storage reliability counters."
-                : "The physical drives did not expose a valid current temperature.";
-
-        return new StorageHealthProbeResult(
-            temperatures.Count > 0 ? temperatures.Max() : null,
-            driveCount,
-            diagnostic,
-            wears.Count > 0 ? wears.Max() : null,
-            hoursList.Count > 0 ? hoursList.Max() : null);
-    }
-
-    [SupportedOSPlatform("windows")]
-    private static bool TryReadDouble(ManagementObject item, string propertyName, out double value)
-    {
-        value = 0;
-        try
-        {
-            var raw = item[propertyName];
-            return raw is not null &&
-                   double.TryParse(
-                       Convert.ToString(raw, CultureInfo.InvariantCulture),
-                       NumberStyles.Float,
-                       CultureInfo.InvariantCulture,
-                       out value) &&
-                   double.IsFinite(value);
-        }
-        catch (ManagementException)
-        {
-            return false;
-        }
     }
 }

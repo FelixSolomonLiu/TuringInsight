@@ -577,12 +577,49 @@ public sealed class GameOverlayCoordinator : IDisposable
 
     private static ulong _shmSequence;
 
-    private static void PublishToNativeSharedMemory(GameOverlaySnapshot snapshot, bool visible)
+    private void PublishToNativeSharedMemory(GameOverlaySnapshot snapshot, bool visible)
     {
         if (!HardwareDashboard.Application.Native.TuringNativeInterop.IsAvailable)
         {
             return;
         }
+
+        uint flags = 0;
+        if (snapshot.ShowFps) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagFps;
+        if (snapshot.ShowOnePercentLow) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagOnePctLow;
+        if (snapshot.ShowFrameTime) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagFrameTime;
+        if (snapshot.ShowClock) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagClock;
+        if (snapshot.ShowCpu) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagCpu;
+        if (snapshot.ShowGpu) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagGpu;
+        if (snapshot.ShowMemory) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagMem;
+        if (snapshot.ShowPower) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagPower;
+        if (snapshot.ShowFans) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagFans;
+        if (snapshot.ShowVram) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagVram;
+        if (snapshot.ShowUtilization) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagUtil;
+        if (snapshot.ShowTemperature) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagTemp;
+        if (snapshot.ShowFrequency) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagFreq;
+        if (snapshot.ShowMemoryDetails) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagMemDetails;
+        if (snapshot.ShowMemoryDataRate) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagMemRate;
+        if (snapshot.AutoAdjust) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagAutoAdjust;
+
+        var layout = snapshot.Layout switch
+        {
+            "Vertical" => HardwareDashboard.Application.Native.TiNativeConstants.HudLayoutVertical,
+            "Diagnostic" => HardwareDashboard.Application.Native.TiNativeConstants.HudLayoutDiagnostic,
+            _ => HardwareDashboard.Application.Native.TiNativeConstants.HudLayoutHorizontal,
+        };
+        var size = snapshot.Size switch
+        {
+            "Small" => HardwareDashboard.Application.Native.TiNativeConstants.HudSizeSmall,
+            "Large" => HardwareDashboard.Application.Native.TiNativeConstants.HudSizeLarge,
+            _ => HardwareDashboard.Application.Native.TiNativeConstants.HudSizeStandard,
+        };
+        var anchor = snapshot.Position switch
+        {
+            "TopCenter" => HardwareDashboard.Application.Native.TiNativeConstants.HudAnchorTopCenter,
+            "TopRight" => HardwareDashboard.Application.Native.TiNativeConstants.HudAnchorTopRight,
+            _ => HardwareDashboard.Application.Native.TiNativeConstants.HudAnchorTopLeft,
+        };
 
         var shm = new HardwareDashboard.Application.Native.TiShmSnapshot
         {
@@ -592,10 +629,27 @@ public sealed class GameOverlayCoordinator : IDisposable
             OnePctLow = (float)(snapshot.OnePercentLowFps ?? 0d),
             FrameTimeMs = (float)(snapshot.FrameTimeMilliseconds ?? 0d),
             HudVisible = visible ? 1u : 0u,
-            HudLayout = snapshot.Layout == "Compact" ? 1u : 0u,
+            HudLayout = layout,
+            HudSize = size,
+            HudAnchor = anchor,
+            HudFlags = flags,
             HudOpacityPct = (uint)Math.Clamp(Math.Round(snapshot.Opacity * 100d), 20d, 100d),
             HudPosX = -1,
             HudPosY = -1,
+            P99FrameTimeMs = (float)(snapshot.P99FrameTimeMilliseconds ?? 0d),
+            PointOnePctLow = (float)(snapshot.PointOnePercentLowFps ?? 0d),
+            CpuTempC = (float)(snapshot.CpuTemperatureCelsius ?? 0d),
+            CpuClockMhz = (float)(snapshot.CpuClockMegahertz ?? 0d),
+            CpuPowerW = (float)(snapshot.CpuPowerWatts ?? 0d),
+            CpuFanRpm = (float)(snapshot.CpuFanRpm ?? 0d),
+            GpuClockMhz = (float)(snapshot.GpuClockMegahertz ?? 0d),
+            GpuFanRpm = (float)(snapshot.GpuFanRpm ?? 0d),
+            MemDataRateMts = (float)(snapshot.MemoryConfiguredDataRateMegaTransfersPerSecond ?? 0d),
+            DiskPct = (float)(_viewModel.ReadoutStorageActive),
+            TargetLeft = snapshot.TargetLeft,
+            TargetTop = snapshot.TargetTop,
+            TargetWidth = snapshot.TargetWidth,
+            TargetHeight = snapshot.TargetHeight,
         };
         shm.Sys.CpuUsagePct = snapshot.CpuUtilizationPercent ?? double.NaN;
         shm.Sys.MemUsedBytes = (ulong)Math.Max(0d, snapshot.MemoryUsedBytes ?? 0d);
@@ -603,7 +657,10 @@ public sealed class GameOverlayCoordinator : IDisposable
         shm.Gpu.UtilPct = snapshot.GpuUtilizationPercent ?? double.NaN;
         shm.Gpu.TempC = snapshot.GpuTemperatureCelsius ?? double.NaN;
         shm.Gpu.PowerW = snapshot.GpuPowerWatts ?? double.NaN;
+        shm.Gpu.VramUsedMib = snapshot.GpuMemoryUsedBytes is double vUsed ? vUsed / (1024d * 1024d) : double.NaN;
+        shm.Gpu.VramTotalMib = snapshot.GpuMemoryCapacityBytes is double vCap ? vCap / (1024d * 1024d) : double.NaN;
         shm.SetGameName(snapshot.ProcessName);
+        shm.SetHudState(snapshot.RuntimeState);
         _ = HardwareDashboard.Application.Native.TuringNativeInterop.TryPublishSnapshot(ref shm);
     }
 
@@ -629,78 +686,39 @@ public sealed class GameOverlayCoordinator : IDisposable
             return;
         }
 
-        // Keep Avalonia TuringInsight.Overlay as the default HUD until native turing_hud.exe
-        // reaches full parity with color tokens, layouts, positioning, and all user toggles.
-        // Opt in to the experimental minimal native HUD via TURING_USE_NATIVE_HUD=1.
-        var useNativeHud = string.Equals(
-            Environment.GetEnvironmentVariable("TURING_USE_NATIVE_HUD"),
-            "1",
-            StringComparison.Ordinal);
+        // Launch the ultra-lightweight native C++20 HUD (~55 KB EXE, ~6 MB SW Direct2D RAM on Windows;
+        // X11 + XShape + Cairo/Pango on Linux X11). HardwareDashboard.Overlay standalone EXE is retired.
         var nativeHudName = OperatingSystem.IsWindows() ? "turing_hud.exe" : "turing_hud";
-        var nativeHudPath = Path.Combine(AppContext.BaseDirectory, nativeHudName);
-        if (useNativeHud && File.Exists(nativeHudPath) && HardwareDashboard.Application.Native.TuringNativeInterop.IsAvailable)
+        var nativeCandidates = new[]
         {
-            var nativeStart = new ProcessStartInfo
-            {
-                FileName = nativeHudPath,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WorkingDirectory = AppContext.BaseDirectory,
-            };
-            nativeStart.ArgumentList.Add("--owner");
-            nativeStart.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            try
-            {
-                _overlayProcess = Process.Start(nativeStart);
-                return;
-            }
-            catch (Exception exception) when (exception is InvalidOperationException
-                or System.ComponentModel.Win32Exception)
-            {
-                _overlayProcess = null;
-            }
-        }
-
-        var executable = ResolveOverlayExecutable();
-        if (executable is null)
+            Path.Combine(AppContext.BaseDirectory, nativeHudName),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "native", "build", "Release", nativeHudName)),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "native", "build-linux", nativeHudName)),
+        };
+        var nativeHudPath = nativeCandidates.FirstOrDefault(File.Exists);
+        if (nativeHudPath is null || !HardwareDashboard.Application.Native.TuringNativeInterop.IsAvailable)
         {
             return;
         }
 
-        var startInfo = new ProcessStartInfo
+        var nativeStart = new ProcessStartInfo
         {
-            FileName = executable,
+            FileName = nativeHudPath,
             UseShellExecute = false,
             CreateNoWindow = true,
-            WorkingDirectory = AppContext.BaseDirectory,
+            WorkingDirectory = Path.GetDirectoryName(nativeHudPath) ?? AppContext.BaseDirectory,
         };
-        startInfo.ArgumentList.Add("--pipe");
-        startInfo.ArgumentList.Add(_pipeName);
-        startInfo.ArgumentList.Add("--parent");
-        startInfo.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        nativeStart.ArgumentList.Add("--owner");
+        nativeStart.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         try
         {
-            _overlayProcess = Process.Start(startInfo);
+            _overlayProcess = Process.Start(nativeStart);
         }
         catch (Exception exception) when (exception is InvalidOperationException
             or System.ComponentModel.Win32Exception)
         {
             _overlayProcess = null;
         }
-    }
-
-    private static string? ResolveOverlayExecutable()
-    {
-        var fileName = OperatingSystem.IsWindows() ? "TuringInsight.Overlay.exe" : "TuringInsight.Overlay";
-        var candidates = new[]
-        {
-            Path.Combine(AppContext.BaseDirectory, fileName),
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "HardwareDashboard.Overlay", "bin", "Release", "net10.0-windows", "TuringInsight.Overlay.exe")),
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "HardwareDashboard.Overlay", "bin", "Debug", "net10.0-windows", "TuringInsight.Overlay.exe")),
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "HardwareDashboard.Overlay", "bin", "Release", "net10.0", fileName)),
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "HardwareDashboard.Overlay", "bin", "Debug", "net10.0", fileName)),
-        };
-        return candidates.FirstOrDefault(File.Exists);
     }
 
     private static bool IsKeyDown(int virtualKey) =>

@@ -7,7 +7,7 @@ namespace HardwareDashboard.Application.Native;
 
 public static class TiNativeConstants
 {
-    public const uint AbiVersion = 1u;
+    public const uint AbiVersion = 2u;
     public const uint ShmMagic = 0x54495247u;
     public const int RingCapacity = 3600;
 
@@ -22,6 +22,35 @@ public static class TiNativeConstants
     public const int PowerQuiet = 0;
     public const int PowerBalanced = 1;
     public const int PowerPerformance = 2;
+
+    public const uint HudLayoutHorizontal = 0u;
+    public const uint HudLayoutVertical = 1u;
+    public const uint HudLayoutDiagnostic = 2u;
+
+    public const uint HudSizeSmall = 0u;
+    public const uint HudSizeStandard = 1u;
+    public const uint HudSizeLarge = 2u;
+
+    public const uint HudAnchorTopLeft = 0u;
+    public const uint HudAnchorTopCenter = 1u;
+    public const uint HudAnchorTopRight = 2u;
+
+    public const uint HudFlagFps = 1u << 0;
+    public const uint HudFlagOnePctLow = 1u << 1;
+    public const uint HudFlagFrameTime = 1u << 2;
+    public const uint HudFlagClock = 1u << 3;
+    public const uint HudFlagCpu = 1u << 4;
+    public const uint HudFlagGpu = 1u << 5;
+    public const uint HudFlagMem = 1u << 6;
+    public const uint HudFlagPower = 1u << 7;
+    public const uint HudFlagFans = 1u << 8;
+    public const uint HudFlagVram = 1u << 9;
+    public const uint HudFlagUtil = 1u << 10;
+    public const uint HudFlagTemp = 1u << 11;
+    public const uint HudFlagFreq = 1u << 12;
+    public const uint HudFlagMemDetails = 1u << 13;
+    public const uint HudFlagMemRate = 1u << 14;
+    public const uint HudFlagAutoAdjust = 1u << 15;
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 8)]
@@ -171,18 +200,52 @@ public unsafe struct TiShmSnapshot
     public uint HudOpacityPct;
     public int HudPosX;
     public int HudPosY;
+    public uint HudSize;
+    public uint HudAnchor;
+    public uint HudFlags;
+    public float P99FrameTimeMs;
+    public float PointOnePctLow;
+    public float CpuTempC;
+    public float CpuClockMhz;
+    public float CpuPowerW;
+    public float CpuFanRpm;
+    public float GpuClockMhz;
+    public float GpuFanRpm;
+    public float MemDataRateMts;
+    public float DiskPct;
+    public int TargetLeft;
+    public int TargetTop;
+    public int TargetWidth;
+    public int TargetHeight;
     public uint Reserved0;
     public TiSystemSample Sys;
     public TiGpuSample Gpu;
     public TiDiskSmart TopDisk;
     public fixed byte CpuTempLabel[32];
     public fixed byte HudGameName[64];
+    public fixed byte HudState[24];
+
+    public void SetCpuTempLabel(string? value)
+    {
+        fixed (byte* p = CpuTempLabel)
+        {
+            TiUtf8.WriteFixed(p, 32, value);
+        }
+    }
 
     public void SetGameName(string? value)
     {
         fixed (byte* p = HudGameName)
         {
             TiUtf8.WriteFixed(p, 64, value);
+        }
+    }
+
+    public void SetHudState(string? value)
+    {
+        fixed (byte* p = HudState)
+        {
+            TiUtf8.WriteFixed(p, 24, value);
         }
     }
 }
@@ -230,6 +293,10 @@ public static unsafe class TuringNativeInterop
     private delegate int ShmPublishFn(TiShmSnapshot* snapshot);
     private delegate int ShmReadLatestFn(TiShmSnapshot* outSnapshot);
     private delegate int ShmReadRingFn(TiRingPoint* outPoints, int capacity, int* outCount);
+    private delegate int WmiQueryJsonFn(byte* nsUtf8, byte* wqlUtf8, byte* outJson, int capacity, int* outLen);
+    private delegate int WmiClassExistsFn(byte* nsUtf8, byte* clsUtf8, int* outExists);
+    private delegate int LenovoReadSensorsFn(double* outCpuTemp, double* outGpuTemp, double* outCpuFan, double* outGpuFan, int* outAccessDenied);
+    private delegate int LenovoSmartFanModeFn(int setMode, int* outCurrentMode, int* outSupportsWrite);
 
     private static readonly object InitLock = new();
     private static bool _initialized;
@@ -247,13 +314,17 @@ public static unsafe class TuringNativeInterop
     private static ShmPublishFn? _shmPublish;
     private static ShmReadLatestFn? _shmReadLatest;
     private static ShmReadRingFn? _shmReadRing;
+    private static WmiQueryJsonFn? _wmiQueryJson;
+    private static WmiClassExistsFn? _wmiClassExists;
+    private static LenovoReadSensorsFn? _lenovoReadSensors;
+    private static LenovoSmartFanModeFn? _lenovoSmartFanMode;
 
     public static bool IsAvailable
     {
         get
         {
             EnsureLoaded();
-            return _available;
+            return Volatile.Read(ref _available);
         }
     }
 
@@ -261,46 +332,58 @@ public static unsafe class TuringNativeInterop
 
     public static void EnsureLoaded()
     {
-        if (_initialized) return;
+        if (Volatile.Read(ref _initialized)) return;
         lock (InitLock)
         {
             if (_initialized) return;
-            _initialized = true;
 
-            var fileName = OperatingSystem.IsWindows() ? "turing_native.dll" : "libturing_native.so";
-            foreach (var candidate in GetCandidatePaths(fileName))
+            try
             {
-                if (!File.Exists(candidate)) continue;
-                if (!NativeLibrary.TryLoad(candidate, out var handle)) continue;
-                if (!NativeLibrary.TryGetExport(handle, "ti_get_abi_version", out var abiPtr))
+                var fileName = OperatingSystem.IsWindows() ? "turing_native.dll" : "libturing_native.so";
+                foreach (var candidate in GetCandidatePaths(fileName))
                 {
-                    NativeLibrary.Free(handle);
-                    continue;
-                }
+                    if (!File.Exists(candidate)) continue;
+                    if (!NativeLibrary.TryLoad(candidate, out var handle)) continue;
+                    if (!NativeLibrary.TryGetExport(handle, "ti_get_abi_version", out var abiPtr))
+                    {
+                        NativeLibrary.Free(handle);
+                        continue;
+                    }
 
-                var abiFn = Marshal.GetDelegateForFunctionPointer<GetAbiVersionFn>(abiPtr);
-                if (abiFn() != TiNativeConstants.AbiVersion)
-                {
-                    NativeLibrary.Free(handle);
-                    continue;
-                }
+                    var abiFn = Marshal.GetDelegateForFunctionPointer<GetAbiVersionFn>(abiPtr);
+                    if (abiFn() != TiNativeConstants.AbiVersion)
+                    {
+                        NativeLibrary.Free(handle);
+                        continue;
+                    }
 
-                _lib = handle;
-                LoadedLibraryPath = candidate;
-                _readSystem = Bind<ReadSystemFn>(handle, "ti_read_system");
-                _readTopProcesses = Bind<ReadTopProcessesFn>(handle, "ti_read_top_processes");
-                _readSmbios = Bind<ReadSmbiosFn>(handle, "ti_read_smbios");
-                _readDisksSmart = Bind<ReadDisksSmartFn>(handle, "ti_read_disks_smart");
-                _readGpus = Bind<ReadGpusFn>(handle, "ti_read_gpus");
-                _setNvidiaFanDuty = Bind<SetNvidiaFanDutyFn>(handle, "ti_set_nvidia_fan_duty");
-                _setNvidiaFanAuto = Bind<SetNvidiaFanAutoFn>(handle, "ti_set_nvidia_fan_auto");
-                _getPowerMode = Bind<GetPowerModeFn>(handle, "ti_get_power_scheme_mode");
-                _setPowerMode = Bind<SetPowerModeFn>(handle, "ti_set_power_scheme_mode");
-                _shmPublish = Bind<ShmPublishFn>(handle, "ti_shm_publish");
-                _shmReadLatest = Bind<ShmReadLatestFn>(handle, "ti_shm_read_latest");
-                _shmReadRing = Bind<ShmReadRingFn>(handle, "ti_shm_read_ring");
-                _available = _readSystem is not null;
-                break;
+                    _lib = handle;
+                    LoadedLibraryPath = candidate;
+                    _readSystem = Bind<ReadSystemFn>(handle, "ti_read_system");
+                    _readTopProcesses = Bind<ReadTopProcessesFn>(handle, "ti_read_top_processes");
+                    _readSmbios = Bind<ReadSmbiosFn>(handle, "ti_read_smbios");
+                    _readDisksSmart = Bind<ReadDisksSmartFn>(handle, "ti_read_disks_smart");
+                    _readGpus = Bind<ReadGpusFn>(handle, "ti_read_gpus");
+                    _setNvidiaFanDuty = Bind<SetNvidiaFanDutyFn>(handle, "ti_set_nvidia_fan_duty");
+                    _setNvidiaFanAuto = Bind<SetNvidiaFanAutoFn>(handle, "ti_set_nvidia_fan_auto");
+                    _getPowerMode = Bind<GetPowerModeFn>(handle, "ti_get_power_scheme_mode");
+                    _setPowerMode = Bind<SetPowerModeFn>(handle, "ti_set_power_scheme_mode");
+                    _shmPublish = Bind<ShmPublishFn>(handle, "ti_shm_publish");
+                    _shmReadLatest = Bind<ShmReadLatestFn>(handle, "ti_shm_read_latest");
+                    _shmReadRing = Bind<ShmReadRingFn>(handle, "ti_shm_read_ring");
+                    _wmiQueryJson = Bind<WmiQueryJsonFn>(handle, "ti_wmi_query_json");
+                    _wmiClassExists = Bind<WmiClassExistsFn>(handle, "ti_wmi_class_exists");
+                    _lenovoReadSensors = Bind<LenovoReadSensorsFn>(handle, "ti_lenovo_read_sensors");
+                    _lenovoSmartFanMode = Bind<LenovoSmartFanModeFn>(handle, "ti_lenovo_smart_fan_mode");
+                    Volatile.Write(ref _available, _readSystem is not null);
+                    break;
+                }
+            }
+            finally
+            {
+                // Publish _initialized ONLY after all delegates and _available are assigned,
+                // eliminating the cold-start race where concurrent probes observed _available=false.
+                Volatile.Write(ref _initialized, true);
             }
         }
     }
@@ -451,5 +534,115 @@ public static unsafe class TuringNativeInterop
                 return null;
         }
         return buf[..count];
+    }
+
+    public static int QueryWmiJson(string namespacePath, string wqlQuery, out string? json)
+    {
+        json = null;
+        if (!IsAvailable || _wmiQueryJson is null ||
+            string.IsNullOrWhiteSpace(namespacePath) || string.IsNullOrWhiteSpace(wqlQuery))
+        {
+            return TiNativeConstants.ErrUnavailable;
+        }
+
+        var nsBytes = Encoding.UTF8.GetBytes(namespacePath + '\0');
+        var wqlBytes = Encoding.UTF8.GetBytes(wqlQuery + '\0');
+        var capacity = 65_536;
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            var buf = new byte[capacity];
+            int outLen = 0;
+            int rc;
+            fixed (byte* pNs = nsBytes)
+            fixed (byte* pWql = wqlBytes)
+            fixed (byte* pOut = buf)
+            {
+                rc = _wmiQueryJson(pNs, pWql, pOut, buf.Length, &outLen);
+            }
+
+            if (rc == TiNativeConstants.Ok && outLen >= 0)
+            {
+                json = Encoding.UTF8.GetString(buf, 0, Math.Min(outLen, buf.Length));
+                return TiNativeConstants.Ok;
+            }
+
+            if (rc == TiNativeConstants.ErrBufferSmall && outLen > capacity && outLen <= 16 * 1024 * 1024)
+            {
+                capacity = outLen + 1024;
+                continue;
+            }
+
+            return rc;
+        }
+
+        return TiNativeConstants.ErrBufferSmall;
+    }
+
+    public static int WmiClassExists(string namespacePath, string className, out bool exists)
+    {
+        exists = false;
+        if (!IsAvailable || _wmiClassExists is null ||
+            string.IsNullOrWhiteSpace(namespacePath) || string.IsNullOrWhiteSpace(className))
+        {
+            return TiNativeConstants.ErrUnavailable;
+        }
+
+        var nsBytes = Encoding.UTF8.GetBytes(namespacePath + '\0');
+        var clsBytes = Encoding.UTF8.GetBytes(className + '\0');
+        int raw = 0;
+        int rc;
+        fixed (byte* pNs = nsBytes)
+        fixed (byte* pCls = clsBytes)
+        {
+            rc = _wmiClassExists(pNs, pCls, &raw);
+        }
+
+        exists = rc == TiNativeConstants.Ok && raw != 0;
+        return rc;
+    }
+
+    public static int LenovoReadSensors(
+        out double? cpuTemp,
+        out double? gpuTemp,
+        out double? cpuFan,
+        out double? gpuFan,
+        out bool accessDenied)
+    {
+        cpuTemp = null;
+        gpuTemp = null;
+        cpuFan = null;
+        gpuFan = null;
+        accessDenied = false;
+        if (!IsAvailable || _lenovoReadSensors is null)
+        {
+            return TiNativeConstants.ErrUnavailable;
+        }
+
+        double ct = double.NaN, gt = double.NaN, cf = double.NaN, gf = double.NaN;
+        int denied = 0;
+        var rc = _lenovoReadSensors(&ct, &gt, &cf, &gf, &denied);
+        accessDenied = denied != 0 || rc == TiNativeConstants.ErrAccess;
+        if (double.IsFinite(ct)) cpuTemp = ct;
+        if (double.IsFinite(gt)) gpuTemp = gt;
+        if (double.IsFinite(cf)) cpuFan = cf;
+        if (double.IsFinite(gf)) gpuFan = gf;
+        return rc;
+    }
+
+    public static int LenovoSmartFanMode(int setMode, out int currentMode, out bool supportsWrite)
+    {
+        currentMode = -1;
+        supportsWrite = false;
+        if (!IsAvailable || _lenovoSmartFanMode is null)
+        {
+            return TiNativeConstants.ErrUnavailable;
+        }
+
+        int mode = -1;
+        int write = 0;
+        var rc = _lenovoSmartFanMode(setMode, &mode, &write);
+        currentMode = mode;
+        supportsWrite = write != 0;
+        return rc;
     }
 }

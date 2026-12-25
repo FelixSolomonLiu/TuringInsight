@@ -11,7 +11,7 @@ public static class TypographyConfiguration
         [
             new FontFallback
             {
-                FontFamily = new FontFamily("avares://TuringInsight.Overlay/Assets/Fonts/CJK#TuringInsight CJK"),
+                FontFamily = new FontFamily("avares://TuringInsight/Assets/Fonts/CJK#TuringInsight CJK"),
             },
         ],
     };

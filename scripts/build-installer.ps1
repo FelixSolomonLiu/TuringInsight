@@ -53,7 +53,7 @@ if (-not (Test-Path -LiteralPath $payload -PathType Container)) {
 foreach ($requiredFile in @(
     'TuringInsight.exe',
     'TuringInsight.Agent.exe',
-    'TuringInsight.Overlay.exe',
+    'turing_hud.exe',
     'Tools\PresentMon\PresentMon-2.6.0-x64.exe',
     'LICENSE',
     'NOTICE',
@@ -66,7 +66,7 @@ foreach ($requiredFile in @(
     }
 }
 
-foreach ($executable in @('TuringInsight.exe', 'TuringInsight.Agent.exe', 'TuringInsight.Overlay.exe')) {
+foreach ($executable in @('TuringInsight.exe', 'TuringInsight.Agent.exe')) {
     $actualVersion = (Get-Item -LiteralPath (Join-Path $payload $executable)).VersionInfo.FileVersion
     if ($actualVersion -ne $fileVersion) {
         throw "Cannot package $executable version $actualVersion as $fileVersion."

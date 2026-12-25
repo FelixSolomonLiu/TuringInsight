@@ -186,7 +186,7 @@ public sealed class DependencyDownloadService : IDependencyDownloadService, IDis
             if (spec.InstallMode == DependencyInstallMode.RestoreCompanionFromOfficialRelease &&
                 sourceFilePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
-                var targetName = spec.TargetRelativePath ?? spec.FileName;
+                var targetName = NormalizeRelativePath(spec.TargetRelativePath ?? spec.FileName);
                 var targetPath = Path.Combine(_baseDirectory, targetName);
                 var extracted = ExtractNamedEntryFromZip(sourceFilePath, targetName, targetPath);
                 return extracted
@@ -339,7 +339,7 @@ public sealed class DependencyDownloadService : IDependencyDownloadService, IDis
                     "Portable ZIP SHA-256 did not match official SHA256SUMS.txt; aborted.");
             }
 
-            var targetName = spec.TargetRelativePath ?? spec.FileName;
+            var targetName = NormalizeRelativePath(spec.TargetRelativePath ?? spec.FileName);
             var targetPath = Path.Combine(_baseDirectory, targetName);
             if (!ExtractNamedEntryFromZip(stagingZip, targetName, targetPath))
             {
@@ -489,11 +489,14 @@ public sealed class DependencyDownloadService : IDependencyDownloadService, IDis
         if (spec.InstallMode is DependencyInstallMode.AutoDeploySingleFile or DependencyInstallMode.RestoreCompanionFromOfficialRelease &&
             !string.IsNullOrWhiteSpace(spec.TargetRelativePath))
         {
-            return Path.Combine(_baseDirectory, spec.TargetRelativePath);
+            return Path.Combine(_baseDirectory, NormalizeRelativePath(spec.TargetRelativePath));
         }
 
         return Path.Combine(DownloadsDirectory, spec.FileName);
     }
+
+    private static string NormalizeRelativePath(string relativePath) =>
+        relativePath.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
 
     public static async Task<string> ComputeFileSha256Async(string path, CancellationToken cancellationToken = default)
     {

@@ -79,6 +79,7 @@ public partial class MainWindow : Window
 
     public void ShowFromTray()
     {
+        _themeViewModel?.SyncFromNativeRing();
         if (_loadedPage is null && _themeViewModel is not null)
         {
             ShowPage(_themeViewModel.SelectedPage);

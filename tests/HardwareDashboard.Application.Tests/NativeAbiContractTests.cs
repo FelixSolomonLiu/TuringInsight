@@ -19,7 +19,26 @@ public sealed class NativeAbiContractTests
         Assert.Equal(104, Marshal.SizeOf<TiDiskSmart>());
         Assert.Equal(200, Marshal.SizeOf<TiGpuSample>());
         Assert.Equal(32, Marshal.SizeOf<TiRingPoint>());
-        Assert.Equal(568, Marshal.SizeOf<TiShmSnapshot>());
+        Assert.Equal(656, Marshal.SizeOf<TiShmSnapshot>());
+    }
+
+    internal static bool EnsureNativeDllForTests()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return TuringNativeInterop.IsAvailable;
+        }
+
+        var candidate = Path.GetFullPath(Path.Combine(
+            AppContext.BaseDirectory, "..", "..", "..", "..", "..",
+            "native", "build", "Release", "turing_native.dll"));
+        if (!File.Exists(candidate))
+        {
+            return false;
+        }
+
+        TuringNativeInterop.SetTestLibraryPath(candidate);
+        return TuringNativeInterop.IsAvailable;
     }
 
     [Fact]
@@ -30,18 +49,14 @@ public sealed class NativeAbiContractTests
             return;
         }
 
-        var candidate = Path.GetFullPath(Path.Combine(
-            AppContext.BaseDirectory, "..", "..", "..", "..", "..",
-            "native", "build", "Release", "turing_native.dll"));
-        if (!File.Exists(candidate))
+        if (!EnsureNativeDllForTests())
         {
             // Native DLL optional during pure-managed test runs; verify graceful fallback.
             Assert.False(TuringNativeInterop.IsAvailable && TuringNativeInterop.LoadedLibraryPath is null);
             return;
         }
 
-        TuringNativeInterop.SetTestLibraryPath(candidate);
-        Assert.True(TuringNativeInterop.IsAvailable, "Expected turing_native.dll to load with matching ABI v1.");
+        Assert.True(TuringNativeInterop.IsAvailable, "Expected turing_native.dll to load with matching ABI v2.");
 
         Assert.True(TuringNativeInterop.TryReadSystem(out var sys));
         Assert.True(sys.MemTotalBytes > 0);
@@ -70,5 +85,11 @@ public sealed class NativeAbiContractTests
         var ring = TuringNativeInterop.TryReadRing(8);
         Assert.NotNull(ring);
         Assert.NotEmpty(ring!);
+
+        Assert.Equal(TiNativeConstants.Ok, TuringNativeInterop.QueryWmiJson(@"root\cimv2", "SELECT Caption FROM Win32_OperatingSystem", out var wmiJson));
+        Assert.NotNull(wmiJson);
+        Assert.StartsWith("[", wmiJson!, StringComparison.Ordinal);
+        Assert.Equal(TiNativeConstants.Ok, TuringNativeInterop.WmiClassExists(@"root\cimv2", "Win32_OperatingSystem", out var hasOs));
+        Assert.True(hasOs);
     }
 }

@@ -117,6 +117,15 @@ public sealed class NvidiaFanControlBackend : IFanControlBackend
     private void Write(string id, int level, int mode)
     {
         if (!_channels.TryGetValue(id, out var channel)) throw new InvalidOperationException("通道已变化，请重新检测。");
+        // Fast path via C++20 turing_native.dll NVAPI export when available.
+        var parts = id.Split('/');
+        if (parts.Length == 3 && uint.TryParse(parts[1], out var bus) && uint.TryParse(parts[2], out var cooler))
+        {
+            var nativeOk = mode == 0
+                ? Native.TuringNativeInterop.TrySetNvidiaFanAuto(bus, cooler)
+                : Native.TuringNativeInterop.TrySetNvidiaFanDuty(bus, cooler, (uint)level);
+            if (nativeOk) return;
+        }
         using var data = new Buffer(1452);
         Check(_control(channel.Handle, data.Pointer), "读取控制模式");
         var index = FindControl(data, (int)channel.Cooler);

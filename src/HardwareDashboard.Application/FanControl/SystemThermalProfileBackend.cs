@@ -116,6 +116,15 @@ public sealed class SystemThermalProfileBackend : IFanControlBackend
 
         string? activeGuid = ExtractGuid(activeOutput);
         string activeMode = "Balanced";
+        if (_usesDefaultRunner && Native.TuringNativeInterop.TryGetPowerSchemeMode(out var nativeActiveMode))
+        {
+            activeMode = nativeActiveMode switch
+            {
+                Native.TiNativeConstants.PowerQuiet => "Quiet",
+                Native.TiNativeConstants.PowerPerformance => "Performance",
+                _ => "Balanced",
+            };
+        }
         foreach (Match match in Regex.Matches(listOutput, @"([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})\s+\(([^)]+)\)"))
         {
             var guid = match.Groups[1].Value;

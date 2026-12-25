@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System.Globalization;
-using System.Runtime.InteropServices;
 
 namespace HardwareDashboard.Application;
 
@@ -48,14 +47,14 @@ internal sealed class WindowsProcessorUtilityTelemetryProbe : IProcessorUtilityT
 
     public WindowsProcessorUtilityTelemetryProbe()
     {
-        var status = NativeMethods.PdhOpenQueryW(null, nint.Zero, out _query);
+        var status = PdhNativeMethods.PdhOpenQueryW(null, nint.Zero, out _query);
         if (status != ErrorSuccess)
         {
             Fail("PdhOpenQuery", status);
             return;
         }
 
-        status = NativeMethods.PdhAddEnglishCounterW(
+        status = PdhNativeMethods.PdhAddEnglishCounterW(
             _query,
             @"\Processor Information(_Total)\% Processor Utility",
             nint.Zero,
@@ -77,13 +76,13 @@ internal sealed class WindowsProcessorUtilityTelemetryProbe : IProcessorUtilityT
                 return new ProcessorUtilityProbeResult(null, _initializationDiagnostic);
             }
 
-            var status = NativeMethods.PdhCollectQueryData(_query);
+            var status = PdhNativeMethods.PdhCollectQueryData(_query);
             if (status != ErrorSuccess)
             {
                 return new ProcessorUtilityProbeResult(null, Diagnostic("PdhCollectQueryData", status));
             }
 
-            status = NativeMethods.PdhGetFormattedCounterValue(
+            status = PdhNativeMethods.PdhGetFormattedCounterValue(
                 _utilityCounter,
                 PdhFmtDouble | PdhFmtNoCap100,
                 nint.Zero,
@@ -113,7 +112,7 @@ internal sealed class WindowsProcessorUtilityTelemetryProbe : IProcessorUtilityT
         {
             if (_query != nint.Zero)
             {
-                _ = NativeMethods.PdhCloseQuery(_query);
+                _ = PdhNativeMethods.PdhCloseQuery(_query);
                 _query = nint.Zero;
             }
         }
@@ -126,51 +125,11 @@ internal sealed class WindowsProcessorUtilityTelemetryProbe : IProcessorUtilityT
         _initializationDiagnostic = Diagnostic(api, status);
         if (_query != nint.Zero)
         {
-            _ = NativeMethods.PdhCloseQuery(_query);
+            _ = PdhNativeMethods.PdhCloseQuery(_query);
             _query = nint.Zero;
         }
     }
 
     private static string Diagnostic(string api, uint status) =>
         $"{api} failed with PDH status 0x{status.ToString("X8", CultureInfo.InvariantCulture)}.";
-
-    private static class NativeMethods
-    {
-        [StructLayout(LayoutKind.Explicit)]
-        internal struct PdhValueUnion
-        {
-            [FieldOffset(0)]
-            public double DoubleValue;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        internal struct PdhFmtCounterValue
-        {
-            public uint CStatus;
-            public PdhValueUnion Value;
-        }
-
-        [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
-        internal static extern uint PdhOpenQueryW(string? dataSource, nint userData, out nint query);
-
-        [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
-        internal static extern uint PdhAddEnglishCounterW(
-            nint query,
-            string fullCounterPath,
-            nint userData,
-            out nint counter);
-
-        [DllImport("pdh.dll")]
-        internal static extern uint PdhCollectQueryData(nint query);
-
-        [DllImport("pdh.dll")]
-        internal static extern uint PdhGetFormattedCounterValue(
-            nint counter,
-            uint format,
-            nint counterType,
-            out PdhFmtCounterValue value);
-
-        [DllImport("pdh.dll")]
-        internal static extern uint PdhCloseQuery(nint query);
-    }
 }

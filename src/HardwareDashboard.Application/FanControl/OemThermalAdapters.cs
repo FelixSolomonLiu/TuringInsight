@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-using System.Management;
 using System.Runtime.Versioning;
 
 namespace HardwareDashboard.Application.FanControl;
@@ -68,67 +67,44 @@ public sealed class LenovoLegionWmiAdapter(MachineFingerprint machine) : IOemThe
 
     public FanChannel[] Read()
     {
-        try
-        {
-            using var searcher = new ManagementObjectSearcher(@"root\WMI", "SELECT * FROM LENOVO_GAMEZONE_DATA");
-            using var results = searcher.Get();
-            using var instance = results.Cast<ManagementObject>().FirstOrDefault();
-            if (instance is null)
-            {
-                Diagnostic = "LENOVO_GAMEZONE_DATA class not present on this Lenovo model.";
-                return [];
-            }
-
-            var currentMode = ReadSmartFanMode(instance);
-            var modeName = MapFromLenovoCode(currentMode);
-            using var mgmtClass = new ManagementClass(instance.ClassPath);
-            var supportsWrite = mgmtClass.Methods.Cast<MethodData>()
-                .Any(m => m.Name.Equals("SetSmartFanMode", StringComparison.OrdinalIgnoreCase));
-
-            Diagnostic = $"LENOVO_GAMEZONE_DATA detected (mode={currentMode?.ToString() ?? "?"}, SetSmartFanMode={supportsWrite}).";
-            return
-            [
-                new(
-                    Id: ChannelId,
-                    Name: "Lenovo Smart Fan Mode",
-                    Device: machine.Product,
-                    Backend: "Lenovo WMI (GameZone)",
-                    Temperature: null,
-                    Rpm: null,
-                    Duty: null,
-                    Minimum: 0,
-                    Maximum: 100,
-                    HasWriteInterface: supportsWrite,
-                    Verified: supportsWrite,
-                    Reason: supportsWrite
-                        ? $"已匹配联想 GameZone WMI 接口（当前：{modeName}）；支持安静 / 均衡 / 性能档位切换与自动恢复。"
-                        : "检测到联想 GameZone WMI，但未导出 SetSmartFanMode 写接口，保持只读。",
-                    Mode: modeName,
-                    Owned: _owned,
-                    Tier: supportsWrite ? FanControlTier.ThermalProfile : FanControlTier.ReadOnly,
-                    SupportedModes: ["Quiet", "Balanced", "Performance"],
-                    BlockedReasonCode: supportsWrite ? "PROFILE_MODE_ONLY" : "READ_ONLY_FIRMWARE",
-                    ValidationProfile: "ThermalProfile"),
-            ];
-        }
-        catch (ManagementException ex) when (ex.ErrorCode is ManagementStatus.InvalidClass or ManagementStatus.InvalidNamespace)
-        {
-            Diagnostic = $"Lenovo GameZone WMI unavailable ({ex.ErrorCode}).";
-            return [];
-        }
-        catch (ManagementException ex) when (ex.ErrorCode == ManagementStatus.AccessDenied)
+        var rc = Native.TuringNativeInterop.LenovoSmartFanMode(-1, out var currentMode, out var supportsWrite);
+        if (rc == Native.TiNativeConstants.ErrAccess)
         {
             return BuildAccessDeniedChannel(machine.Product);
         }
-        catch (UnauthorizedAccessException)
+
+        if (rc != Native.TiNativeConstants.Ok)
         {
-            return BuildAccessDeniedChannel(machine.Product);
-        }
-        catch (Exception ex)
-        {
-            Diagnostic = $"Lenovo WMI probe error: {ex.GetType().Name}.";
+            Diagnostic = $"Lenovo GameZone WMI unavailable (native status {rc}).";
             return [];
         }
+
+        var modeName = MapFromLenovoCode(currentMode >= 0 ? currentMode : null);
+        Diagnostic = $"LENOVO_GAMEZONE_DATA detected (mode={currentMode}, SetSmartFanMode={supportsWrite}).";
+        return
+        [
+            new(
+                Id: ChannelId,
+                Name: "Lenovo Smart Fan Mode",
+                Device: machine.Product,
+                Backend: "Lenovo WMI (GameZone)",
+                Temperature: null,
+                Rpm: null,
+                Duty: null,
+                Minimum: 0,
+                Maximum: 100,
+                HasWriteInterface: supportsWrite,
+                Verified: supportsWrite,
+                Reason: supportsWrite
+                    ? $"已匹配联想 GameZone WMI 接口（当前：{modeName}）；支持安静 / 均衡 / 性能档位切换与自动恢复。"
+                    : "检测到联想 GameZone WMI，但未导出 SetSmartFanMode 写接口，保持只读。",
+                Mode: modeName,
+                Owned: _owned,
+                Tier: supportsWrite ? FanControlTier.ThermalProfile : FanControlTier.ReadOnly,
+                SupportedModes: ["Quiet", "Balanced", "Performance"],
+                BlockedReasonCode: supportsWrite ? "PROFILE_MODE_ONLY" : "READ_ONLY_FIRMWARE",
+                ValidationProfile: "ThermalProfile"),
+        ];
     }
 
     public void SetDuty(string channelId, double duty) =>
@@ -139,38 +115,33 @@ public sealed class LenovoLegionWmiAdapter(MachineFingerprint machine) : IOemThe
         if (channelId != ChannelId) throw new IOException($"未知联想通道：{channelId}");
         var code = mode switch
         {
-            "Quiet" => 1u,
-            "Balanced" => 2u,
-            "Performance" => 3u,
+            "Quiet" => 1,
+            "Balanced" => 2,
+            "Performance" => 3,
             _ => throw new ArgumentException($"不支持的联想散热档位：{mode}"),
         };
 
-        using var searcher = new ManagementObjectSearcher(@"root\WMI", "SELECT * FROM LENOVO_GAMEZONE_DATA");
-        using var results = searcher.Get();
-        using var instance = results.Cast<ManagementObject>().FirstOrDefault()
-            ?? throw new IOException("未找到 LENOVO_GAMEZONE_DATA 实例。");
+        if (_originalMode is null)
+        {
+            var probeRc = Native.TuringNativeInterop.LenovoSmartFanMode(-1, out var current, out _);
+            if (probeRc == Native.TiNativeConstants.Ok && current is >= 1 and <= 3)
+            {
+                _originalMode = current;
+            }
+        }
 
-        _originalMode ??= ReadSmartFanMode(instance);
-        using var inParams = instance.GetMethodParameters("SetSmartFanMode");
-        inParams["Data"] = code;
-        using var outParams = instance.InvokeMethod("SetSmartFanMode", inParams, null);
-        if (outParams?["ReturnValue"] is { } ret && Convert.ToInt64(ret) != 0)
-            throw new IOException($"联想 GameZone 切换档位失败（ReturnValue={ret}）。");
+        var rc = Native.TuringNativeInterop.LenovoSmartFanMode(code, out _, out _);
+        if (rc != Native.TiNativeConstants.Ok)
+        {
+            throw new IOException($"联想 GameZone 切换档位失败（native status={rc}）。");
+        }
         _owned = _originalMode is not null;
     }
 
     public void Restore(string channelId)
     {
         if (channelId != ChannelId || _originalMode is not { } original) return;
-        using var searcher = new ManagementObjectSearcher(@"root\WMI", "SELECT * FROM LENOVO_GAMEZONE_DATA");
-        using var results = searcher.Get();
-        using var instance = results.Cast<ManagementObject>().FirstOrDefault();
-        if (instance is not null)
-        {
-            using var inParams = instance.GetMethodParameters("SetSmartFanMode");
-            inParams["Data"] = (uint)original;
-            using var outParams = instance.InvokeMethod("SetSmartFanMode", inParams, null);
-        }
+        _ = Native.TuringNativeInterop.LenovoSmartFanMode(original, out _, out _);
         _originalMode = null;
         _owned = false;
     }
@@ -198,19 +169,6 @@ public sealed class LenovoLegionWmiAdapter(MachineFingerprint machine) : IOemThe
                 BlockedReasonCode: "WMI_ACCESS_DENIED",
                 ValidationProfile: "ThermalProfile"),
         ];
-    }
-
-    private static int? ReadSmartFanMode(ManagementObject instance)
-    {
-        try
-        {
-            using var outParams = instance.InvokeMethod("GetSmartFanMode", null, null);
-            return outParams?["Data"] is { } raw ? Convert.ToInt32(raw) : null;
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     private static string MapFromLenovoCode(int? code) => code switch
@@ -277,19 +235,8 @@ public sealed class AsusWmiAdapter(MachineFingerprint machine) : IOemThermalAdap
     public void Restore(string channelId) { }
     public void Dispose() { }
 
-    internal static bool WmiClassExists(string scope, string className)
-    {
-        try
-        {
-            using var searcher = new ManagementObjectSearcher(scope, $"SELECT * FROM meta_class WHERE __CLASS = '{className}'");
-            using var results = searcher.Get();
-            return results.Count > 0;
-        }
-        catch
-        {
-            return false;
-        }
-    }
+    internal static bool WmiClassExists(string scope, string className) =>
+        Native.NativeWmiClient.ClassExists(scope, className);
 }
 
 /// <summary>

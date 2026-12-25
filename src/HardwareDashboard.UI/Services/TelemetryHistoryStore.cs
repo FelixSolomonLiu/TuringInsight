@@ -80,7 +80,7 @@ public sealed class TelemetryHistoryStore
     public const long MaximumDatabaseBytes = 256L * 1024 * 1024;
 
     private readonly string _filePath;
-    private readonly TimeSpan _retention;
+    private long _retentionTicks;
     private readonly TimeSpan _writeInterval;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private DateTimeOffset? _lastPersistedAt;
@@ -93,9 +93,9 @@ public sealed class TelemetryHistoryStore
         TimeSpan? writeInterval = null)
     {
         _filePath = filePath ?? GetDefaultFilePath();
-        _retention = retention ?? DefaultRetention;
+        _retentionTicks = (retention ?? DefaultRetention).Ticks;
         _writeInterval = writeInterval ?? DefaultWriteInterval;
-        if (_retention <= TimeSpan.Zero)
+        if (_retentionTicks <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(retention));
         }
@@ -107,6 +107,60 @@ public sealed class TelemetryHistoryStore
     }
 
     public string FilePath => _filePath;
+
+    public TimeSpan Retention => TimeSpan.FromTicks(Interlocked.Read(ref _retentionTicks));
+
+    public void UpdateRetention(TimeSpan retention)
+    {
+        if (retention <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(retention));
+        }
+
+        Interlocked.Exchange(ref _retentionTicks, retention.Ticks);
+        _lastPruneAt = DateTimeOffset.MinValue;
+    }
+
+    public async Task<TelemetryHistoryMaintenanceResult> CompactAsync(
+        CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
+            var before = File.Exists(_filePath) ? new FileInfo(_filePath).Length : 0L;
+            await using (var connection = CreateConnection())
+            {
+                await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                await using var pragma = connection.CreateCommand();
+                pragma.CommandText = "PRAGMA busy_timeout=3000; PRAGMA wal_checkpoint(TRUNCATE); VACUUM;";
+                await pragma.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            var after = File.Exists(_filePath) ? new FileInfo(_filePath).Length : 0L;
+            var savedMb = Math.Max(0d, (before - after) / 1024d / 1024d);
+            return new TelemetryHistoryMaintenanceResult(
+                true,
+                false,
+                null,
+                $"Compacted: {before / 1024d / 1024d:0.0} -> {after / 1024d / 1024d:0.0} MiB (freed {savedMb:0.0} MiB).");
+        }
+        catch (Exception exception) when (exception is SqliteException
+            or IOException
+            or UnauthorizedAccessException
+            or NotSupportedException)
+        {
+            return new TelemetryHistoryMaintenanceResult(
+                false,
+                false,
+                null,
+                $"Compact failed ({exception.GetType().Name}).");
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 
     public TelemetryHistoryMaintenanceResult? ConsumeLastRecovery() =>
         Interlocked.Exchange(ref _pendingRecovery, null);
@@ -429,7 +483,7 @@ public sealed class TelemetryHistoryStore
             command.Parameters.AddWithValue("$severity", alertEvent.Severity);
             command.Parameters.AddWithValue("$message", alertEvent.Message);
             command.Parameters.AddWithValue("$sensor", (object?)alertEvent.SensorId ?? DBNull.Value);
-            command.Parameters.AddWithValue("$cutoff", (alertEvent.CapturedAt - _retention).ToUnixTimeMilliseconds());
+            command.Parameters.AddWithValue("$cutoff", (alertEvent.CapturedAt - Retention).ToUnixTimeMilliseconds());
             await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -657,6 +711,7 @@ public sealed class TelemetryHistoryStore
             """
             PRAGMA journal_mode=WAL;
             PRAGMA synchronous=NORMAL;
+            PRAGMA auto_vacuum=INCREMENTAL;
             PRAGMA busy_timeout=3000;
             PRAGMA max_page_count=65536;
             CREATE TABLE IF NOT EXISTS sensor_readings (
@@ -887,8 +942,9 @@ public sealed class TelemetryHistoryStore
                 ORDER BY hour_ms, sensor_id
                 LIMIT MAX((SELECT COUNT(*) FROM sensor_hourly_rollups) - $maximumHourlyRows, 0)
             );
+            PRAGMA incremental_vacuum(256);
             """;
-        command.Parameters.AddWithValue("$cutoff", (capturedAt - _retention).ToUnixTimeMilliseconds());
+        command.Parameters.AddWithValue("$cutoff", (capturedAt - Retention).ToUnixTimeMilliseconds());
         command.Parameters.AddWithValue("$rawCutoff", (capturedAt - RawRetention).ToUnixTimeMilliseconds());
         command.Parameters.AddWithValue("$maximumRows", MaximumRows);
         command.Parameters.AddWithValue("$maximumHourlyRows", MaximumHourlyRollupRows);

@@ -1,7 +1,7 @@
 <ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <FontFamily x:Key="UiFontFamily">avares://TuringInsight.Overlay/Assets/Fonts/Sans#IBM Plex Sans,avares://TuringInsight.Overlay/Assets/Fonts/CJK#TuringInsight CJK,Microsoft YaHei UI,Segoe UI,sans-serif</FontFamily>
-    <FontFamily x:Key="MetricFontFamily">avares://TuringInsight.Overlay/Assets/Fonts/Mono#IBM Plex Mono,avares://TuringInsight.Overlay/Assets/Fonts/CJK#TuringInsight CJK,Microsoft YaHei UI,Consolas,monospace</FontFamily>
-    <FontFamily x:Key="CjkFontFamily">avares://TuringInsight.Overlay/Assets/Fonts/CJK#TuringInsight CJK</FontFamily>
+    <FontFamily x:Key="UiFontFamily">avares://TuringInsight/Assets/Fonts/Sans#IBM Plex Sans,avares://TuringInsight/Assets/Fonts/CJK#TuringInsight CJK,Microsoft YaHei UI,Segoe UI,sans-serif</FontFamily>
+    <FontFamily x:Key="MetricFontFamily">avares://TuringInsight/Assets/Fonts/Mono#IBM Plex Mono,avares://TuringInsight/Assets/Fonts/CJK#TuringInsight CJK,Microsoft YaHei UI,Consolas,monospace</FontFamily>
+    <FontFamily x:Key="CjkFontFamily">avares://TuringInsight/Assets/Fonts/CJK#TuringInsight CJK</FontFamily>
     <x:Double x:Key="TypePageSize">28</x:Double>
     <x:Double x:Key="TypeSectionSize">18</x:Double>
     <x:Double x:Key="TypeBodySize">14</x:Double>

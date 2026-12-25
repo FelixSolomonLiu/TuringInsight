@@ -449,8 +449,7 @@
         "dependencies": {
           "HardwareDashboard.Contracts": "[1.3.3, )",
           "HardwareDashboard.Domain": "[1.3.3, )",
-          "LibreHardwareMonitorLib": "[0.9.6, )",
-          "System.Management": "[10.0.2, )"
+          "LibreHardwareMonitorLib": "[0.9.6, )"
         }
       },
       "hardwaredashboard.contracts": {
@@ -461,16 +460,6 @@
       },
       "hardwaredashboard.domain": {
         "type": "Project"
-      },
-      "TuringInsight.Overlay": {
-        "type": "Project",
-        "dependencies": {
-          "Avalonia": "[12.1.3, )",
-          "Avalonia.Desktop": "[12.1.3, )",
-          "Avalonia.Themes.Fluent": "[12.1.3, )",
-          "CommunityToolkit.Mvvm": "[8.4.2, )",
-          "HardwareDashboard.Contracts": "[1.3.3, )"
-        }
       }
     },
     "net10.0-windows7.0": {
@@ -921,8 +910,7 @@
         "dependencies": {
           "HardwareDashboard.Contracts": "[1.3.3, )",
           "HardwareDashboard.Domain": "[1.3.3, )",
-          "LibreHardwareMonitorLib": "[0.9.6, )",
-          "System.Management": "[10.0.2, )"
+          "LibreHardwareMonitorLib": "[0.9.6, )"
         }
       },
       "hardwaredashboard.contracts": {
@@ -933,16 +921,6 @@
       },
       "hardwaredashboard.domain": {
         "type": "Project"
-      },
-      "TuringInsight.Overlay": {
-        "type": "Project",
-        "dependencies": {
-          "Avalonia": "[12.1.3, )",
-          "Avalonia.Desktop": "[12.1.3, )",
-          "Avalonia.Themes.Fluent": "[12.1.3, )",
-          "CommunityToolkit.Mvvm": "[8.4.2, )",
-          "HardwareDashboard.Contracts": "[1.3.3, )"
-        }
       }
     }
   }

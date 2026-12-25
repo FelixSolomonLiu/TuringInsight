@@ -257,7 +257,8 @@ public sealed class DiagnosticReportExporter
 
         try
         {
-            var fileName = Path.GetFileName(path);
+            var normalized = path.Replace('\\', '/');
+            var fileName = Path.GetFileName(normalized);
             return fileName.Length == 0 || fileName.Any(char.IsControl) ? null : fileName;
         }
         catch (ArgumentException)

@@ -35,7 +35,7 @@ internal static class IconStyleComparison
             @"C:\Windows\Fonts\msyh.ttc",
             @"C:\Windows\Fonts\msyh.ttf",
             @"C:\Windows\Fonts\simhei.ttf",
-            Path.Combine(repository, "src", "HardwareDashboard.Overlay", "Assets", "Fonts", "CJK", "HarmonyOS_Sans_SC_Regular.ttf"),
+            Path.Combine(repository, "src", "HardwareDashboard.UI", "Assets", "Fonts", "CJK", "HarmonyOS_Sans_SC_Regular.ttf"),
         };
         var fontFile = cjkCandidates.FirstOrDefault(File.Exists);
         using var typeface = fontFile is not null
