@@ -54,5 +54,6 @@ jobs:
       - name: Run Avalonia Skia layout regression gate (Linux)
         if: ${{ !matrix.run_layout_script }}
         run: |
+          dotnet restore tools/UiLayoutVerifier/UiLayoutVerifier.csproj --locked-mode
           dotnet build tools/UiLayoutVerifier/UiLayoutVerifier.csproj -c Release --no-restore
           dotnet run --project tools/UiLayoutVerifier/UiLayoutVerifier.csproj -c Release --no-build --no-restore -- "$PWD" "$PWD/outputs/linux-ui-review"
