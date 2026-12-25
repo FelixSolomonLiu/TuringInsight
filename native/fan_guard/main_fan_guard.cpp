@@ -20,6 +20,7 @@
 
 namespace {
 
+#ifndef _WIN32
 bool IsDigitsSuffix(const std::string& value, const char* prefix) {
     const size_t prefixLen = std::strlen(prefix);
     if (value.size() <= prefixLen || value.compare(0, prefixLen, prefix) != 0) return false;
@@ -28,9 +29,10 @@ bool IsDigitsSuffix(const std::string& value, const char* prefix) {
     }
     return true;
 }
+#endif
 
-bool RestoreNvapiOnce(unsigned int busTarget, unsigned int coolerTarget) {
 #ifdef _WIN32
+bool RestoreNvapiOnce(unsigned int busTarget, unsigned int coolerTarget) {
     HMODULE lib = LoadLibraryExW(L"nvapi64.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!lib) return false;
     using QueryFn = void*(__cdecl*)(unsigned int);
@@ -81,12 +83,8 @@ bool RestoreNvapiOnce(unsigned int busTarget, unsigned int coolerTarget) {
     }
     FreeLibrary(lib);
     return ok;
-#else
-    (void)busTarget;
-    (void)coolerTarget;
-    return false;
-#endif
 }
+#endif
 
 bool RestoreNvapiIfApplicable(const std::string& channel) {
 #ifdef _WIN32

@@ -19,7 +19,32 @@ if (-not $cmake) {
     throw 'CMake not found. Install VS 2022 C++ Build Tools or CMake.'
 }
 
-& $cmake -S $nativeDir -B $buildDir -G 'Visual Studio 17 2022' -A x64
+$configureArgs = @('-S', $nativeDir, '-B', $buildDir)
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+$generator = $null
+if (Test-Path -LiteralPath $vswhere -PathType Leaf) {
+    $vsMajor = (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationVersion 2>$null | Select-Object -First 1)
+    if ($vsMajor -match '^(?<major>\d+)\.') {
+        $generator = switch ([int]$Matches.major) {
+            18 { 'Visual Studio 18 2026' }
+            17 { 'Visual Studio 17 2022' }
+            16 { 'Visual Studio 16 2019' }
+            default { $null }
+        }
+    }
+}
+if ($generator) {
+    $configureArgs += @('-G', $generator, '-A', 'x64')
+} elseif ($cmake -match '2026') {
+    $configureArgs += @('-G', 'Visual Studio 18 2026', '-A', 'x64')
+} elseif ($cmake -match '2022') {
+    $configureArgs += @('-G', 'Visual Studio 17 2022', '-A', 'x64')
+} else {
+    $configureArgs += @('-A', 'x64')
+}
+
+Write-Host "Configuring native C++20 with: $cmake $($configureArgs -join ' ')"
+& $cmake @configureArgs
 if ($LASTEXITCODE -ne 0) { throw "CMake configure failed ($LASTEXITCODE)." }
 
 & $cmake --build $buildDir --config $Configuration --parallel
