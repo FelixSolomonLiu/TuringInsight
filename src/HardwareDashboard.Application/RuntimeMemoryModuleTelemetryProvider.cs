@@ -140,6 +140,30 @@ internal sealed class WindowsMemoryModuleTelemetryProbe : IMemoryModuleTelemetry
                 "Win32_PhysicalMemory is available only on Windows.");
         }
 
+        // Prefer zero-WMI native SMBIOS Type 17 read via C++20 turing_native.dll when available.
+        if (Native.TuringNativeInterop.TryReadSmbios(out _, out var dimms) && dimms.Length > 0)
+        {
+            var nativeRates = new List<double>(dimms.Length);
+            foreach (var dimm in dimms)
+            {
+                var rate = dimm.ConfiguredSpeedMts > 0 ? dimm.ConfiguredSpeedMts : dimm.SpeedMts;
+                if (rate is > 0 and <= 100_000)
+                {
+                    nativeRates.Add(rate);
+                }
+            }
+
+            if (nativeRates.Count > 0)
+            {
+                var distinctNative = nativeRates.Distinct().Order().ToArray();
+                var estimatedNative = distinctNative.Length > 1;
+                var diagNative = estimatedNative
+                    ? $"Memory modules report mixed configured rates ({string.Join(", ", distinctNative.Select(static v => v.ToString("0", CultureInfo.InvariantCulture)))} MT/s); the lowest common rate is shown."
+                    : $"{nativeRates.Count.ToString(CultureInfo.InvariantCulture)} module(s), native SMBIOS RSMB configured rate.";
+                return new MemoryModuleProbeResult(distinctNative.Min(), nativeRates.Count, estimatedNative, diagNative);
+            }
+        }
+
         using var searcher = new ManagementObjectSearcher(
             "root\\CIMV2",
             "SELECT ConfiguredClockSpeed, Speed FROM Win32_PhysicalMemory");

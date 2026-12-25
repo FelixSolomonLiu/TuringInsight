@@ -44,4 +44,48 @@ public sealed class QuickOverviewEdgePlacementTests
         Assert.Equal(-10, position.X);
         Assert.Equal(1188, position.Y);
     }
+
+    [Theory]
+    [InlineData(1366, 768, 1.0, 136, 144)]
+    [InlineData(1920, 1080, 1.25, 136, 180)]
+    [InlineData(2560, 1440, 1.5, 152, 216)]
+    [InlineData(3840, 2160, 2.0, 152, 288)]
+    public void RightHandle_KeepsOsEnforcedMinWidthStrictlyInsideWorkingArea(
+        int width, int height, double scale, int osMinWidth, int handleHeight)
+    {
+        var area = new PixelRect(0, 0, width, height - 40);
+        var expectedWidth = (int)Math.Ceiling(22d * scale);
+        Assert.True(QuickOverviewEdgePlacement.ShouldAdoptCollapsedSize(osMinWidth, expectedWidth, area.Width));
+
+        var position = QuickOverviewEdgePlacement.Calculate(
+            area, new PixelSize(osMinWidth, handleHeight), "Right", 0.5d, 0);
+
+        Assert.True(position.X >= area.X);
+        Assert.True(position.X + osMinWidth <= area.Right);
+        Assert.True(position.Y >= area.Y);
+        Assert.True(position.Y + handleHeight <= area.Bottom);
+    }
+
+    [Fact]
+    public void ClampToWorkingArea_RecoversOffscreenPositionAfterMonitorDisconnect()
+    {
+        var primary = new PixelRect(0, 0, 1920, 1040);
+        var size = new PixelSize(136, 144);
+
+        var clampedFromDisconnectedRight = QuickOverviewEdgePlacement.ClampToWorkingArea(
+            primary, size, new PixelPoint(3800, 200));
+        var clampedFromDisconnectedLeft = QuickOverviewEdgePlacement.ClampToWorkingArea(
+            primary, size, new PixelPoint(-2500, -400));
+
+        Assert.Equal(new PixelPoint(1784, 200), clampedFromDisconnectedRight);
+        Assert.Equal(new PixelPoint(0, 0), clampedFromDisconnectedLeft);
+    }
+
+    [Fact]
+    public void ShouldAdoptCollapsedSize_RejectsExpandedPanelSizes()
+    {
+        Assert.False(QuickOverviewEdgePlacement.ShouldAdoptCollapsedSize(640, 22, 1920));
+        Assert.False(QuickOverviewEdgePlacement.ShouldAdoptCollapsedSize(0, 22, 1920));
+        Assert.False(QuickOverviewEdgePlacement.ShouldAdoptCollapsedSize(1000, 22, 1920));
+    }
 }

@@ -39,6 +39,13 @@ public partial class MainWindow : Window
         };
         Closing += OnClosing;
         PropertyChanged += OnWindowPropertyChanged;
+        Activated += (_, _) =>
+        {
+            if (IsVisible && _loadedPage is null && _themeViewModel is not null)
+            {
+                ShowPage(_themeViewModel.SelectedPage);
+            }
+        };
         PositionChanged += (_, _) => ScheduleWindowPlacementSave();
         DataContextChanged += OnDataContextChanged;
         Closed += (_, _) =>
@@ -72,11 +79,45 @@ public partial class MainWindow : Window
 
     public void ShowFromTray()
     {
+        if (_loadedPage is null && _themeViewModel is not null)
+        {
+            ShowPage(_themeViewModel.SelectedPage);
+        }
         var restoreState = _lastNonMinimizedState;
         Show();
         WindowState = restoreState;
         Activate();
     }
+
+    /// <summary>
+    /// Tray cold-sleep: detaches active page controls and Skia visual trees while hidden
+    /// in the tray so idle RAM drops sharply. Telemetry and history remain alive in ViewModel.
+    /// </summary>
+    public void ReleaseForTray()
+    {
+        if (PageContentHost.Content is Control previous) previous.DataContext = null;
+        if (SettingsContentHost.Content is Control settings) settings.DataContext = null;
+        PageContentHost.Content = null;
+        SettingsContentHost.Content = null;
+        _loadedPage = null;
+        GC.Collect(1, GCCollectionMode.Optimized, blocking: false);
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                using var self = System.Diagnostics.Process.GetCurrentProcess();
+                _ = EmptyWorkingSet(self.Handle);
+            }
+            catch
+            {
+                // Best-effort working-set trim.
+            }
+        }
+    }
+
+    [DllImport("psapi.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EmptyWorkingSet(IntPtr hProcess);
 
     public void RequestExplicitClose()
     {
@@ -132,6 +173,7 @@ public partial class MainWindow : Window
         if (StartHidden && ShouldMinimizeToTray?.Invoke() == true)
         {
             Hide();
+            ReleaseForTray();
         }
     }
 
@@ -153,15 +195,18 @@ public partial class MainWindow : Window
         }
 
         _initialSizeFitted = true;
-        var workingArea = (Screens.ScreenFromPoint(Position) ?? primary).WorkingArea;
-        if (workingArea.Width >= MinWidth && Width > workingArea.Width)
+        var screen = Screens.ScreenFromPoint(Position) ?? primary;
+        var scaling = Math.Max(0.1d, screen.Scaling);
+        var availableWidth = screen.WorkingArea.Width / scaling;
+        var availableHeight = screen.WorkingArea.Height / scaling;
+        if (availableWidth >= MinWidth && Width > availableWidth)
         {
-            Width = workingArea.Width;
+            Width = availableWidth;
         }
 
-        if (workingArea.Height >= MinHeight && Height > workingArea.Height)
+        if (availableHeight >= MinHeight && Height > availableHeight)
         {
-            Height = workingArea.Height;
+            Height = availableHeight;
         }
     }
 
@@ -171,11 +216,16 @@ public partial class MainWindow : Window
         {
             args.Cancel = true;
             Hide();
+            ReleaseForTray();
         }
     }
 
     private void OnWindowPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs args)
     {
+        if (args.Property == IsVisibleProperty && IsVisible && _loadedPage is null && _themeViewModel is not null)
+        {
+            ShowPage(_themeViewModel.SelectedPage);
+        }
         if (args.Property == WindowStateProperty && WindowState != WindowState.Minimized && !_minimizePromptInFlight)
             _lastNonMinimizedState = WindowState;
         if (args.Property == WidthProperty ||
@@ -203,6 +253,7 @@ public partial class MainWindow : Window
                         if (result.Action == MinimizeToTrayPromptAction.MinimizeToTray)
                         {
                             Hide();
+                            ReleaseForTray();
                         }
                         else if (result.Action == MinimizeToTrayPromptAction.MinimizeToTaskbar)
                         {
@@ -226,6 +277,7 @@ public partial class MainWindow : Window
             if (ShouldMinimizeToTray?.Invoke() == true)
             {
                 Hide();
+                ReleaseForTray();
             }
         }
     }

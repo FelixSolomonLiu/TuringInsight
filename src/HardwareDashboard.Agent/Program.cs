@@ -222,31 +222,21 @@ internal static class Program
 
     private static async Task WatchParentAsync(int parentProcessId, CancellationTokenSource shutdown)
     {
-        while (!shutdown.IsCancellationRequested)
+        try
         {
-            try
+            using var parent = Process.GetProcessById(parentProcessId);
+            if (!parent.HasExited)
             {
-                using var parent = Process.GetProcessById(parentProcessId);
-                if (parent.HasExited)
-                {
-                    shutdown.Cancel();
-                    return;
-                }
+                await parent.WaitForExitAsync(shutdown.Token).ConfigureAwait(false);
             }
-            catch (ArgumentException)
-            {
-                shutdown.Cancel();
-                return;
-            }
-
-            try
-            {
-                await Task.Delay(TimeSpan.FromSeconds(2), shutdown.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
+            shutdown.Cancel();
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            shutdown.Cancel();
+        }
+        catch (OperationCanceledException)
+        {
         }
     }
 

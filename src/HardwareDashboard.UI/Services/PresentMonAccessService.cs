@@ -125,14 +125,11 @@ public sealed class PresentMonAccessService
             var startInfo = new ProcessStartInfo
             {
                 FileName = Path.Combine(Environment.SystemDirectory, "net.exe"),
+                Arguments = $"localgroup {QuoteWindowsArg(localGroupName)} {QuoteWindowsArg(accountName)} /add",
                 UseShellExecute = true,
                 Verb = "runas",
                 WindowStyle = ProcessWindowStyle.Hidden,
             };
-            startInfo.ArgumentList.Add("localgroup");
-            startInfo.ArgumentList.Add(localGroupName);
-            startInfo.ArgumentList.Add(accountName);
-            startInfo.ArgumentList.Add("/add");
             using var process = Process.Start(startInfo);
             if (process is null)
             {
@@ -248,5 +245,12 @@ public sealed class PresentMonAccessService
 
         [DllImport("netapi32.dll")]
         internal static extern int NetApiBufferFree(nint buffer);
+    }
+
+    private static string QuoteWindowsArg(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return "\"\"";
+        if (value.IndexOfAny([' ', '\t', '"']) < 0) return value;
+        return "\"" + value.Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
     }
 }

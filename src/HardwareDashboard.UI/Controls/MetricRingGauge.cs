@@ -21,6 +21,32 @@ public sealed class MetricRingGauge : Control
     public static readonly StyledProperty<IBrush?> FillBrushProperty =
         AvaloniaProperty.Register<MetricRingGauge, IBrush?>(nameof(FillBrush));
 
+    private static readonly DashStyle ReticleDash = new([4, 3], 0);
+    private static readonly DashStyle DashedHudDash = new([2.2, 1.4], 0);
+    private static readonly DashStyle TerminalBlockDash = new([1.3, 1.15], 0);
+    private static readonly SolidColorBrush MinorTickBrush = new(Color.FromArgb(130, 148, 179, 194));
+
+    private Pen? _minorTickPen;
+    private double _minorTickWidth;
+    private Pen? _majorTickPen;
+    private Color _majorTickColor;
+    private double _majorTickWidth;
+    private Pen? _reticlePen;
+    private Color _reticleColor;
+    private double _reticleWidth;
+    private Pen? _trackPen;
+    private IBrush? _trackPenBrush;
+    private double _trackPenThickness;
+    private ThemeGaugeStyle _trackPenStyle;
+    private Pen? _haloPen;
+    private Color _haloColor;
+    private double _haloThickness;
+    private ThemeGaugeStyle _haloStyle;
+    private Pen? _fillPen;
+    private IBrush? _fillPenBrush;
+    private double _fillPenThickness;
+    private ThemeGaugeStyle _fillPenStyle;
+
     static MetricRingGauge()
     {
         AffectsRender<MetricRingGauge>(ValueProperty, TrackBrushProperty, FillBrushProperty);
@@ -66,8 +92,19 @@ public sealed class MetricRingGauge : Control
             var tickIn = radius + (2.6 * scale);
             var minorOut = radius + (4.5 * scale);
             var majorOut = radius + (6.0 * scale);
-            var minorPen = new Pen(new SolidColorBrush(Color.FromArgb(130, 148, 179, 194)), Math.Max(0.75, 0.85 * scale));
-            var majorPen = new Pen(new SolidColorBrush(Color.FromArgb(190, fillColor.R, fillColor.G, fillColor.B)), Math.Max(1.0, 1.3 * scale));
+            var minorW = Math.Max(0.75, 0.85 * scale);
+            if (_minorTickPen is null || !_minorTickWidth.Equals(minorW))
+            {
+                _minorTickWidth = minorW;
+                _minorTickPen = new Pen(MinorTickBrush, minorW);
+            }
+            var majorW = Math.Max(1.0, 1.3 * scale);
+            if (_majorTickPen is null || _majorTickColor != fillColor || !_majorTickWidth.Equals(majorW))
+            {
+                _majorTickColor = fillColor;
+                _majorTickWidth = majorW;
+                _majorTickPen = new Pen(new SolidColorBrush(Color.FromArgb(190, fillColor.R, fillColor.G, fillColor.B)), majorW);
+            }
             for (var deg = 0; deg < 360; deg += 15)
             {
                 var rad = deg * Math.PI / 180d;
@@ -76,7 +113,7 @@ public sealed class MetricRingGauge : Control
                 var isMajor = deg % 90 == 0;
                 var tickOut = isMajor ? majorOut : minorOut;
                 context.DrawLine(
-                    isMajor ? majorPen : minorPen,
+                    isMajor ? _majorTickPen : _minorTickPen,
                     new Point(center.X + (cos * tickIn), center.Y + (sin * tickIn)),
                     new Point(center.X + (cos * tickOut), center.Y + (sin * tickOut)));
             }
@@ -84,17 +121,29 @@ public sealed class MetricRingGauge : Control
         else if (style == ThemeGaugeStyle.DashedHudRing)
         {
             // Cockpit tactical outer reticle arc + cardinal pips
-            var reticlePen = new Pen(new SolidColorBrush(Color.FromArgb(95, fillColor.R, fillColor.G, fillColor.B)), Math.Max(0.8, 0.9 * scale), new DashStyle([4, 3], 0));
-            context.DrawEllipse(null, reticlePen, center, radius + (4.6 * scale), radius + (4.6 * scale));
+            var reticleW = Math.Max(0.8, 0.9 * scale);
+            if (_reticlePen is null || _reticleColor != fillColor || !_reticleWidth.Equals(reticleW))
+            {
+                _reticleColor = fillColor;
+                _reticleWidth = reticleW;
+                _reticlePen = new Pen(new SolidColorBrush(Color.FromArgb(95, fillColor.R, fillColor.G, fillColor.B)), reticleW, ReticleDash);
+            }
+            context.DrawEllipse(null, _reticlePen, center, radius + (4.6 * scale), radius + (4.6 * scale));
         }
 
-        var trackPen = style switch
+        if (_trackPen is null || !ReferenceEquals(_trackPenBrush, TrackBrush) || !_trackPenThickness.Equals(thickness) || _trackPenStyle != style)
         {
-            ThemeGaugeStyle.DashedHudRing => new Pen(TrackBrush, thickness, new DashStyle([2.2, 1.4], 0)),
-            ThemeGaugeStyle.TerminalBlockArc => new Pen(TrackBrush, thickness, new DashStyle([1.3, 1.15], 0)),
-            _ => new Pen(TrackBrush, thickness),
-        };
-        context.DrawEllipse(null, trackPen, center, radius, radius);
+            _trackPenBrush = TrackBrush;
+            _trackPenThickness = thickness;
+            _trackPenStyle = style;
+            _trackPen = style switch
+            {
+                ThemeGaugeStyle.DashedHudRing => new Pen(TrackBrush, thickness, DashedHudDash),
+                ThemeGaugeStyle.TerminalBlockArc => new Pen(TrackBrush, thickness, TerminalBlockDash),
+                _ => new Pen(TrackBrush, thickness),
+            };
+        }
+        context.DrawEllipse(null, _trackPen, center, radius, radius);
         if (!double.IsFinite(Value) || Value <= 0 || FillBrush is null)
         {
             return;
@@ -103,22 +152,35 @@ public sealed class MetricRingGauge : Control
         var arc = MetricGaugeGeometry.CreateArc(Value, center.X, center.Y, radius);
         if (ThemeVisualState.CurrentEnableGlowEffects && !ThemeVisualState.CurrentIsLight)
         {
-            var haloPen = new Pen(
-                new SolidColorBrush(Color.FromArgb(52, fillColor.R, fillColor.G, fillColor.B)),
-                thickness + (3.8 * scale),
-                style == ThemeGaugeStyle.DashedHudRing ? new DashStyle([2.2, 1.4], 0) : null,
-                style is ThemeGaugeStyle.DashedHudRing or ThemeGaugeStyle.TerminalBlockArc ? PenLineCap.Flat : PenLineCap.Round);
-            context.DrawGeometry(null, haloPen, arc);
+            var haloW = thickness + (3.8 * scale);
+            if (_haloPen is null || _haloColor != fillColor || !_haloThickness.Equals(haloW) || _haloStyle != style)
+            {
+                _haloColor = fillColor;
+                _haloThickness = haloW;
+                _haloStyle = style;
+                _haloPen = new Pen(
+                    new SolidColorBrush(Color.FromArgb(52, fillColor.R, fillColor.G, fillColor.B)),
+                    haloW,
+                    style == ThemeGaugeStyle.DashedHudRing ? DashedHudDash : null,
+                    style is ThemeGaugeStyle.DashedHudRing or ThemeGaugeStyle.TerminalBlockArc ? PenLineCap.Flat : PenLineCap.Round);
+            }
+            context.DrawGeometry(null, _haloPen, arc);
         }
 
-        var fillPen = style switch
+        if (_fillPen is null || !ReferenceEquals(_fillPenBrush, FillBrush) || !_fillPenThickness.Equals(thickness) || _fillPenStyle != style)
         {
-            ThemeGaugeStyle.DashedHudRing => new Pen(FillBrush, thickness, new DashStyle([2.2, 1.4], 0), PenLineCap.Flat),
-            ThemeGaugeStyle.TerminalBlockArc => new Pen(FillBrush, thickness, new DashStyle([1.3, 1.15], 0), PenLineCap.Flat),
-            _ => new Pen(FillBrush, thickness, lineCap: PenLineCap.Round),
-        };
+            _fillPenBrush = FillBrush;
+            _fillPenThickness = thickness;
+            _fillPenStyle = style;
+            _fillPen = style switch
+            {
+                ThemeGaugeStyle.DashedHudRing => new Pen(FillBrush, thickness, DashedHudDash, PenLineCap.Flat),
+                ThemeGaugeStyle.TerminalBlockArc => new Pen(FillBrush, thickness, TerminalBlockDash, PenLineCap.Flat),
+                _ => new Pen(FillBrush, thickness, lineCap: PenLineCap.Round),
+            };
+        }
         // Both strokes use the exact same center and radius in render pixels.
-        context.DrawGeometry(null, fillPen, arc);
+        context.DrawGeometry(null, _fillPen, arc);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)

@@ -54,8 +54,8 @@ public sealed class AmdAdlFanControlBackend : IFanControlBackend
         public int MinFanLimit;
     }
 
-    private readonly nint _library;
-    private readonly nint _context;
+    private nint _library;
+    private nint _context;
     private readonly AdlMalloc _malloc;
     private readonly Adl2Destroy? _destroy;
     private readonly Adl2GetTemp? _getTemp;
@@ -70,7 +70,8 @@ public sealed class AmdAdlFanControlBackend : IFanControlBackend
         if (!OperatingSystem.IsWindows())
             throw new PlatformNotSupportedException("AMD ADL2 仅支持 Windows。");
 
-        if (!NativeLibrary.TryLoad("atiadlxx.dll", out _library))
+        var systemAdl = Path.Combine(Environment.SystemDirectory, "atiadlxx.dll");
+        if (!NativeLibrary.TryLoad(systemAdl, out _library))
             throw new DllNotFoundException("未检测到 AMD 显卡驱动库 atiadlxx.dll（非 AMD 显卡可忽略）。");
 
         _malloc = static size => Marshal.AllocHGlobal(size);
@@ -219,14 +220,25 @@ public sealed class AmdAdlFanControlBackend : IFanControlBackend
         _manual.Remove(channelId);
     }
 
+    private int _disposed;
+
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         foreach (var id in _manual.ToArray())
         {
             try { Restore(id); } catch { }
         }
-        if (_context != 0) _destroy?.Invoke(_context);
-        if (_library != 0) NativeLibrary.Free(_library);
+        if (_context != 0)
+        {
+            _destroy?.Invoke(_context);
+            _context = 0;
+        }
+        if (_library != 0)
+        {
+            NativeLibrary.Free(_library);
+            _library = 0;
+        }
     }
 
     private T Bind<T>(string name) where T : Delegate =>

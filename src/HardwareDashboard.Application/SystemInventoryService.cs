@@ -185,7 +185,11 @@ public sealed class SystemInventoryService : ISystemInventoryService
     }
 
     private static bool IsExpectedInventoryFailure(Exception exception) =>
-        exception is IOException or InvalidOperationException or NotSupportedException or SystemException;
+        exception is IOException
+            or InvalidOperationException
+            or NotSupportedException
+            or System.Runtime.InteropServices.COMException
+            or System.ComponentModel.Win32Exception;
 
     private static string NormalizeRequired(string? value) => NormalizeOptional(value) ?? "Unknown";
 

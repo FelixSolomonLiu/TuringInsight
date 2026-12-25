@@ -40,7 +40,8 @@ public static class TelemetrySamplingCadence
             or RuntimeStorageHealthTelemetryProvider.ProviderId
             or RuntimeLenovoLegionTelemetryProvider.ProviderId
             or RuntimeLibreHardwareMonitorProvider.ProviderId
-            or LibreHardwareMonitorLoopbackProvider.ProviderId;
+            or LibreHardwareMonitorLoopbackProvider.ProviderId
+            or Linux.LinuxHwmonTelemetryProvider.ProviderId;
 
     private static TimeSpan Max(TimeSpan first, TimeSpan second) =>
         first >= second ? first : second;

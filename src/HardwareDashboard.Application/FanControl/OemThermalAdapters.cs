@@ -116,29 +116,13 @@ public sealed class LenovoLegionWmiAdapter(MachineFingerprint machine) : IOemThe
             Diagnostic = $"Lenovo GameZone WMI unavailable ({ex.ErrorCode}).";
             return [];
         }
+        catch (ManagementException ex) when (ex.ErrorCode == ManagementStatus.AccessDenied)
+        {
+            return BuildAccessDeniedChannel(machine.Product);
+        }
         catch (UnauthorizedAccessException)
         {
-            Diagnostic = "Lenovo GameZone WMI requires elevated Agent.";
-            return
-            [
-                new(
-                    Id: ChannelId,
-                    Name: "Lenovo Smart Fan Mode",
-                    Device: machine.Product,
-                    Backend: "Lenovo WMI (GameZone)",
-                    Temperature: null,
-                    Rpm: null,
-                    Duty: null,
-                    Minimum: 0,
-                    Maximum: 100,
-                    HasWriteInterface: false,
-                    Verified: false,
-                    Reason: "访问联想 GameZone WMI 被拒绝，请以管理员身份运行/授权 Agent 后重试。",
-                    Mode: "Automatic",
-                    Tier: FanControlTier.ReadOnly,
-                    BlockedReasonCode: "WMI_ACCESS_DENIED",
-                    ValidationProfile: "ThermalProfile"),
-            ];
+            return BuildAccessDeniedChannel(machine.Product);
         }
         catch (Exception ex)
         {
@@ -167,10 +151,12 @@ public sealed class LenovoLegionWmiAdapter(MachineFingerprint machine) : IOemThe
             ?? throw new IOException("未找到 LENOVO_GAMEZONE_DATA 实例。");
 
         _originalMode ??= ReadSmartFanMode(instance);
-        var inParams = instance.GetMethodParameters("SetSmartFanMode");
+        using var inParams = instance.GetMethodParameters("SetSmartFanMode");
         inParams["Data"] = code;
-        _ = instance.InvokeMethod("SetSmartFanMode", inParams, null);
-        _owned = true;
+        using var outParams = instance.InvokeMethod("SetSmartFanMode", inParams, null);
+        if (outParams?["ReturnValue"] is { } ret && Convert.ToInt64(ret) != 0)
+            throw new IOException($"联想 GameZone 切换档位失败（ReturnValue={ret}）。");
+        _owned = _originalMode is not null;
     }
 
     public void Restore(string channelId)
@@ -181,19 +167,44 @@ public sealed class LenovoLegionWmiAdapter(MachineFingerprint machine) : IOemThe
         using var instance = results.Cast<ManagementObject>().FirstOrDefault();
         if (instance is not null)
         {
-            var inParams = instance.GetMethodParameters("SetSmartFanMode");
+            using var inParams = instance.GetMethodParameters("SetSmartFanMode");
             inParams["Data"] = (uint)original;
-            _ = instance.InvokeMethod("SetSmartFanMode", inParams, null);
+            using var outParams = instance.InvokeMethod("SetSmartFanMode", inParams, null);
         }
         _originalMode = null;
         _owned = false;
+    }
+
+    private FanChannel[] BuildAccessDeniedChannel(string product)
+    {
+        Diagnostic = "Lenovo GameZone WMI requires elevated Agent.";
+        return
+        [
+            new(
+                Id: ChannelId,
+                Name: "Lenovo Smart Fan Mode",
+                Device: product,
+                Backend: "Lenovo WMI (GameZone)",
+                Temperature: null,
+                Rpm: null,
+                Duty: null,
+                Minimum: 0,
+                Maximum: 100,
+                HasWriteInterface: false,
+                Verified: false,
+                Reason: "访问联想 GameZone WMI 被拒绝，请以管理员身份运行/授权 Agent 后重试。",
+                Mode: "Automatic",
+                Tier: FanControlTier.ReadOnly,
+                BlockedReasonCode: "WMI_ACCESS_DENIED",
+                ValidationProfile: "ThermalProfile"),
+        ];
     }
 
     private static int? ReadSmartFanMode(ManagementObject instance)
     {
         try
         {
-            var outParams = instance.InvokeMethod("GetSmartFanMode", null, null);
+            using var outParams = instance.InvokeMethod("GetSmartFanMode", null, null);
             return outParams?["Data"] is { } raw ? Convert.ToInt32(raw) : null;
         }
         catch

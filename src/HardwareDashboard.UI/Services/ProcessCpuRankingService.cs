@@ -84,6 +84,7 @@ public sealed class ProcessCpuRankingService
                 {
                     if (pid == 0) continue; // Skip System Idle Process
                     if (_previous.TryGetValue(pid, out var prev) &&
+                        string.Equals(prev.Name, info.Name, StringComparison.OrdinalIgnoreCase) &&
                         info.TotalTicks >= prev.TotalTicks)
                     {
                         var deltaTicks = info.TotalTicks - prev.TotalTicks;

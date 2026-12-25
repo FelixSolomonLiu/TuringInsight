@@ -180,59 +180,80 @@ public partial class QuickOverviewWindow : Window
         ThemeVisualState.Changed += OnThemeVisualStateChanged;
         ApplyQuickOverviewThemeColors();
         RefreshQuickTrendLines();
-        QuickRangeSelector.DropDownOpened += (_, _) => _leaveTimer.Stop();
-        QuickRangeSelector.DropDownClosed += (_, _) =>
-        {
-            if (_expanded && _viewModel.QuickOverviewAutoCollapseEnabled &&
-                !_viewModel.QuickOverviewPinned && !IsPointerInsideWindow())
-            {
-                _leaveTimer.Start();
-            }
-        };
+        QuickRangeSelector.DropDownOpened += OnQuickRangeDropDownOpened;
+        QuickRangeSelector.DropDownClosed += OnQuickRangeDropDownClosed;
         PointerEntered += OnPointerEntered;
         PointerExited += OnPointerExited;
         EdgeHandle.PointerPressed += OnHandlePointerPressed;
         EdgeHandle.PointerMoved += OnHandlePointerMoved;
         EdgeHandle.PointerReleased += OnHandlePointerReleased;
-        _hoverTimer.Tick += (_, _) =>
-        {
-            if (!CanHoverExpand() || !IsPointerInsideWindow())
-            {
-                CancelHoverExpansion();
-                return;
-            }
-            if (_hoverDwell.IsReady(_viewModel.QuickOverviewHoverDelayMilliseconds))
-            {
-                CancelHoverExpansion();
-                Expand();
-            }
-        };
-        _leaveTimer.Tick += (_, _) =>
-        {
-            _leaveTimer.Stop();
-            if (_viewModel.QuickOverviewAutoCollapseEnabled && !_viewModel.QuickOverviewPinned &&
-                !QuickRangeSelector.IsDropDownOpen && !IsPointerInsideWindow())
-            {
-                Collapse();
-            }
-        };
+        _hoverTimer.Tick += OnHoverTimerTick;
+        _leaveTimer.Tick += OnLeaveTimerTick;
         _edgeGuardTimer.Tick += OnEdgeGuardTimerTick;
         Screens.Changed += OnScreensChanged;
         Resized += OnWindowResized;
         Deactivated += OnWindowDeactivated;
-        Opened += (_, _) =>
+        Opened += OnWindowOpened;
+    }
+
+    private void OnQuickRangeDropDownOpened(object? sender, EventArgs args) => _leaveTimer.Stop();
+
+    private void OnQuickRangeDropDownClosed(object? sender, EventArgs args)
+    {
+        if (_expanded && _viewModel.QuickOverviewAutoCollapseEnabled &&
+            !_viewModel.QuickOverviewPinned && !IsPointerInsideWindow())
         {
-            SelectScreenAtCursor();
-            EnsureWindowStyles();
-            ApplyBackdropMaterial();
-            ApplyGeometry();
-            UpdateVisibility();
-            if (!_isWaylandSession)
-            {
-                Dispatcher.UIThread.Post(EnsureEdgeAnchored, DispatcherPriority.Render);
-            }
-            _suppressHoverUntilPointerLeaves = IsPointerInsideWindow();
-        };
+            _leaveTimer.Start();
+        }
+    }
+
+    private void OnHoverTimerTick(object? sender, EventArgs args)
+    {
+        if (!CanHoverExpand() || !IsPointerInsideWindow())
+        {
+            CancelHoverExpansion();
+            return;
+        }
+        if (_hoverDwell.IsReady(_viewModel.QuickOverviewHoverDelayMilliseconds))
+        {
+            CancelHoverExpansion();
+            Expand();
+        }
+    }
+
+    private void OnLeaveTimerTick(object? sender, EventArgs args)
+    {
+        _leaveTimer.Stop();
+        if (_viewModel.QuickOverviewAutoCollapseEnabled && !_viewModel.QuickOverviewPinned &&
+            !QuickRangeSelector.IsDropDownOpen && !IsPointerInsideWindow())
+        {
+            Collapse();
+        }
+    }
+
+    private void OnWindowOpened(object? sender, EventArgs args)
+    {
+        SelectScreenAtCursor();
+        EnsureWindowStyles();
+        ApplyBackdropMaterial();
+        ApplyGeometry();
+        UpdateVisibility();
+        if (!_isWaylandSession)
+        {
+            Dispatcher.UIThread.Post(EnsureEdgeAnchored, DispatcherPriority.Render);
+        }
+        _suppressHoverUntilPointerLeaves = IsPointerInsideWindow();
+    }
+
+    public void InitializeOnStartup()
+    {
+        if (_disposed || !_viewModel.QuickOverviewEnabled ||
+            !_viewModel.QuickOverviewEdgeDockEnabled || _isWaylandSession || IsGameBlocked())
+        {
+            return;
+        }
+
+        ShowIfNeeded();
     }
 
     public event EventHandler? OpenFullDashboardRequested;
@@ -262,8 +283,16 @@ public partial class QuickOverviewWindow : Window
             _viewModel.QuickOverviewEnabled = true;
         }
 
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
         SelectScreenAtCursor();
+        ShowIfNeeded();
+        EnsureWindowStyles();
         Expand();
+        Activate();
     }
 
     public void CollapseForDashboardActivation()
@@ -353,7 +382,7 @@ public partial class QuickOverviewWindow : Window
     }
 
     private bool IsGameBlocked() => !_viewModel.QuickOverviewAllowDuringGame &&
-        _viewModel.GameHudRuntimeState is "CONNECTED" or "MANUAL_HIDDEN";
+        _viewModel.GameHudRuntimeState == "CONNECTED";
 
     private bool CanHoverExpand() => !_disposed && IsVisible && !_expanded && !_draggingHandle &&
         !_suppressHoverUntilPointerLeaves && _viewModel.QuickOverviewEnabled &&
@@ -406,10 +435,16 @@ public partial class QuickOverviewWindow : Window
         CancelHoverExpansion();
         _draggingHandle = true;
         _dragOffset = _viewModel.QuickOverviewEdgeOffset;
-        _handlePressPoint = Position;
         if (OperatingSystem.IsWindows() && GetCursorPos(out var pressPoint))
         {
             _handlePressPoint = new PixelPoint(pressPoint.X, pressPoint.Y);
+        }
+        else
+        {
+            var local = args.GetPosition(this);
+            _handlePressPoint = new PixelPoint(
+                Position.X + (int)Math.Round(local.X * _screenScale),
+                Position.Y + (int)Math.Round(local.Y * _screenScale));
         }
         args.Pointer.Capture(EdgeHandle);
         args.Handled = true;
@@ -455,9 +490,21 @@ public partial class QuickOverviewWindow : Window
             _draggingHandle = false;
             args.Pointer.Capture(null);
             _viewModel.QuickOverviewEdgeOffset = _dragOffset;
-            if (OperatingSystem.IsWindows() && GetCursorPos(out var releasedPoint) &&
-                Math.Abs(releasedPoint.X - _handlePressPoint.X) < 8 &&
-                Math.Abs(releasedPoint.Y - _handlePressPoint.Y) < 8)
+            PixelPoint releasedPoint;
+            if (OperatingSystem.IsWindows() && GetCursorPos(out var nativePoint))
+            {
+                releasedPoint = new PixelPoint(nativePoint.X, nativePoint.Y);
+            }
+            else
+            {
+                var local = args.GetPosition(this);
+                releasedPoint = new PixelPoint(
+                    Position.X + (int)Math.Round(local.X * _screenScale),
+                    Position.Y + (int)Math.Round(local.Y * _screenScale));
+            }
+            var tapTolerance = Math.Max(8d, 10d * _screenScale);
+            if (Math.Abs(releasedPoint.X - _handlePressPoint.X) < tapTolerance &&
+                Math.Abs(releasedPoint.Y - _handlePressPoint.Y) < tapTolerance)
             {
                 Expand();
             }
@@ -555,7 +602,7 @@ public partial class QuickOverviewWindow : Window
         // through the live values. The cheaper opaque path is also used in games.
         var blurAvailable = ActualTransparencyLevel == WindowTransparencyLevel.AcrylicBlur ||
             ActualTransparencyLevel == WindowTransparencyLevel.Blur;
-        var gameActive = _viewModel.GameHudRuntimeState is "CONNECTED" or "MANUAL_HIDDEN";
+        var gameActive = _viewModel.GameHudRuntimeState == "CONNECTED";
         var opaque = !blurAvailable || gameActive;
         var baseColor = Avalonia.Application.Current?.Resources["PanelDeepBrush"] is ISolidColorBrush panelSolid
             ? panelSolid.Color
@@ -904,7 +951,9 @@ public partial class QuickOverviewWindow : Window
         _currentMorphFrame = QuickOverviewIslandMotion.Shown;
         PanelRoot.IsVisible = true;
         PanelRoot.Background = MorphSurface.Background;
-        PanelRoot.BorderBrush = PanelBorderBrush;
+        PanelRoot.BorderBrush = Avalonia.Application.Current?.Resources["HairlineBrush"] is IBrush expandBorder
+            ? expandBorder
+            : PanelBorderBrush;
         PanelRoot.Clip = null;
         PanelRoot.IsHitTestVisible = true;
         PanelContent.Opacity = 1d;
@@ -917,6 +966,7 @@ public partial class QuickOverviewWindow : Window
         RefreshQuickTrendLines();
         SyncMemoryTopTimer();
         SetAnimationClickThrough(false);
+        EnsureWindowStyles();
         if (_viewModel.QuickOverviewAutoCollapseEnabled && !_viewModel.QuickOverviewPinned &&
             !IsPointerInsideWindow())
         {
@@ -931,7 +981,9 @@ public partial class QuickOverviewWindow : Window
         PanelRoot.IsVisible = false;
         PanelRoot.Clip = null;
         PanelRoot.Background = MorphSurface.Background;
-        PanelRoot.BorderBrush = PanelBorderBrush;
+        PanelRoot.BorderBrush = Avalonia.Application.Current?.Resources["HairlineBrush"] is IBrush collapseBorder
+            ? collapseBorder
+            : PanelBorderBrush;
         PanelContent.Opacity = 1d;
         _contentShift.X = _contentShift.Y = 0d;
         MorphSurface.IsVisible = false;
@@ -1128,14 +1180,14 @@ public partial class QuickOverviewWindow : Window
             {
                 var actualWidth = rect.Right - rect.Left;
                 var actualHeight = rect.Bottom - rect.Top;
-                // Win32 can enforce a minimum window width (e.g. 32 px on 100% DPI)
-                // wider than our 22 px seam. Only adopt it when already collapsed so
-                // a pre-resize expanded rect is never mistaken for the edge handle.
-                if (actualWidth > pixelWidth && actualWidth <= pixelWidth + 32)
+                // Win10/11 can enforce a minimum top-level window width (up to ~136-152 px)
+                // wider than our 22 DIP seam. Adopt it whenever collapsed so the docked
+                // edge handle never spills past the right/bottom monitor border.
+                if (QuickOverviewEdgePlacement.ShouldAdoptCollapsedSize(actualWidth, pixelWidth, _workingArea.Width))
                 {
                     pixelWidth = actualWidth;
                 }
-                if (actualHeight > pixelHeight && actualHeight <= pixelHeight + 32)
+                if (QuickOverviewEdgePlacement.ShouldAdoptCollapsedSize(actualHeight, pixelHeight, _workingArea.Height))
                 {
                     pixelHeight = actualHeight;
                 }
@@ -1206,7 +1258,15 @@ public partial class QuickOverviewWindow : Window
 
     private bool IsWorkingAreaStillValid() =>
         _workingArea.Width > 0 && _workingArea.Height > 0 &&
-        Screens.All.Any(screen => screen.WorkingArea == _workingArea);
+        Screens.All.Any(screen =>
+            screen.WorkingArea == _workingArea &&
+            Math.Abs(Math.Max(0.5d, screen.Scaling) - _screenScale) < 0.01d);
+
+    private bool IsRectVisibleOnAnyScreen(NativeRect rect)
+    {
+        var windowRect = new PixelRect(rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
+        return Screens.All.Any(screen => screen.WorkingArea.Intersects(windowRect));
+    }
 
     private void EnsureEdgeAnchored()
     {
@@ -1222,7 +1282,7 @@ public partial class QuickOverviewWindow : Window
             return;
         }
 
-        if (!IsWorkingAreaStillValid())
+        if (!IsWorkingAreaStillValid() || !IsRectVisibleOnAnyScreen(rect))
         {
             RefreshWorkingAreaForCurrentWindow();
             if (_workingArea.Width <= 0 || _workingArea.Height <= 0)
@@ -1236,7 +1296,8 @@ public partial class QuickOverviewWindow : Window
         var actualWidth = rect.Right - rect.Left;
         var actualHeight = rect.Bottom - rect.Top;
         if (actualWidth <= 0 || actualHeight <= 0 ||
-            actualWidth > expectedWidth + 32 || actualHeight > expectedHeight + 32)
+            actualWidth > Math.Min(_workingArea.Width / 2, Math.Max(expectedWidth + 180, 240)) ||
+            actualHeight > Math.Min(_workingArea.Height / 2, Math.Max(expectedHeight + 180, 240)))
         {
             return;
         }
@@ -1945,12 +2006,24 @@ public partial class QuickOverviewWindow : Window
 
         _disposed = true;
         CancelHoverExpansion();
+        _hoverTimer.Tick -= OnHoverTimerTick;
         _leaveTimer.Stop();
+        _leaveTimer.Tick -= OnLeaveTimerTick;
         _edgeGuardTimer.Stop();
         _edgeGuardTimer.Tick -= OnEdgeGuardTimerTick;
+        _trendHoverSettleTimer.Tick -= OnTrendHoverSettleTimerTick;
+        _trendHoverLeaveTimer.Tick -= OnTrendHoverLeaveTimerTick;
+        PointerEntered -= OnPointerEntered;
+        PointerExited -= OnPointerExited;
+        EdgeHandle.PointerPressed -= OnHandlePointerPressed;
+        EdgeHandle.PointerMoved -= OnHandlePointerMoved;
+        EdgeHandle.PointerReleased -= OnHandlePointerReleased;
+        QuickRangeSelector.DropDownOpened -= OnQuickRangeDropDownOpened;
+        QuickRangeSelector.DropDownClosed -= OnQuickRangeDropDownClosed;
         Screens.Changed -= OnScreensChanged;
         Resized -= OnWindowResized;
         Deactivated -= OnWindowDeactivated;
+        Opened -= OnWindowOpened;
         _memoryTopTimer.Stop();
         ClearTrendHover();
         _motionActive = false;

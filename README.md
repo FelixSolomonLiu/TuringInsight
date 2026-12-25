@@ -9,9 +9,10 @@
 [![Release](https://img.shields.io/github/v/release/FelixSolomonLiu/TuringInsight?style=flat-square&label=Release&color=00D9FF&labelColor=0A151B)](https://github.com/FelixSolomonLiu/TuringInsight/releases/latest)
 [![Platforms](https://img.shields.io/badge/Windows%2010%2F11%20%7C%20Linux%20x64%2Farm64-0078D4?style=flat-square&labelColor=0A151B)](#-下载)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square&labelColor=0A151B)](https://dotnet.microsoft.com/)
+[![C++20 Native](https://img.shields.io/badge/C%2B%2B20-Native%20ABI-00599C?style=flat-square&labelColor=0A151B)](#-工作原理)
 [![License](https://img.shields.io/badge/GPL--3.0--or--later-FFB020?style=flat-square&labelColor=0A151B)](LICENSE)
 
-[下载](#-下载) · [特性对比](#-工作模式与权限) · [工作原理](#-工作原理) · [快捷键](#-快捷键) · [构建](#-从源码构建) · [FAQ](#-常见问题)
+[下载](#-下载) · [核心亮点](#-r204-架构与稳定性升级) · [工作模式](#-工作模式与权限) · [工作原理](#-工作原理) · [快捷键](#-快捷键) · [构建](#-从源码构建) · [FAQ](#-常见问题)
 
 </div>
 
@@ -37,9 +38,21 @@
 
 ---
 
+## r204 架构与稳定性升级
+
+当前源码版本 **`1.3.3+r204`** 已完成 **C# `.NET 10` + `C++20` 原生底层** 混合架构改造与实机全量打磨（安装包 Release 仍为下方 `v1.3.3-r199`，新版本源码可直接从源码构建）：
+
+- **零 WinForms / 零 WinRT 瘦身与软件渲染**：移除 `System.Windows.Forms`、`System.Drawing`、`SystemEvents`、`Microsoft.Windows.SDK.NET.dll`、`WinRT.Runtime.dll` 与 GPU 驱动上下文开销，托盘、全局热键与休眠监听全部改为纯 Win32 消息窗口（[Win32MessageWindow.cs](src/HardwareDashboard.UI/Services/Win32MessageWindow.cs)）；内嵌 CJK 字体子集化缩减 `80.2%`（`61.94 → 12.25 MiB`）。
+- **实测内存大幅下降**（Windows 11 实机）：主程序提交内存 `PM` 从 `r202` 的 `291.9 MiB`（`r200` `337 MiB`）降至 **`~106–123 MiB`**，稳态 CPU 占用约 **`0.39%`**；独立游戏 HUD（`TuringInsight.Overlay.exe`）`PM` 约 **`22–31 MiB`**。
+- **游戏 HUD 显隐与防误判修复**：大幅扩充非游戏进程排除列表（微信 / QQ / Steam / Discord / 浏览器 / 终端 / IDE / 播放器 / 壁纸 / OBS / NVIDIA Overlay 等）并跳过最小化窗口；关闭或隐藏后自动取消预览并回收 `TuringInsight.Overlay.exe`；修复 `SetWindowPos` 置顶标志缺失、同进程掉帧闪烁及管道下发延迟；默认继续使用完整 Avalonia HUD（`turing_hud.exe` 最小原型可通过 `TURING_USE_NATIVE_HUD=1` 可选启用）。
+- **快捷总览跨设备 / 多屏 / DPI 修复**：修复启动时无条件闪现、被非游戏软件或 `MANUAL_HIDDEN` 误屏蔽的问题；修复 Win10/11 强制最小窗宽（`136–152 px`）导致右侧 `22 px` 发光条被顶出屏幕外的问题；新增跨屏可见性与 DPI 缩放漂移自动恢复、Linux 边缘手柄点击展开、动态主题边框同步与托盘冷休眠后绕过 `ShowFromTray` 恢复时的自动重载防黑屏保护。
+- **细节与跨平台稳健性**：统一 `Diagnostic` HUD 预览高度（`174 px`）、总览页无散热页历史时直接回退显示实时 CPU/GPU 风扇转速、修正 SQLite 历史上限文案（`MAX 256 MiB`，匹配 `max_page_count=65536`）、修复 `SystemThermalProfileBackend` 自定义电源 GUID 匹配、PID 复用进程名校验以及 Linux `gdbus` stderr 异步排空与托盘位图释放。
+
+---
+
 ## 下载
 
-最新版本：[**`v1.3.3-r199`**](https://github.com/FelixSolomonLiu/TuringInsight/releases/tag/v1.3.3-r199)（全部发行包均附带 SHA-256 校验文件，免装 .NET 运行时）。
+最新已发布安装包：[**`v1.3.3-r199`**](https://github.com/FelixSolomonLiu/TuringInsight/releases/tag/v1.3.3-r199)（全部发行包均附带 SHA-256 校验文件，免装 .NET 运行时）。如需体验最新 `1.3.3+r204` 架构与修复，请见下方[从源码构建](#-从源码构建)。
 
 | Windows 10 / 11 (x64) | Linux x64 | Linux arm64 |
 | :--- | :--- | :--- |
@@ -91,18 +104,21 @@ sudo apt install ./turing-insight_1.3.3-199_amd64.deb
 ## 工作原理
 
 ```text
-TuringInsight.UI (Avalonia 12)   ──┐
-TuringInsight.Overlay (游戏 HUD) ──┼── HardwareDashboard.Contracts (版本化 DTO)
-                                   │        │
-                                   └── HardwareDashboard.Application (采样编排 / SQLite / 告警 / 分层风扇路由)
-                                            ├── Windows: PDH · WMI · DXGI · NVML · NVAPI · ADL2 · RAPL · 只读 LHM
-                                            ├── Linux:   hwmon · RAPL · DRM · NVML · /proc/diskstats · platform_profile
-                                            └── TuringInsight.Agent (独立 IPC 采集宿主 + 风扇看门狗守护进程)
+TuringInsight.UI (Avalonia 12 · Software Rendering · Pure Win32 Host) ──┐
+TuringInsight.Overlay (独立透明 Avalonia 游戏 HUD，默认启用)            ──┼── HardwareDashboard.Contracts (版本化 DTO)
+                                                                         │        │
+                                                                         └── HardwareDashboard.Application (采样 / SQLite / 告警 / 分层风扇路由)
+                                                                                  ├── C++20 native/ (turing_native.dll/.so · extern "C" ABI · 共享内存环)
+                                                                                  │   ├── Windows: SMBIOS · IOCTL SMART · NVML · NtQuery · powrprof
+                                                                                  │   ├── Linux:   /proc · /sys hwmon · platform_profile · DRM
+                                                                                  │   └── 可选原生组件: turing_fan_guard · turing_hud (TURING_USE_NATIVE_HUD=1)
+                                                                                  └── TuringInsight.Agent (独立 IPC 采集宿主 + 风扇看门狗守护进程)
 ```
 
-1. **进程解耦**：Agent 异常断开或系统休眠唤醒后自动重连，期间由进程内只读采样保底。
-2. **防误用保护**：风扇编辑曲线按 `厂商 + 型号 + 主板 + BIOS` 硬件指纹隔离保存，跨机绝不误套旧曲线；接管期间检测 `FanControl` / `MSIAfterburner` / `SIV` 冲突，8 秒心跳中断即自动恢复固件默认。
-3. **隐私边界**：导出配置单、诊断报告、备份与兼容报告均剥离主机名、用户名、序列号、MAC 与 IP。
+1. **进程解耦与低开销**：Agent 异常断开或系统休眠唤醒后自动重连，期间由进程内只读采样保底；托盘后台冷休眠自动释放非活动页面视觉树并回收工作集，恢复时自动重载。
+2. **原生层安全边界**：C++20 `native/` 仅提供严格版本化、边界校验的只读探针、跨进程 seqlock 共享内存及受限风扇守护进程（[NativeAbiContractTests.cs](tests/HardwareDashboard.Application.Tests/NativeAbiContractTests.cs) 校验 ABI 契约）；当原生库不可用时平滑回退到托管实现。
+3. **防误用保护**：风扇编辑曲线按 `厂商 + 型号 + 主板 + BIOS` 硬件指纹隔离保存，跨机绝不误套旧曲线；接管期间检测 `FanControl` / `MSIAfterburner` / `SIV` 冲突，8 秒心跳中断即自动恢复固件默认。
+4. **隐私边界**：导出配置单、诊断报告、备份与兼容报告均剥离主机名、用户名、序列号、MAC 与 IP。
 
 ---
 
@@ -143,13 +159,17 @@ TuringInsight.Overlay (游戏 HUD) ──┼── HardwareDashboard.Contracts (
 
 ## 从源码构建
 
-需要 **.NET 10 SDK**（可选 Inno Setup 6 生成 Windows 安装向导、`dpkg-deb` 生成 Linux `.deb`）：
+需要 **.NET 10 SDK**（推荐同时安装 **CMake + MSVC / g++** 以编译 `native/` C++20 层；可选 Inno Setup 6 生成 Windows 安装向导、`dpkg-deb` 生成 Linux `.deb`）：
 
 ```powershell
-# Windows: 构建与全部 496 项自动化测试
+# Windows: 编译 C++20 原生层并运行 CTest
+.\scripts\build-native.ps1
+
+# Windows: 构建与全部 525 项自动化测试 + UI 布局校验
 dotnet restore HardwareDashboard.sln --configfile NuGet.config
 dotnet build HardwareDashboard.sln -c Release --no-restore
-dotnet test HardwareDashboard.sln -c Release --no-build
+dotnet test HardwareDashboard.sln -c Release --no-build --no-restore
+dotnet run --project tools/UiLayoutVerifier/UiLayoutVerifier.csproj -c Release --no-restore
 
 # 生成便携版 ZIP 与安装向导 EXE（输出至 outputs/）
 .\scripts\build-portable.ps1
@@ -157,8 +177,9 @@ dotnet test HardwareDashboard.sln -c Release --no-build
 ```
 
 ```bash
-# Linux: 构建自包含 .tar.gz 与 .deb（装有 appimagetool 时一并生成 .AppImage）
-chmod +x scripts/build-linux-packages.sh
+# Linux: 编译原生层并构建自包含 .tar.gz 与 .deb（装有 appimagetool 时一并生成 .AppImage）
+chmod +x scripts/build-native.sh scripts/build-linux-packages.sh
+./scripts/build-native.sh
 ./scripts/build-linux-packages.sh linux-x64    # 或 linux-arm64
 ```
 

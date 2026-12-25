@@ -1,0 +1,455 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace HardwareDashboard.Application.Native;
+
+public static class TiNativeConstants
+{
+    public const uint AbiVersion = 1u;
+    public const uint ShmMagic = 0x54495247u;
+    public const int RingCapacity = 3600;
+
+    public const int Ok = 0;
+    public const int ErrInvalidArg = -1;
+    public const int ErrUnavailable = -2;
+    public const int ErrAccess = -3;
+    public const int ErrBufferSmall = -4;
+    public const int ErrInternal = -5;
+    public const int ErrUnsupported = -6;
+
+    public const int PowerQuiet = 0;
+    public const int PowerBalanced = 1;
+    public const int PowerPerformance = 2;
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public struct TiSystemSample
+{
+    public double CpuUsagePct;
+    public double NetRxBytesPerSec;
+    public double NetTxBytesPerSec;
+    public double DiskReadBytesPerSec;
+    public double DiskWriteBytesPerSec;
+    public ulong MemTotalBytes;
+    public ulong MemAvailableBytes;
+    public ulong MemUsedBytes;
+    public ulong CommitTotalBytes;
+    public ulong CommitLimitBytes;
+    public ulong UptimeSeconds;
+    public uint ProcessCount;
+    public uint ThreadCount;
+    public uint HandleCount;
+    public uint Reserved0;
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public unsafe struct TiProcessEntry
+{
+    public uint Pid;
+    public uint ParentPid;
+    public uint ThreadCount;
+    public uint HandleCount;
+    public ulong WorkingSetBytes;
+    public ulong PrivateBytes;
+    public ulong CpuTime100Ns;
+    public fixed byte Name[64];
+
+    public string GetName()
+    {
+        fixed (byte* p = Name)
+        {
+            return TiUtf8.ReadFixed(p, 64);
+        }
+    }
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public unsafe struct TiSmbiosInfo
+{
+    public fixed byte Manufacturer[64];
+    public fixed byte Product[64];
+    public fixed byte Family[64];
+    public fixed byte BoardManufacturer[64];
+    public fixed byte BoardProduct[64];
+    public fixed byte BiosVendor[64];
+    public fixed byte BiosVersion[64];
+    public uint DimmCount;
+    public uint Reserved0;
+
+    public string GetManufacturer() { fixed (byte* p = Manufacturer) return TiUtf8.ReadFixed(p, 64); }
+    public string GetProduct() { fixed (byte* p = Product) return TiUtf8.ReadFixed(p, 64); }
+    public string GetFamily() { fixed (byte* p = Family) return TiUtf8.ReadFixed(p, 64); }
+    public string GetBoardManufacturer() { fixed (byte* p = BoardManufacturer) return TiUtf8.ReadFixed(p, 64); }
+    public string GetBoardProduct() { fixed (byte* p = BoardProduct) return TiUtf8.ReadFixed(p, 64); }
+    public string GetBiosVendor() { fixed (byte* p = BiosVendor) return TiUtf8.ReadFixed(p, 64); }
+    public string GetBiosVersion() { fixed (byte* p = BiosVersion) return TiUtf8.ReadFixed(p, 64); }
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public unsafe struct TiDimmInfo
+{
+    public uint CapacityMib;
+    public uint SpeedMts;
+    public uint ConfiguredSpeedMts;
+    public uint VoltageMv;
+    public fixed byte Manufacturer[48];
+    public fixed byte PartNumber[48];
+    public fixed byte Locator[32];
+
+    public string GetManufacturer() { fixed (byte* p = Manufacturer) return TiUtf8.ReadFixed(p, 48); }
+    public string GetPartNumber() { fixed (byte* p = PartNumber) return TiUtf8.ReadFixed(p, 48); }
+    public string GetLocator() { fixed (byte* p = Locator) return TiUtf8.ReadFixed(p, 32); }
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public unsafe struct TiDiskSmart
+{
+    public uint DiskIndex;
+    public int TempCelsius;
+    public int HealthPct;
+    public uint IsNvme;
+    public ulong PowerOnHours;
+    public ulong PowerCycles;
+    public ulong TbwGb;
+    public fixed byte Model[64];
+
+    public string GetModel() { fixed (byte* p = Model) return TiUtf8.ReadFixed(p, 64); }
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public unsafe struct TiGpuSample
+{
+    public uint VendorId;
+    public uint BusNumber;
+    public double UtilPct;
+    public double TempC;
+    public double HotspotC;
+    public double PowerW;
+    public double PowerLimitW;
+    public double VramUsedMib;
+    public double VramTotalMib;
+    public double CoreMhz;
+    public double MemMhz;
+    public double FanRpm;
+    public double FanDutyPct;
+    public double VoltageV;
+    public uint HasFanControl;
+    public uint Reserved0;
+    public fixed byte Name[64];
+    public fixed byte Backend[24];
+
+    public string GetName() { fixed (byte* p = Name) return TiUtf8.ReadFixed(p, 64); }
+    public string GetBackend() { fixed (byte* p = Backend) return TiUtf8.ReadFixed(p, 24); }
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public struct TiRingPoint
+{
+    public long TimestampUtcMs;
+    public float CpuPct;
+    public float GpuPct;
+    public float MemPct;
+    public float DiskPct;
+    public float CpuTempC;
+    public float GpuTempC;
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public unsafe struct TiShmSnapshot
+{
+    public uint Magic;
+    public uint Version;
+    public ulong Sequence;
+    public long TimestampUtcMs;
+    public float Fps;
+    public float OnePctLow;
+    public float FrameTimeMs;
+    public uint HudVisible;
+    public uint HudLayout;
+    public uint HudOpacityPct;
+    public int HudPosX;
+    public int HudPosY;
+    public uint Reserved0;
+    public TiSystemSample Sys;
+    public TiGpuSample Gpu;
+    public TiDiskSmart TopDisk;
+    public fixed byte CpuTempLabel[32];
+    public fixed byte HudGameName[64];
+
+    public void SetGameName(string? value)
+    {
+        fixed (byte* p = HudGameName)
+        {
+            TiUtf8.WriteFixed(p, 64, value);
+        }
+    }
+}
+
+internal static unsafe class TiUtf8
+{
+    public static string ReadFixed(byte* ptr, int capacity)
+    {
+        int len = 0;
+        while (len < capacity && ptr[len] != 0) len++;
+        return len == 0 ? string.Empty : Encoding.UTF8.GetString(ptr, len);
+    }
+
+    public static void WriteFixed(byte* ptr, int capacity, string? value)
+    {
+        for (int i = 0; i < capacity; i++) ptr[i] = 0;
+        if (string.IsNullOrEmpty(value) || capacity <= 1) return;
+        var bytes = Encoding.UTF8.GetBytes(value);
+        int n = Math.Min(bytes.Length, capacity - 1);
+        // Never slice a multi-byte UTF-8 sequence across the boundary.
+        while (n > 0 && n < bytes.Length && (bytes[n] & 0xC0) == 0x80)
+        {
+            n--;
+        }
+        Marshal.Copy(bytes, 0, (nint)ptr, n);
+    }
+}
+
+/// <summary>
+/// Safe managed bridge to native C++20 turing_native (.dll / .so) over a strict extern "C" ABI.
+/// Validates ABI version on first load and falls back cleanly when the native library is absent.
+/// </summary>
+public static unsafe class TuringNativeInterop
+{
+    private delegate uint GetAbiVersionFn();
+    private delegate int ReadSystemFn(TiSystemSample* outSample);
+    private delegate int ReadTopProcessesFn(TiProcessEntry* outList, int capacity, int* outCount);
+    private delegate int ReadSmbiosFn(TiSmbiosInfo* outInfo, TiDimmInfo* outDimms, int dimmCap, int* outDimmCount);
+    private delegate int ReadDisksSmartFn(TiDiskSmart* outDisks, int capacity, int* outCount);
+    private delegate int ReadGpusFn(TiGpuSample* outGpus, int capacity, int* outCount);
+    private delegate int SetNvidiaFanDutyFn(uint bus, uint cooler, uint duty);
+    private delegate int SetNvidiaFanAutoFn(uint bus, uint cooler);
+    private delegate int GetPowerModeFn(int* outMode);
+    private delegate int SetPowerModeFn(int mode);
+    private delegate int ShmPublishFn(TiShmSnapshot* snapshot);
+    private delegate int ShmReadLatestFn(TiShmSnapshot* outSnapshot);
+    private delegate int ShmReadRingFn(TiRingPoint* outPoints, int capacity, int* outCount);
+
+    private static readonly object InitLock = new();
+    private static bool _initialized;
+    private static bool _available;
+    private static nint _lib;
+    private static ReadSystemFn? _readSystem;
+    private static ReadTopProcessesFn? _readTopProcesses;
+    private static ReadSmbiosFn? _readSmbios;
+    private static ReadDisksSmartFn? _readDisksSmart;
+    private static ReadGpusFn? _readGpus;
+    private static SetNvidiaFanDutyFn? _setNvidiaFanDuty;
+    private static SetNvidiaFanAutoFn? _setNvidiaFanAuto;
+    private static GetPowerModeFn? _getPowerMode;
+    private static SetPowerModeFn? _setPowerMode;
+    private static ShmPublishFn? _shmPublish;
+    private static ShmReadLatestFn? _shmReadLatest;
+    private static ShmReadRingFn? _shmReadRing;
+
+    public static bool IsAvailable
+    {
+        get
+        {
+            EnsureLoaded();
+            return _available;
+        }
+    }
+
+    public static string? LoadedLibraryPath { get; private set; }
+
+    public static void EnsureLoaded()
+    {
+        if (_initialized) return;
+        lock (InitLock)
+        {
+            if (_initialized) return;
+            _initialized = true;
+
+            var fileName = OperatingSystem.IsWindows() ? "turing_native.dll" : "libturing_native.so";
+            foreach (var candidate in GetCandidatePaths(fileName))
+            {
+                if (!File.Exists(candidate)) continue;
+                if (!NativeLibrary.TryLoad(candidate, out var handle)) continue;
+                if (!NativeLibrary.TryGetExport(handle, "ti_get_abi_version", out var abiPtr))
+                {
+                    NativeLibrary.Free(handle);
+                    continue;
+                }
+
+                var abiFn = Marshal.GetDelegateForFunctionPointer<GetAbiVersionFn>(abiPtr);
+                if (abiFn() != TiNativeConstants.AbiVersion)
+                {
+                    NativeLibrary.Free(handle);
+                    continue;
+                }
+
+                _lib = handle;
+                LoadedLibraryPath = candidate;
+                _readSystem = Bind<ReadSystemFn>(handle, "ti_read_system");
+                _readTopProcesses = Bind<ReadTopProcessesFn>(handle, "ti_read_top_processes");
+                _readSmbios = Bind<ReadSmbiosFn>(handle, "ti_read_smbios");
+                _readDisksSmart = Bind<ReadDisksSmartFn>(handle, "ti_read_disks_smart");
+                _readGpus = Bind<ReadGpusFn>(handle, "ti_read_gpus");
+                _setNvidiaFanDuty = Bind<SetNvidiaFanDutyFn>(handle, "ti_set_nvidia_fan_duty");
+                _setNvidiaFanAuto = Bind<SetNvidiaFanAutoFn>(handle, "ti_set_nvidia_fan_auto");
+                _getPowerMode = Bind<GetPowerModeFn>(handle, "ti_get_power_scheme_mode");
+                _setPowerMode = Bind<SetPowerModeFn>(handle, "ti_set_power_scheme_mode");
+                _shmPublish = Bind<ShmPublishFn>(handle, "ti_shm_publish");
+                _shmReadLatest = Bind<ShmReadLatestFn>(handle, "ti_shm_read_latest");
+                _shmReadRing = Bind<ShmReadRingFn>(handle, "ti_shm_read_ring");
+                _available = _readSystem is not null;
+                break;
+            }
+        }
+    }
+
+    private static string? _testLibraryPathOverride;
+
+    internal static void SetTestLibraryPath(string? path)
+    {
+        lock (InitLock)
+        {
+            _testLibraryPathOverride = path;
+            if (!_available)
+            {
+                _initialized = false;
+            }
+        }
+    }
+
+    private static IEnumerable<string> GetCandidatePaths(string fileName)
+    {
+        yield return Path.Combine(AppContext.BaseDirectory, fileName);
+        if (!string.IsNullOrWhiteSpace(_testLibraryPathOverride))
+        {
+            yield return _testLibraryPathOverride;
+        }
+        if (!Environment.IsPrivilegedProcess)
+        {
+            var envOverride = Environment.GetEnvironmentVariable("TURING_NATIVE_PATH");
+            if (!string.IsNullOrWhiteSpace(envOverride))
+            {
+                yield return envOverride;
+            }
+        }
+    }
+
+    private static T? Bind<T>(nint handle, string name) where T : Delegate =>
+        NativeLibrary.TryGetExport(handle, name, out var ptr)
+            ? Marshal.GetDelegateForFunctionPointer<T>(ptr)
+            : null;
+
+    public static bool TryReadSystem(out TiSystemSample sample)
+    {
+        sample = default;
+        if (!IsAvailable || _readSystem is null) return false;
+        fixed (TiSystemSample* p = &sample)
+            return _readSystem(p) == TiNativeConstants.Ok;
+    }
+
+    public static TiProcessEntry[]? TryReadTopProcesses(int maxCount = 10)
+    {
+        if (!IsAvailable || _readTopProcesses is null || maxCount <= 0) return null;
+        var buf = new TiProcessEntry[Math.Clamp(maxCount, 1, 128)];
+        int count = 0;
+        fixed (TiProcessEntry* p = buf)
+        {
+            if (_readTopProcesses(p, buf.Length, &count) != TiNativeConstants.Ok || count < 0)
+                return null;
+        }
+        return buf.Length == count ? buf : buf[..count];
+    }
+
+    public static bool TryReadSmbios(out TiSmbiosInfo info, out TiDimmInfo[] dimms)
+    {
+        info = default;
+        dimms = [];
+        if (!IsAvailable || _readSmbios is null) return false;
+        var buf = new TiDimmInfo[16];
+        int count = 0;
+        fixed (TiSmbiosInfo* pi = &info)
+        fixed (TiDimmInfo* pd = buf)
+        {
+            if (_readSmbios(pi, pd, buf.Length, &count) != TiNativeConstants.Ok)
+                return false;
+        }
+        count = Math.Clamp(count, 0, buf.Length);
+        dimms = count == 0 ? [] : buf[..count];
+        return true;
+    }
+
+    public static TiDiskSmart[]? TryReadDisksSmart(int maxCount = 16)
+    {
+        if (!IsAvailable || _readDisksSmart is null || maxCount <= 0) return null;
+        var buf = new TiDiskSmart[Math.Clamp(maxCount, 1, 16)];
+        int count = 0;
+        fixed (TiDiskSmart* p = buf)
+        {
+            if (_readDisksSmart(p, buf.Length, &count) != TiNativeConstants.Ok || count <= 0)
+                return null;
+        }
+        return buf[..count];
+    }
+
+    public static TiGpuSample[]? TryReadGpus(int maxCount = 8)
+    {
+        if (!IsAvailable || _readGpus is null || maxCount <= 0) return null;
+        var buf = new TiGpuSample[Math.Clamp(maxCount, 1, 8)];
+        int count = 0;
+        fixed (TiGpuSample* p = buf)
+        {
+            if (_readGpus(p, buf.Length, &count) != TiNativeConstants.Ok || count <= 0)
+                return null;
+        }
+        return buf[..count];
+    }
+
+    public static bool TrySetNvidiaFanDuty(uint bus, uint cooler, uint dutyPct) =>
+        IsAvailable && _setNvidiaFanDuty is not null && _setNvidiaFanDuty(bus, cooler, dutyPct) == TiNativeConstants.Ok;
+
+    public static bool TrySetNvidiaFanAuto(uint bus, uint cooler) =>
+        IsAvailable && _setNvidiaFanAuto is not null && _setNvidiaFanAuto(bus, cooler) == TiNativeConstants.Ok;
+
+    public static bool TryGetPowerSchemeMode(out int mode)
+    {
+        mode = TiNativeConstants.PowerBalanced;
+        if (!IsAvailable || _getPowerMode is null) return false;
+        fixed (int* p = &mode)
+            return _getPowerMode(p) == TiNativeConstants.Ok;
+    }
+
+    public static bool TrySetPowerSchemeMode(int mode) =>
+        IsAvailable && _setPowerMode is not null && _setPowerMode(mode) == TiNativeConstants.Ok;
+
+    public static bool TryPublishSnapshot(ref TiShmSnapshot snapshot)
+    {
+        if (!IsAvailable || _shmPublish is null) return false;
+        snapshot.Magic = TiNativeConstants.ShmMagic;
+        snapshot.Version = TiNativeConstants.AbiVersion;
+        fixed (TiShmSnapshot* p = &snapshot)
+            return _shmPublish(p) == TiNativeConstants.Ok;
+    }
+
+    public static bool TryReadLatestSnapshot(out TiShmSnapshot snapshot)
+    {
+        snapshot = default;
+        if (!IsAvailable || _shmReadLatest is null) return false;
+        fixed (TiShmSnapshot* p = &snapshot)
+            return _shmReadLatest(p) == TiNativeConstants.Ok;
+    }
+
+    public static TiRingPoint[]? TryReadRing(int maxPoints = TiNativeConstants.RingCapacity)
+    {
+        if (!IsAvailable || _shmReadRing is null || maxPoints <= 0) return null;
+        var buf = new TiRingPoint[Math.Clamp(maxPoints, 1, TiNativeConstants.RingCapacity)];
+        int count = 0;
+        fixed (TiRingPoint* p = buf)
+        {
+            if (_shmReadRing(p, buf.Length, &count) != TiNativeConstants.Ok || count < 0)
+                return null;
+        }
+        return buf[..count];
+    }
+}

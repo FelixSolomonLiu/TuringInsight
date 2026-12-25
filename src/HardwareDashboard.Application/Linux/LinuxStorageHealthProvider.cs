@@ -131,12 +131,15 @@ public sealed class LinuxStorageHealthProvider : IHardwareProvider
 
                 using var proc = Process.Start(start);
                 if (proc is null) continue;
-                var json = proc.StandardOutput.ReadToEnd();
+                var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+                var stderrTask = proc.StandardError.ReadToEndAsync();
                 if (!proc.WaitForExit(2_000))
                 {
                     try { proc.Kill(true); } catch { }
                     continue;
                 }
+                _ = stderrTask.GetAwaiter().GetResult();
+                var json = stdoutTask.GetAwaiter().GetResult();
 
                 if (string.IsNullOrWhiteSpace(json)) continue;
                 using var doc = JsonDocument.Parse(json);

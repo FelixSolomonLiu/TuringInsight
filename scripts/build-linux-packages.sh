@@ -30,6 +30,26 @@ dotnet publish "${REPO_ROOT}/src/HardwareDashboard.Overlay/HardwareDashboard.Ove
 
 chmod +x "${STAGE_DIR}/TuringInsight" "${STAGE_DIR}/TuringInsight.Agent" "${STAGE_DIR}/TuringInsight.Overlay"
 
+# Build & bundle native C++20 engine + fan guard when building natively on the target arch.
+HOST_ARCH="$(uname -m)"
+if [[ ( "${HOST_ARCH}" == "x86_64" && "${RID}" == "linux-x64" ) || ( "${HOST_ARCH}" == "aarch64" && "${RID}" == "linux-arm64" ) ]]; then
+  if command -v cmake >/dev/null 2>&1 && command -v g++ >/dev/null 2>&1; then
+    echo "Building native C++20 binaries for ${RID}..."
+    chmod +x "${REPO_ROOT}/scripts/build-native.sh"
+    "${REPO_ROOT}/scripts/build-native.sh"
+    NATIVE_BUILD="${REPO_ROOT}/native/build-linux"
+    if [[ -f "${NATIVE_BUILD}/libturing_native.so" ]]; then
+      cp "${NATIVE_BUILD}/libturing_native.so" "${STAGE_DIR}/libturing_native.so"
+    fi
+    if [[ -f "${NATIVE_BUILD}/turing_fan_guard" ]]; then
+      cp "${NATIVE_BUILD}/turing_fan_guard" "${STAGE_DIR}/turing_fan_guard"
+      chmod +x "${STAGE_DIR}/turing_fan_guard"
+    fi
+  else
+    echo "Warning: cmake or g++ not found; skipping native C++20 build (managed fallback remains active)."
+  fi
+fi
+
 # Portable tar.gz (works on every Linux distribution)
 TAR_NAME="TuringInsight-${VERSION}-${RID}-r${REVISION}.tar.gz"
 tar -C "${OUT_DIR}" -czf "${OUT_DIR}/${TAR_NAME}" "stage-${RID}"

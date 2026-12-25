@@ -251,11 +251,21 @@ internal sealed class NvmlGpuTelemetryProbe : IDisposable
         GC.SuppressFinalize(this);
     }
 
+    private static int _fanSpeedRpmUnsupported;
+    private static int _powerLimitUnsupported;
+    private static int _memoryInfoUnsupported;
+
     private static void TryReadFanRpm(
         nint device,
         ICollection<double> values,
         ICollection<string> diagnostics)
     {
+        if (Volatile.Read(ref _fanSpeedRpmUnsupported) != 0)
+        {
+            diagnostics.Add("nvmlDeviceGetFanSpeedRPM is not exported by the installed driver.");
+            return;
+        }
+
         try
         {
             var info = new NativeMethods.NvmlFanSpeedInfo
@@ -275,6 +285,7 @@ internal sealed class NvmlGpuTelemetryProbe : IDisposable
         }
         catch (EntryPointNotFoundException)
         {
+            Volatile.Write(ref _fanSpeedRpmUnsupported, 1);
             diagnostics.Add("nvmlDeviceGetFanSpeedRPM is not exported by the installed driver.");
         }
     }
@@ -284,6 +295,12 @@ internal sealed class NvmlGpuTelemetryProbe : IDisposable
         ICollection<double> values,
         ICollection<string> diagnostics)
     {
+        if (Volatile.Read(ref _powerLimitUnsupported) != 0)
+        {
+            diagnostics.Add("nvmlDeviceGetPowerManagementLimit is not exported by the installed driver.");
+            return;
+        }
+
         try
         {
             var status = NativeMethods.NvmlDeviceGetPowerManagementLimit(device, out var limitMilliwatts);
@@ -298,12 +315,18 @@ internal sealed class NvmlGpuTelemetryProbe : IDisposable
         }
         catch (EntryPointNotFoundException)
         {
+            Volatile.Write(ref _powerLimitUnsupported, 1);
             diagnostics.Add("nvmlDeviceGetPowerManagementLimit is not exported by the installed driver.");
         }
     }
 
     private static void TryReadMemoryInfo(nint device, ref ulong totalBytes, ref ulong usedBytes)
     {
+        if (Volatile.Read(ref _memoryInfoUnsupported) != 0)
+        {
+            return;
+        }
+
         try
         {
             if (NativeMethods.NvmlDeviceGetMemoryInfo(device, out var info) == NvmlSuccess && info.Total > 0)
@@ -314,6 +337,7 @@ internal sealed class NvmlGpuTelemetryProbe : IDisposable
         }
         catch (EntryPointNotFoundException)
         {
+            Volatile.Write(ref _memoryInfoUnsupported, 1);
             // Optional VRAM precision calibration.
         }
     }

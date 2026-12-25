@@ -66,9 +66,20 @@ public sealed class MotherboardFanControlBackend : IFanControlBackend
         _manual.Remove(id);
         // Verify actual PWM returned near the pre-control value; an in-memory ControlMode alone is insufficient.
         Thread.Sleep(500);
-        var after = Read().Single(c => c.Id == id);
-        if (after.Duty is null || !_baseline.TryGetValue(id, out var baseline) || Math.Abs(after.Duty.Value - baseline) > 12)
+        var after = Read().FirstOrDefault(c => c.Id == id);
+        if (after?.Duty is null || !_baseline.TryGetValue(id, out var baseline) || Math.Abs(after.Duty.Value - baseline) > 12)
             throw new IOException("已请求恢复固件，但 PWM 反馈尚未回到接管前范围。");
     }
-    public void Dispose() { if (_opened) _computer.Close(); }
+
+    private int _disposed;
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        foreach (var id in _manual.ToArray())
+        {
+            try { Restore(id); } catch { }
+        }
+        if (_opened) _computer.Close();
+    }
 }

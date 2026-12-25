@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.Runtime.InteropServices;
+using HardwareDashboard.Application.Native;
+using Xunit;
+
+namespace HardwareDashboard.Application.Tests;
+
+public sealed class NativeAbiContractTests
+{
+    [Fact]
+    public void ManagedStructSizes_MatchNativeCAbiStaticAsserts()
+    {
+        // Mirrors static_asserts in native/include/turing_abi.h byte-for-byte.
+        Assert.Equal(104, Marshal.SizeOf<TiSystemSample>());
+        Assert.Equal(104, Marshal.SizeOf<TiProcessEntry>());
+        Assert.Equal(456, Marshal.SizeOf<TiSmbiosInfo>());
+        Assert.Equal(144, Marshal.SizeOf<TiDimmInfo>());
+        Assert.Equal(104, Marshal.SizeOf<TiDiskSmart>());
+        Assert.Equal(200, Marshal.SizeOf<TiGpuSample>());
+        Assert.Equal(32, Marshal.SizeOf<TiRingPoint>());
+        Assert.Equal(568, Marshal.SizeOf<TiShmSnapshot>());
+    }
+
+    [Fact]
+    public void NativeBridge_LoadsAndReadsLiveHardwareWhenDllPresent()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var candidate = Path.GetFullPath(Path.Combine(
+            AppContext.BaseDirectory, "..", "..", "..", "..", "..",
+            "native", "build", "Release", "turing_native.dll"));
+        if (!File.Exists(candidate))
+        {
+            // Native DLL optional during pure-managed test runs; verify graceful fallback.
+            Assert.False(TuringNativeInterop.IsAvailable && TuringNativeInterop.LoadedLibraryPath is null);
+            return;
+        }
+
+        TuringNativeInterop.SetTestLibraryPath(candidate);
+        Assert.True(TuringNativeInterop.IsAvailable, "Expected turing_native.dll to load with matching ABI v1.");
+
+        Assert.True(TuringNativeInterop.TryReadSystem(out var sys));
+        Assert.True(sys.MemTotalBytes > 0);
+        Assert.True(sys.ProcessCount > 0);
+
+        var procs = TuringNativeInterop.TryReadTopProcesses(10);
+        Assert.NotNull(procs);
+        Assert.NotEmpty(procs!);
+        Assert.True(procs![0].WorkingSetBytes >= procs[^1].WorkingSetBytes);
+
+        Assert.True(TuringNativeInterop.TryReadSmbios(out var smbios, out _));
+        Assert.False(string.IsNullOrWhiteSpace(smbios.GetManufacturer()));
+
+        var snap = new TiShmSnapshot
+        {
+            Sequence = 777,
+            TimestampUtcMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            Sys = sys,
+            HudOpacityPct = 80,
+        };
+        snap.SetGameName("NativeAbiTest");
+        Assert.True(TuringNativeInterop.TryPublishSnapshot(ref snap));
+        Assert.True(TuringNativeInterop.TryReadLatestSnapshot(out var readBack));
+        Assert.Equal(777ul, readBack.Sequence);
+
+        var ring = TuringNativeInterop.TryReadRing(8);
+        Assert.NotNull(ring);
+        Assert.NotEmpty(ring!);
+    }
+}

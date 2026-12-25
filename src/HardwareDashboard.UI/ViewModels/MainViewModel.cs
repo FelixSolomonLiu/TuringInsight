@@ -120,10 +120,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private readonly Queue<double> _networkReceiveHistory = new();
     private readonly Queue<double> _networkTransmitHistory = new();
     private readonly Queue<HistorySample> _historySamples = new();
+    private HistorySample? _lastHistorySample;
     private bool _liveLoadStartsSegment;
     private readonly Queue<HardwareSnapshot> _snapshotHistory = new();
     private readonly Queue<AlertEventItemViewModel> _recentAlertEvents = new();
-    private readonly Dictionary<string, SensorQuality> _readingQualities =
+    private Dictionary<string, SensorQuality> _readingQualities =
         new(StringComparer.Ordinal);
     private readonly HashSet<string> _favoriteSensorIds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _sensorAliases = new(StringComparer.Ordinal);
@@ -1631,8 +1632,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     public string PersistentHistoryStatusText => PersistentHistoryState switch
     {
         "ACTIVE" => IsEnglishLanguage
-            ? "SQLITE ACTIVE · 10 SEC · 30 DAYS · MAX 64 MiB"
-            : "SQLite 已启用 · 10 秒写入 · 保留 30 天 · 上限 64 MiB",
+            ? "SQLITE ACTIVE · 10 SEC · 30 DAYS · MAX 256 MiB"
+            : "SQLite 已启用 · 10 秒写入 · 保留 30 天 · 上限 256 MiB",
         "SKIPPED" => IsEnglishLanguage ? "SQLITE ACTIVE · WAITING FOR INTERVAL" : "SQLite 已启用 · 等待写入间隔",
         "NO DATA" => IsEnglishLanguage ? "SQLITE ACTIVE · NO NUMERIC DATA" : "SQLite 已启用 · 暂无数值数据",
         "RECOVERED" => IsEnglishLanguage ? "SQLITE RECOVERED · NEW DATABASE ACTIVE" : "SQLite 已恢复 · 新数据库运行中",
@@ -2367,10 +2368,6 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         NotifyGameHudHardwareValues();
         OnPropertyChanged(nameof(MemoryUsageUnitText));
         OnPropertyChanged(nameof(MemoryUsageSourceText));
-        OnPropertyChanged(nameof(StorageScopeText));
-        OnPropertyChanged(nameof(CpuTemperatureAvailabilityText));
-        OnPropertyChanged(nameof(LocalSensorAccessStatusText));
-        OnPropertyChanged(nameof(LocalSensorAccessDetailText));
         OnPropertyChanged(nameof(MemoryUsedBytesText));
         OnPropertyChanged(nameof(MemoryAvailableBytesText));
     }
@@ -4148,6 +4145,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         if (observation.Kind == TelemetryContinuityKind.ClockReset)
         {
             _historySamples.Clear();
+            _lastHistorySample = null;
             _lastVisualSnapshotAt = DateTimeOffset.MinValue;
             _telemetryGapCount++;
         _liveLoadStartsSegment = true;
@@ -4196,11 +4194,13 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             TelemetryContinuityState = "CONTINUOUS";
         }
 
-        _readingQualities.Clear();
+        var nextQualities = new Dictionary<string, SensorQuality>(snapshot.Readings.Count, StringComparer.Ordinal);
         foreach (var reading in snapshot.Readings)
         {
-            _readingQualities[reading.SensorId] = reading.Quality;
+            nextQualities[reading.SensorId] = reading.Quality;
         }
+        // Immutable snapshot swap eliminates cross-thread Dictionary races with GameOverlayCoordinator.
+        Volatile.Write(ref _readingQualities, nextQualities);
 
         _activeCpuTemperatureSensorId = PreferredSensorId(
             RuntimeLenovoLegionTelemetryProvider.CpuTemperatureSensorId,
@@ -4431,9 +4431,14 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
         _liveLoadStartsSegment = false;
         EnqueueCapped(_historySamples, liveLoadSample, MaximumLiveLoadSamples);
+        _lastHistorySample = liveLoadSample;
         while (_historySamples.TryPeek(out var first) && snapshot.CapturedAt - first.CapturedAt > MaximumLiveLoadWindow)
         {
             _historySamples.Dequeue();
+        }
+        if (_historySamples.Count == 0)
+        {
+            _lastHistorySample = null;
         }
 
         CpuTrendPoints = ToTrendPoints(_cpuHistory);
@@ -4464,9 +4469,10 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
         try
         {
+            var favoriteSnapshot = new HashSet<string>(_favoriteSensorIds, StringComparer.Ordinal);
             var result = await _persistentHistoryStore.AppendSnapshotAsync(
                     snapshot,
-                    _favoriteSensorIds,
+                    favoriteSnapshot,
                     _samplingCancellation.Token)
                 .ConfigureAwait(false);
             var recovery = _persistentHistoryStore.ConsumeLastRecovery();
@@ -4533,6 +4539,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                 return;
             }
 
+            var favoriteSnapshot = new HashSet<string>(_favoriteSensorIds, StringComparer.Ordinal);
             var sensorItems = PersistentHistorySensors;
             if (refreshCatalog || sensorItems.Count == 0)
             {
@@ -4542,7 +4549,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     .ConfigureAwait(false);
                 sensorItems = catalog
                     .Select(sensor => PersistentHistorySensorItemViewModel.From(sensor, aliases, IsEnglishLanguage))
-                    .OrderByDescending(sensor => _favoriteSensorIds.Contains(sensor.Id))
+                    .OrderByDescending(sensor => favoriteSnapshot.Contains(sensor.Id))
                     .ThenBy(static sensor => sensor.DeviceName, StringComparer.OrdinalIgnoreCase)
                     .ThenBy(static sensor => sensor.DisplayName, StringComparer.OrdinalIgnoreCase)
                     .ToArray();
@@ -4554,7 +4561,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
                     string.Equals(sensor.Id, previousId, StringComparison.Ordinal)) ??
                 sensorItems.FirstOrDefault(sensor =>
                     string.Equals(sensor.Id, CpuUtilizationSensorId, StringComparison.Ordinal)) ??
-                sensorItems.FirstOrDefault(sensor => _favoriteSensorIds.Contains(sensor.Id)) ??
+                sensorItems.FirstOrDefault(sensor => favoriteSnapshot.Contains(sensor.Id)) ??
                 sensorItems.FirstOrDefault();
             if (selected is null)
             {
@@ -4985,7 +4992,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     private bool IsCurrentReading(string sensorId) =>
-        _readingQualities.TryGetValue(sensorId, out var quality) &&
+        Volatile.Read(ref _readingQualities).TryGetValue(sensorId, out var quality) &&
         quality is SensorQuality.Good or SensorQuality.Estimated;
 
     private string PreferredSensorId(
@@ -5513,7 +5520,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             return [];
         }
 
-        var end = _historySamples.Last().CapturedAt;
+        var end = (_lastHistorySample ?? _historySamples.Last()).CapturedAt;
         return _historySamples.SkipWhile(sample => end - sample.CapturedAt > LiveLoadWindow);
     }
 
@@ -6198,7 +6205,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         var first = _historySamples.Peek().CapturedAt;
-        var last = _historySamples.Last().CapturedAt;
+        var last = (_lastHistorySample ?? _historySamples.Last()).CapturedAt;
         var seconds = Math.Max(0, (int)Math.Round((last - first).TotalSeconds));
         return $"{seconds / 60:00}:{seconds % 60:00} IN MEMORY / MAX {HistoryMaximumClockText}";
     }

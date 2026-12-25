@@ -218,11 +218,11 @@ public sealed class EnvironmentReadinessService : IEnvironmentReadinessService
             var devFallback = Path.GetFullPath(Path.Combine(
                 _baseDirectory,
                 "..", "..", "..", "..", "..",
-                "HardwareDashboard.Overlay", "bin", "Debug", "net10.0-windows10.0.17763.0", exeName));
+                "HardwareDashboard.Overlay", "bin", "Debug", "net10.0-windows", exeName));
             var releaseFallback = Path.GetFullPath(Path.Combine(
                 _baseDirectory,
                 "..", "..", "..", "..", "..",
-                "HardwareDashboard.Overlay", "bin", "Release", "net10.0-windows10.0.17763.0", exeName));
+                "HardwareDashboard.Overlay", "bin", "Release", "net10.0-windows", exeName));
             if (File.Exists(releaseFallback))
             {
                 resolvedPath = releaseFallback;

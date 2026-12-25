@@ -14,7 +14,6 @@ internal static class Program
         .UsePlatformDetect()
         // The HUD uses WS_EX_LAYERED for click-through; avoid a GPU-only composition surface.
         .With(new Win32PlatformOptions { RenderingMode = [Win32RenderingMode.Software] })
-        .WithInterFont()
         .With(TypographyConfiguration.CreateFontOptions())
         .LogToTrace();
 }

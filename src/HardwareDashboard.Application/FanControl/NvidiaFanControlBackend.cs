@@ -20,6 +20,7 @@ public sealed class NvidiaFanControlBackend : IFanControlBackend
     private readonly ReadThermal _thermal;
     private readonly List<(nint Handle, uint Bus, string Name)> _devices = [];
     private readonly Dictionary<string, (nint Handle, uint Cooler)> _channels = [];
+    private readonly HashSet<string> _manual = [];
 
     public NvidiaFanControlBackend()
     {
@@ -106,8 +107,13 @@ public sealed class NvidiaFanControlBackend : IFanControlBackend
     {
         if (!double.IsFinite(duty) || duty is < 40 or > 100) throw new ArgumentOutOfRangeException(nameof(duty));
         Write(channelId, (int)Math.Round(duty), 1);
+        _manual.Add(channelId);
     }
-    public void Restore(string channelId) => Write(channelId, 0, 0);
+    public void Restore(string channelId)
+    {
+        Write(channelId, 0, 0);
+        _manual.Remove(channelId);
+    }
     private void Write(string id, int level, int mode)
     {
         if (!_channels.TryGetValue(id, out var channel)) throw new InvalidOperationException("通道已变化，请重新检测。");
@@ -129,14 +135,24 @@ public sealed class NvidiaFanControlBackend : IFanControlBackend
     {
         if (status != 0) throw new IOException($"NVAPI {action}失败（{status}）。");
     }
-    public void Dispose() => NativeLibrary.Free(_library);
+    private int _disposed;
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        foreach (var id in _manual.ToArray())
+        {
+            try { Restore(id); } catch { }
+        }
+        if (_library != 0) NativeLibrary.Free(_library);
+    }
     private sealed class Buffer : IDisposable
     {
         public nint Pointer { get; }
-        public Buffer(int size)
+        public unsafe Buffer(int size)
         {
             Pointer = Marshal.AllocHGlobal(size);
-            Marshal.Copy(new byte[size], 0, Pointer, size);
+            new Span<byte>((void*)Pointer, size).Clear();
             Set(0, size | (1 << 16));
         }
         public int Get(int offset) => Marshal.ReadInt32(Pointer, offset);

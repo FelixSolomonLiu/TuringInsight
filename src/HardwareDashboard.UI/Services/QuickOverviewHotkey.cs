@@ -9,72 +9,61 @@ namespace HardwareDashboard.UI.Services;
 internal sealed class QuickOverviewHotkey : IDisposable
 {
 #if WINDOWS
-    private readonly HotkeyWindow _window;
+    private const int HotkeyId = 0x5411;
+    private const uint WmHotkey = 0x0312;
+    private const uint ModControl = 0x0002;
+    private const uint ModShift = 0x0004;
+    private const uint ModAlt = 0x0001;
+    private const uint ModNoRepeat = 0x4000;
+    private const uint VirtualKeySpace = 0x20;
+
+    private readonly Win32MessageWindow _window;
+    private readonly Action _toggle;
 
     public QuickOverviewHotkey(string shortcut, Action toggle)
     {
-        _window = new HotkeyWindow(shortcut, toggle);
-        IsRegistered = _window.IsRegistered;
+        _toggle = toggle;
+        _window = new Win32MessageWindow("Hotkey", OnWindowMessage);
+        var modifier = shortcut == "CtrlAltSpace" ? ModAlt : ModShift;
+        var registered = false;
+        _window.InvokeSync(() =>
+        {
+            registered = RegisterHotKey(_window.Handle, HotkeyId,
+                ModControl | modifier | ModNoRepeat, VirtualKeySpace);
+        });
+        IsRegistered = registered;
     }
 
     public bool IsRegistered { get; }
 
-    public void Dispose() => _window.Dispose();
-
-    private sealed class HotkeyWindow : System.Windows.Forms.NativeWindow, IDisposable
+    public void Dispose()
     {
-        private const int HotkeyId = 0x5411;
-        private const int WmHotkey = 0x0312;
-        private const uint ModControl = 0x0002;
-        private const uint ModShift = 0x0004;
-        private const uint ModAlt = 0x0001;
-        private const uint ModNoRepeat = 0x4000;
-        private const uint VirtualKeySpace = 0x20;
-        private readonly Action _toggle;
-
-        public HotkeyWindow(string shortcut, Action toggle)
+        if (IsRegistered)
         {
-            _toggle = toggle;
-            CreateHandle(new System.Windows.Forms.CreateParams
-            {
-                Caption = "TuringInsight Quick Overview Hotkey",
-            });
-            var modifier = shortcut == "CtrlAltSpace" ? ModAlt : ModShift;
-            IsRegistered = RegisterHotKey(Handle, HotkeyId,
-                ModControl | modifier | ModNoRepeat, VirtualKeySpace);
+            _window.InvokeSync(() => UnregisterHotKey(_window.Handle, HotkeyId));
         }
 
-        public bool IsRegistered { get; }
-
-        protected override void WndProc(ref System.Windows.Forms.Message message)
-        {
-            if (message.Msg == WmHotkey && message.WParam == (nint)HotkeyId)
-            {
-                _toggle();
-                return;
-            }
-
-            base.WndProc(ref message);
-        }
-
-        public void Dispose()
-        {
-            if (IsRegistered)
-            {
-                UnregisterHotKey(Handle, HotkeyId);
-            }
-
-            DestroyHandle();
-        }
-
-        [DllImport("user32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool RegisterHotKey(nint handle, int id, uint modifiers, uint virtualKey);
-
-        [DllImport("user32.dll", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static extern bool UnregisterHotKey(nint handle, int id);
+        _window.Dispose();
     }
+
+    private (bool Handled, nint Result) OnWindowMessage(nint hwnd, uint msg, nint wparam, nint lparam)
+    {
+        if (msg == WmHotkey && wparam == (nint)HotkeyId)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(_toggle);
+            return (true, 0);
+        }
+
+        return (false, 0);
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RegisterHotKey(nint handle, int id, uint modifiers, uint virtualKey);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool UnregisterHotKey(nint handle, int id);
 #else
     public QuickOverviewHotkey(string shortcut, Action toggle) { }
 

@@ -125,13 +125,45 @@ public sealed record ThermalZoneItemViewModel(
     public bool IsStorage => AccentKey == "storage";
 }
 
-public sealed record OverviewFocusItemViewModel(
-    string Label,
-    string ValueText,
-    string DetailText,
-    bool IsWarning,
-    bool IsCritical)
+public sealed partial class OverviewFocusItemViewModel : ObservableObject
 {
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FocusIconGeometry))]
+    private string _label;
+
+    [ObservableProperty] private string _valueText;
+    [ObservableProperty] private string _detailText;
+    [ObservableProperty] private bool _isWarning;
+    [ObservableProperty] private bool _isCritical;
+
+    public OverviewFocusItemViewModel(
+        string label,
+        string valueText,
+        string detailText,
+        bool isWarning,
+        bool isCritical)
+    {
+        _label = label;
+        _valueText = valueText;
+        _detailText = detailText;
+        _isWarning = isWarning;
+        _isCritical = isCritical;
+    }
+
+    public void Update(
+        string label,
+        string valueText,
+        string detailText,
+        bool isWarning,
+        bool isCritical)
+    {
+        Label = label;
+        ValueText = valueText;
+        DetailText = detailText;
+        IsWarning = isWarning;
+        IsCritical = isCritical;
+    }
+
     public Avalonia.Media.Geometry FocusIconGeometry =>
         Label.Contains("功耗", StringComparison.OrdinalIgnoreCase) || Label.Contains("Power", StringComparison.OrdinalIgnoreCase)
             ? UiIconCatalog.Bolt
@@ -223,7 +255,7 @@ public partial class MainViewModel
     [ObservableProperty] private IReadOnlyList<LiveHardwareHealthItemViewModel> _selectedHardwareLiveHealthItems = Array.Empty<LiveHardwareHealthItemViewModel>();
     [ObservableProperty] private IReadOnlyList<CpuThreadLoadItemViewModel> _cpuCoreLoads = Array.Empty<CpuThreadLoadItemViewModel>();
     [ObservableProperty] private IReadOnlyList<DriveTelemetryItemViewModel> _storageDriveTelemetryItems = Array.Empty<DriveTelemetryItemViewModel>();
-    [ObservableProperty] private IReadOnlyList<OverviewFocusItemViewModel> _overviewDynamicFocusItems = Array.Empty<OverviewFocusItemViewModel>();
+    public System.Collections.ObjectModel.ObservableCollection<OverviewFocusItemViewModel> OverviewDynamicFocusItems { get; } = [];
     [ObservableProperty] private IReadOnlyList<SensorReadingItemViewModel> _recommendedFocusSensors = Array.Empty<SensorReadingItemViewModel>();
     [ObservableProperty] private IList<Point> _storageTemperatureTrendPoints = Array.Empty<Point>();
     [ObservableProperty] private IList<Point> _gpuEngine3DTrendPoints = Array.Empty<Point>();
@@ -1758,19 +1790,19 @@ public partial class MainViewModel
             return "Windows 存储可靠性计数未暴露（已由内置直采补齐 SMART 数据）。";
         }
 
-        var metricsMatch = Regex.Match(raw, @"^(?<ok>\d+)/(?<all>\d+)\s+dashboard\s+metrics", RegexOptions.IgnoreCase);
+        var metricsMatch = MetricsSummaryRegex.Match(raw);
         if (metricsMatch.Success)
         {
             return $"已就绪 {metricsMatch.Groups["ok"].Value}/{metricsMatch.Groups["all"].Value} 项核心看板指标，只读采集中。";
         }
 
-        var driveMatch = Regex.Match(raw, @"(?<ok>\d+)\s+of\s+(?<all>\d+)\s+drive\(s\)", RegexOptions.IgnoreCase);
+        var driveMatch = DriveSummaryRegex.Match(raw);
         if (driveMatch.Success)
         {
             return $"已识别 {driveMatch.Groups["ok"].Value}/{driveMatch.Groups["all"].Value} 块物理磁盘健康与温度信息。";
         }
 
-        var moduleMatch = Regex.Match(raw, @"(?<count>\d+)\s+DIMM", RegexOptions.IgnoreCase);
+        var moduleMatch = DimmSummaryRegex.Match(raw);
         if (moduleMatch.Success)
         {
             return $"已读取 {moduleMatch.Groups["count"].Value} 条物理内存 SMBIOS 速率与规格。";
@@ -2269,11 +2301,15 @@ public partial class MainViewModel
                 accentKey: "storage"));
         }
 
-        LiveThermalZones = zones
+        var orderedZones = zones
             .OrderBy(static z => ThermalSubsystemSortOrder(z.AccentKey))
             .ThenBy(static z => ThermalZoneNaturalOrderKey(z.Title))
             .ThenBy(static z => z.Title, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+        if (LiveThermalZones is null || !LiveThermalZones.SequenceEqual(orderedZones))
+        {
+            LiveThermalZones = orderedZones;
+        }
 
         // Compact honest note for unavailable zones
         var missing = new List<string>();
@@ -2457,13 +2493,17 @@ public partial class MainViewModel
                 IsEnglishLanguage ? "DRIVER DUTY % (RPM N/A)" : "驱动占空比（RPM 未导出）"));
         }
 
-        ThermalFanChannels = channels
+        var orderedChannels = channels
             .OrderBy(static c => c.IsZeroRpm ? 1 : 0)
             .ThenByDescending(static c => c.SensorId.Contains("cpu", StringComparison.OrdinalIgnoreCase))
             .ThenByDescending(static c => c.SensorId.Contains("gpu", StringComparison.OrdinalIgnoreCase))
             .ThenBy(static c => c.Name, StringComparer.OrdinalIgnoreCase)
             .Take(12)
             .ToArray();
+        if (ThermalFanChannels is null || !ThermalFanChannels.SequenceEqual(orderedChannels))
+        {
+            ThermalFanChannels = orderedChannels;
+        }
     }
 
     private void UpdateOverviewDynamicFocus()
@@ -2498,9 +2538,23 @@ public partial class MainViewModel
         if (IsCpuPowerAvailable || IsGpuPowerAvailable)
         {
             var topFan = ThermalFanChannels.FirstOrDefault();
-            var fanDetail = topFan is not null
-                ? $"{(IsEnglishLanguage ? topFan.Name : SensorReadingItemViewModel.LocalizeCommonSensorName(topFan.Name))} {topFan.RpmText}"
-                : Text.Get("ReadOnly");
+            string fanDetail;
+            if (topFan is not null)
+            {
+                fanDetail = $"{(IsEnglishLanguage ? topFan.Name : SensorReadingItemViewModel.LocalizeCommonSensorName(topFan.Name))} {topFan.RpmText}";
+            }
+            else if (IsCurrentReading(_activeCpuFanSensorId))
+            {
+                fanDetail = IsEnglishLanguage ? $"CPU fan {CpuFanRpm:0} RPM" : $"CPU 风扇 {CpuFanRpm:0} RPM";
+            }
+            else if (IsCurrentReading(_activeGpuFanRpmSensorId))
+            {
+                fanDetail = IsEnglishLanguage ? $"GPU fan {GpuFanRpm:0} RPM" : $"GPU 风扇 {GpuFanRpm:0} RPM";
+            }
+            else
+            {
+                fanDetail = Text.Get("ReadOnly");
+            }
             items.Add(new OverviewFocusItemViewModel(
                 Text.Get("OverviewMeasuredPower"),
                 OverviewMeasuredPowerBreakdownText,
@@ -2536,15 +2590,55 @@ public partial class MainViewModel
                 false));
         }
 
-        OverviewDynamicFocusItems = items.Take(4).ToArray();
+        // Update ObservableCollection in-place so Avalonia keeps the 4 ContentPresenter
+        // subtrees alive instead of destroying & recreating them every sampling tick.
+        var targetCount = Math.Min(4, items.Count);
+        for (var i = 0; i < targetCount; i++)
+        {
+            var next = items[i];
+            if (i < OverviewDynamicFocusItems.Count)
+            {
+                OverviewDynamicFocusItems[i].Update(
+                    next.Label,
+                    next.ValueText,
+                    next.DetailText,
+                    next.IsWarning,
+                    next.IsCritical);
+            }
+            else
+            {
+                OverviewDynamicFocusItems.Add(next);
+            }
+        }
+        while (OverviewDynamicFocusItems.Count > targetCount)
+        {
+            OverviewDynamicFocusItems.RemoveAt(OverviewDynamicFocusItems.Count - 1);
+        }
 
-        // Populate smart auto-focus sensors when user hasn't starred favorites yet
-        RecommendedFocusSensors = AllSensorReadings
+        // Populate smart auto-focus sensors when user hasn't starred favorites yet,
+        // replacing the array only when the selected sensor set changes.
+        var nextRecommended = AllSensorReadings
             .Where(static s => s.IsGood && !s.Id.StartsWith("simulated/", StringComparison.Ordinal))
             .OrderByDescending(static s => s.SensorKind == "Temperature" ? 3 : s.SensorKind == "FanSpeed" ? 2 : 1)
             .ThenByDescending(static s => s.Id.Contains("composite", StringComparison.OrdinalIgnoreCase) || s.Id.Contains("core", StringComparison.OrdinalIgnoreCase))
             .Take(3)
             .ToArray();
+        var recommendedChanged = RecommendedFocusSensors is null || nextRecommended.Length != RecommendedFocusSensors.Count;
+        if (!recommendedChanged && RecommendedFocusSensors is not null)
+        {
+            for (var i = 0; i < nextRecommended.Length; i++)
+            {
+                if (!string.Equals(nextRecommended[i].Id, RecommendedFocusSensors[i].Id, StringComparison.Ordinal))
+                {
+                    recommendedChanged = true;
+                    break;
+                }
+            }
+        }
+        if (recommendedChanged)
+        {
+            RecommendedFocusSensors = nextRecommended;
+        }
     }
 
     private void UpdatePerformanceWindowStats()
@@ -2869,6 +2963,12 @@ public partial class MainViewModel
         return points;
     }
 
+    private static readonly Regex MetricsSummaryRegex = new(@"^(?<ok>\d+)/(?<all>\d+)\s+dashboard\s+metrics", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex DriveSummaryRegex = new(@"(?<ok>\d+)\s+of\s+(?<all>\d+)\s+drive\(s\)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex DimmSummaryRegex = new(@"(?<count>\d+)\s+DIMM", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex PercentSummaryRegex = new(@"(\d+(?:\.\d+)?)%", RegexOptions.Compiled);
+    private static readonly Regex BaseClockSummaryRegex = new(@"base\s+(\d+)\s*MHz", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     private string ExtractBoostSummary(string? diagnostic)
     {
         if (string.IsNullOrWhiteSpace(diagnostic))
@@ -2876,8 +2976,8 @@ public partial class MainViewModel
             return "--";
         }
 
-        var pctMatch = Regex.Match(diagnostic, @"(\d+(?:\.\d+)?)%");
-        var baseMatch = Regex.Match(diagnostic, @"base\s+(\d+)\s*MHz", RegexOptions.IgnoreCase);
+        var pctMatch = PercentSummaryRegex.Match(diagnostic);
+        var baseMatch = BaseClockSummaryRegex.Match(diagnostic);
         if (pctMatch.Success && baseMatch.Success)
         {
             return IsEnglishLanguage

@@ -19,6 +19,7 @@ public sealed class SystemThermalProfileBackend : IFanControlBackend
     private readonly string _linuxProfilePath;
     private readonly string _linuxChoicesPath;
     private readonly Func<string, (int ExitCode, string Output)> _runCommand;
+    private readonly bool _usesDefaultRunner;
     private string? _originalLinuxProfile;
     private string? _originalWindowsGuid;
     private bool _owned;
@@ -32,6 +33,7 @@ public sealed class SystemThermalProfileBackend : IFanControlBackend
         _linuxProfilePath = Path.Combine(root, "firmware", "acpi", "platform_profile");
         _linuxChoicesPath = Path.Combine(root, "firmware", "acpi", "platform_profile_choices");
         _runCommand = commandRunner ?? RunPowerCfg;
+        _usesDefaultRunner = commandRunner is null;
     }
 
     public string Diagnostic { get; private set; } = string.Empty;
@@ -195,8 +197,28 @@ public sealed class SystemThermalProfileBackend : IFanControlBackend
                 if (code == 0) _originalWindowsGuid = ExtractGuid(output);
             }
 
+            var nativeMode = mode switch
+            {
+                "Quiet" => Native.TiNativeConstants.PowerQuiet,
+                "Performance" => Native.TiNativeConstants.PowerPerformance,
+                _ => Native.TiNativeConstants.PowerBalanced,
+            };
+            var isStandardGuid =
+                string.Equals(guid, "a1841308-3541-4fab-bc81-f71556f20b4a", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(guid, "381b4222-f694-41f0-9685-ff5bb260df2e", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(guid, "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", StringComparison.OrdinalIgnoreCase);
+            if (isStandardGuid && _usesDefaultRunner && Native.TuringNativeInterop.TrySetPowerSchemeMode(nativeMode))
+            {
+                _owned = true;
+                return;
+            }
+
             var (setCode, _) = _runCommand($"/setactive {guid}");
-            if (setCode != 0) throw new IOException($"切换系统电源方案失败（powercfg 退出码 {setCode}）。");
+            if (setCode != 0)
+            {
+                if (!isStandardGuid || !Native.TuringNativeInterop.TrySetPowerSchemeMode(nativeMode))
+                    throw new IOException($"切换系统电源方案失败（powercfg 退出码 {setCode}）。");
+            }
             _owned = true;
             return;
         }
@@ -302,8 +324,15 @@ public sealed class SystemThermalProfileBackend : IFanControlBackend
                 RedirectStandardError = true,
             });
             if (proc is null) return (-1, string.Empty);
-            var stdout = proc.StandardOutput.ReadToEnd();
-            proc.WaitForExit(3_000);
+            var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+            var stderrTask = proc.StandardError.ReadToEndAsync();
+            if (!proc.WaitForExit(3_000))
+            {
+                try { proc.Kill(true); } catch { }
+                return (-1, string.Empty);
+            }
+            _ = stderrTask.GetAwaiter().GetResult();
+            var stdout = stdoutTask.GetAwaiter().GetResult();
             return (proc.ExitCode, stdout);
         }
         catch

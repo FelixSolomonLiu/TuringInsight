@@ -140,7 +140,7 @@ public partial class MainViewModel
     public double HudPreviewDesignHeight => SelectedGameHudLayout switch
     {
         "Vertical" => 132,
-        "Diagnostic" => 196,
+        "Diagnostic" => 174,
         _ => 40,
     };
     public string GameHudEnabledText => GameHudEnabled ? Text.Get("Enabled") : Text.Get("Disabled");

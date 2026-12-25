@@ -53,7 +53,9 @@ public static class SystemResumeMonitor
                 if (_process is not null)
                 {
                     _process.OutputDataReceived += OnOutputLine;
+                    _process.ErrorDataReceived += OnErrorLine;
                     _process.BeginOutputReadLine();
+                    _process.BeginErrorReadLine();
                 }
             }
             catch
@@ -72,6 +74,11 @@ public static class SystemResumeMonitor
             }
         }
 
+        private static void OnErrorLine(object sender, System.Diagnostics.DataReceivedEventArgs e)
+        {
+            // Drain stderr asynchronously so gdbus warnings can never fill the pipe buffer.
+        }
+
         public void Dispose()
         {
             if (_disposed)
@@ -85,6 +92,7 @@ public static class SystemResumeMonitor
                 try
                 {
                     _process.OutputDataReceived -= OnOutputLine;
+                    _process.ErrorDataReceived -= OnErrorLine;
                     if (!_process.HasExited)
                     {
                         _process.Kill(true);
@@ -119,21 +127,35 @@ public static class SystemResumeMonitor
 #if WINDOWS
 internal sealed class WindowsSystemResumeMonitor : ISystemResumeMonitor
 {
+    private const uint WmPowerBroadcast = 0x0218;
+    private const nint PbtApmResumeSuspend = 0x0007;
+    private const nint PbtApmResumeAutomatic = 0x0012;
+
+    private readonly Win32MessageWindow _window;
+    private long _lastResumeTicks;
     private bool _disposed;
 
     public WindowsSystemResumeMonitor()
     {
-        Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        _window = new Win32MessageWindow("Power", OnWindowMessage);
     }
 
     public event EventHandler? Resumed;
 
-    private void OnPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs args)
+    private (bool Handled, nint Result) OnWindowMessage(nint hwnd, uint msg, nint wparam, nint lparam)
     {
-        if (!_disposed && args.Mode == Microsoft.Win32.PowerModes.Resume)
+        if (!_disposed && msg == WmPowerBroadcast &&
+            (wparam == PbtApmResumeSuspend || wparam == PbtApmResumeAutomatic))
         {
-            Resumed?.Invoke(this, EventArgs.Empty);
+            var now = Environment.TickCount64;
+            var prev = Interlocked.Exchange(ref _lastResumeTicks, now);
+            if (prev == 0 || now - prev >= 2_000)
+            {
+                Resumed?.Invoke(this, EventArgs.Empty);
+            }
         }
+
+        return (false, 0);
     }
 
     public void Dispose()
@@ -144,7 +166,7 @@ internal sealed class WindowsSystemResumeMonitor : ISystemResumeMonitor
         }
 
         _disposed = true;
-        Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+        _window.Dispose();
     }
 }
 #endif

@@ -58,13 +58,9 @@ public partial class App : Avalonia.Application
                 _quickOverviewWindow.CollapseForDashboardActivation();
                 _mainWindow?.ShowFromTray();
             };
-            _taskbarOverviewWindow = new TaskbarOverviewWindow(_viewModel);
-            _taskbarOverviewWindow.OpenFullDashboardRequested += (_, _) => _mainWindow?.ShowFromTray();
-            _taskbarOverviewWindow.OpenEdgeOverviewRequested += (_, _) => _quickOverviewWindow?.OpenFromTray();
-            _taskbarOverviewWindow.ExitApplicationRequested += (_, _) => _mainWindow?.RequestExplicitClose();
             _viewModel.QuickOverviewExpandRequested += (_, _) => _quickOverviewWindow?.OpenFromTray();
             RegisterQuickOverviewHotkey();
-            Dispatcher.UIThread.Post(() => _quickOverviewWindow?.Show(), DispatcherPriority.Loaded);
+            Dispatcher.UIThread.Post(() => _quickOverviewWindow?.InitializeOnStartup(), DispatcherPriority.Loaded);
             if (Program.SingleInstanceCoordinator is { } singleInstance)
             {
                 singleInstance.QuickOverviewToggleRequested += OnQuickOverviewToggleRequested;
@@ -111,13 +107,32 @@ public partial class App : Avalonia.Application
         Dispatcher.UIThread.Post(() => _quickOverviewWindow?.OpenFromTray());
 
     private void OnTrayTaskbarOverviewRequested(object? sender, TaskbarOverviewAnchor anchor) =>
-        Dispatcher.UIThread.Post(() => _taskbarOverviewWindow?.ToggleAt(anchor));
+        Dispatcher.UIThread.Post(() => EnsureTaskbarOverviewWindow()?.ToggleAt(anchor));
+
+    private TaskbarOverviewWindow? EnsureTaskbarOverviewWindow()
+    {
+        if (_taskbarOverviewWindow is null && _viewModel is not null)
+        {
+            _taskbarOverviewWindow = new TaskbarOverviewWindow(_viewModel);
+            _taskbarOverviewWindow.OpenFullDashboardRequested += (_, _) => _mainWindow?.ShowFromTray();
+            _taskbarOverviewWindow.OpenEdgeOverviewRequested += (_, _) => _quickOverviewWindow?.OpenFromTray();
+            _taskbarOverviewWindow.ExitApplicationRequested += (_, _) => _mainWindow?.RequestExplicitClose();
+        }
+        return _taskbarOverviewWindow;
+    }
+
+    private string _lastTrayTooltip = string.Empty;
 
     private void OnTrayTooltipTimerTick(object? sender, EventArgs args)
     {
         if (_trayService is not null)
         {
-            _trayService.UpdateTooltip(CreateTrayText().ToolTip);
+            var next = CreateTrayText().ToolTip;
+            if (!string.Equals(next, _lastTrayTooltip, StringComparison.Ordinal))
+            {
+                _lastTrayTooltip = next;
+                _trayService.UpdateTooltip(next);
+            }
         }
     }
 

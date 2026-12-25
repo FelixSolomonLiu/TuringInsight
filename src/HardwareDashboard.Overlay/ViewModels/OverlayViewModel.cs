@@ -164,7 +164,7 @@ public partial class OverlayViewModel : ObservableObject, IDisposable
                 if (!cancellationToken.IsCancellationRequested)
                 {
                     Dispatcher.UIThread.Post(() => _window?.Hide());
-                    await Task.Delay(750, cancellationToken).ConfigureAwait(false);
+                    await Task.Delay(250, cancellationToken).ConfigureAwait(false);
                 }
             }
         }
@@ -372,9 +372,10 @@ public partial class OverlayViewModel : ObservableObject, IDisposable
 
         try
         {
-            return !Process.GetProcessById(_parentProcessId).HasExited;
+            using var parent = Process.GetProcessById(_parentProcessId);
+            return !parent.HasExited;
         }
-        catch (ArgumentException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             return false;
         }

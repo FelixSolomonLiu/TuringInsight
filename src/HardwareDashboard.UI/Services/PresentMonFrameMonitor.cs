@@ -132,9 +132,12 @@ public sealed class PresentMonFrameMonitor : IDisposable
                 return;
             }
 
-            _process = process;
-            _captureCancellation = cancellation;
-            _readerTask = Task.Run(() => ReadAsync(process, cancellation.Token));
+            lock (_gate)
+            {
+                _process = process;
+                _captureCancellation = cancellation;
+                _readerTask = Task.Run(() => ReadAsync(process, cancellation.Token));
+            }
         }
         catch (Exception exception) when (exception is InvalidOperationException
             or System.ComponentModel.Win32Exception)
@@ -148,40 +151,62 @@ public sealed class PresentMonFrameMonitor : IDisposable
         }
     }
 
+    private readonly List<double> _recentScratch = [];
+    private readonly List<double> _allScratch = [];
+
     public PresentMonMetrics GetMetrics(DateTimeOffset now)
     {
         lock (_gate)
         {
             TrimUnsafe(now);
-            var samples = _samples.ToArray();
-            var recent = samples
-                .Where(sample => sample.CapturedAt <= now && now - sample.CapturedAt <= TimeSpan.FromSeconds(1))
-                .Select(static sample => sample.FrameTimeMilliseconds)
-                .Where(static value => value > 0.05 && value < 1000)
-                .ToArray();
-            var all = samples
-                .Select(static sample => sample.FrameTimeMilliseconds)
-                .Where(static value => value > 0.05 && value < 1000)
-                .ToArray();
-            double? fps = recent.Length == 0 ? null : 1000d / recent.Average();
-            double? frameTime = recent.Length == 0 ? null : recent.Average();
+            _recentScratch.Clear();
+            _allScratch.Clear();
+            double recentSum = 0d;
+            DateTimeOffset? firstAt = null;
+            DateTimeOffset? lastAt = null;
+            var count = _samples.Count;
+            var oneSecAgo = now - TimeSpan.FromSeconds(1);
+            foreach (var sample in _samples)
+            {
+                firstAt ??= sample.CapturedAt;
+                lastAt = sample.CapturedAt;
+                var ft = sample.FrameTimeMilliseconds;
+                if (ft is > 0.05 and < 1000)
+                {
+                    _allScratch.Add(ft);
+                    if (sample.CapturedAt <= now && sample.CapturedAt >= oneSecAgo)
+                    {
+                        _recentScratch.Add(ft);
+                        recentSum += ft;
+                    }
+                }
+            }
+
+            var recentCount = _recentScratch.Count;
+            var allCount = _allScratch.Count;
+            double? frameTime = recentCount == 0 ? null : recentSum / recentCount;
+            double? fps = frameTime is > 0 ? 1000d / frameTime.Value : null;
             double? onePercentLow = null;
             double? pointOnePercentLow = null;
             double? p99FrameTime = null;
-            if (recent.Length > 0 && all.Length >= 30)
+            if (recentCount > 0 && allCount >= 30)
             {
-                Array.Sort(all);
-                var worstCount = Math.Max(1, (int)Math.Ceiling(all.Length * 0.01));
-                var worstAverage = all.Skip(all.Length - worstCount).Average();
+                _allScratch.Sort();
+                var worstCount = Math.Max(1, (int)Math.Ceiling(allCount * 0.01));
+                double worstSum = 0d;
+                for (var i = allCount - worstCount; i < allCount; i++) worstSum += _allScratch[i];
+                var worstAverage = worstSum / worstCount;
                 onePercentLow = worstAverage > 0 ? 1000d / worstAverage : null;
 
-                var p99Index = Math.Clamp((int)Math.Floor((all.Length - 1) * 0.99), 0, all.Length - 1);
-                p99FrameTime = all[p99Index];
+                var p99Index = Math.Clamp((int)Math.Floor((allCount - 1) * 0.99), 0, allCount - 1);
+                p99FrameTime = _allScratch[p99Index];
 
-                if (all.Length >= 100)
+                if (allCount >= 100)
                 {
-                    var worstPointOneCount = Math.Max(1, (int)Math.Ceiling(all.Length * 0.001));
-                    var worstPointOneAverage = all.Skip(all.Length - worstPointOneCount).Average();
+                    var worstPointOneCount = Math.Max(1, (int)Math.Ceiling(allCount * 0.001));
+                    double worstP1Sum = 0d;
+                    for (var i = allCount - worstPointOneCount; i < allCount; i++) worstP1Sum += _allScratch[i];
+                    var worstPointOneAverage = worstP1Sum / worstPointOneCount;
                     pointOnePercentLow = worstPointOneAverage > 0 ? 1000d / worstPointOneAverage : null;
                 }
             }
@@ -190,10 +215,10 @@ public sealed class PresentMonFrameMonitor : IDisposable
                 fps,
                 onePercentLow,
                 frameTime,
-                samples.FirstOrDefault()?.CapturedAt,
-                samples.LastOrDefault()?.CapturedAt,
-                samples.Length,
-                DescribeCaptureState(_state, samples.Length, recent.Length),
+                firstAt,
+                lastAt,
+                count,
+                DescribeCaptureState(_state, count, recentCount),
                 _diagnostic,
                 pointOnePercentLow,
                 p99FrameTime);
@@ -422,11 +447,15 @@ public sealed class PresentMonFrameMonitor : IDisposable
                 return;
             }
 
-            var output = query.StandardOutput.ReadToEnd();
+            var outTask = query.StandardOutput.ReadToEndAsync();
+            var errTask = query.StandardError.ReadToEndAsync();
             if (!query.WaitForExit(2000) || query.ExitCode != 0)
             {
+                try { if (!query.HasExited) query.Kill(true); } catch { }
                 return;
             }
+            _ = errTask.GetAwaiter().GetResult();
+            var output = outTask.GetAwaiter().GetResult();
 
             var legacySessions = output
                 .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -470,17 +499,25 @@ public sealed class PresentMonFrameMonitor : IDisposable
             return;
         }
 
-        _ = stop.StandardOutput.ReadToEnd();
-        _ = stop.StandardError.ReadToEnd();
-        _ = stop.WaitForExit(2000);
+        var outTask = stop.StandardOutput.ReadToEndAsync();
+        var errTask = stop.StandardError.ReadToEndAsync();
+        if (!stop.WaitForExit(2000))
+        {
+            try { stop.Kill(true); } catch { }
+            return;
+        }
+        _ = outTask.GetAwaiter().GetResult();
+        _ = errTask.GetAwaiter().GetResult();
     }
+
+    private static readonly string[] FrameTimeColumns = ["MsBetweenDisplayChange", "MsBetweenPresents", "msBetweenPresents"];
 
     internal static bool TryReadFrameTime(
         IReadOnlyDictionary<string, int> columns,
         IReadOnlyList<string> values,
         out double frameTime)
     {
-        foreach (var name in new[] { "MsBetweenDisplayChange", "MsBetweenPresents", "msBetweenPresents" })
+        foreach (var name in FrameTimeColumns)
         {
             if (columns.TryGetValue(name, out var index) && index < values.Count &&
                 double.TryParse(values[index], NumberStyles.Float, CultureInfo.InvariantCulture, out frameTime) &&
@@ -546,5 +583,5 @@ public sealed class PresentMonFrameMonitor : IDisposable
         _readerTask = null;
     }
 
-    private sealed record FrameSample(DateTimeOffset CapturedAt, double FrameTimeMilliseconds);
+    private readonly record struct FrameSample(DateTimeOffset CapturedAt, double FrameTimeMilliseconds);
 }

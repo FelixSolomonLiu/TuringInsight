@@ -177,6 +177,7 @@ internal sealed class WindowsLenovoLegionTelemetryProbe : ILenovoLegionTelemetry
     private const string ClassName = "LENOVO_FAN_METHOD";
     private const string FanGetter = "Fan_GetCurrentFanSpeed";
     private const string TemperatureGetter = "Fan_GetCurrentSensorTemperature";
+    private static int _classNotPresent;
 
     public LenovoLegionTelemetryProbeResult Capture()
     {
@@ -184,6 +185,12 @@ internal sealed class WindowsLenovoLegionTelemetryProbe : ILenovoLegionTelemetry
         {
             return LenovoLegionTelemetryProbeResult.Unavailable(
                 "Lenovo Legion firmware telemetry is available only on Windows.");
+        }
+
+        if (Volatile.Read(ref _classNotPresent) != 0)
+        {
+            return LenovoLegionTelemetryProbeResult.Unavailable(
+                $"{ClassName} is not present on this firmware.");
         }
 
         try
@@ -230,6 +237,14 @@ internal sealed class WindowsLenovoLegionTelemetryProbe : ILenovoLegionTelemetry
         }
         catch (ManagementException exception)
         {
+            if (exception.ErrorCode is ManagementStatus.InvalidClass or ManagementStatus.InvalidNamespace)
+            {
+                // Avoid throwing ManagementException every second on non-Lenovo motherboards.
+                Volatile.Write(ref _classNotPresent, 1);
+                return LenovoLegionTelemetryProbeResult.Unavailable(
+                    $"{ClassName} is not present on this firmware.");
+            }
+
             var detail = exception.ErrorCode == ManagementStatus.AccessDenied
                 ? RuntimeLenovoLegionTelemetryProvider.FirmwareAccessDeniedDiagnostic
                 : $"Lenovo firmware WMI query failed ({exception.ErrorCode}).";

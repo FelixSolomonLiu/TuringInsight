@@ -116,22 +116,39 @@ public sealed class LinuxHwmonFanControlBackend : IFanControlBackend
             throw new IOException($"Unknown Linux PWM channel: {channelId}");
         }
 
+        if (!double.IsFinite(duty))
+        {
+            throw new ArgumentException($"Invalid duty value: {duty}");
+        }
+
         var clampedDuty = Math.Clamp(duty, 0d, 100d);
         var pwmValue = (int)Math.Round(clampedDuty / 100d * 255d);
 
-        if (meta.EnablePath is not null && !_originalEnableMode.ContainsKey(channelId))
-        {
-            var current = LinuxTelemetryFiles.ReadInt64(meta.EnablePath);
-            // Default to 2 (automatic thermal control) if original mode cannot be determined.
-            _originalEnableMode[channelId] = current is >= 0 and <= 5 ? (int)current.Value : 2;
-        }
-
+        var restoreMode = 2;
         if (meta.EnablePath is not null)
         {
+            if (!_originalEnableMode.TryGetValue(channelId, out restoreMode))
+            {
+                var current = LinuxTelemetryFiles.ReadInt64(meta.EnablePath);
+                // Default to 2 (automatic thermal control) if original mode cannot be determined.
+                restoreMode = current is >= 0 and <= 5 ? (int)current.Value : 2;
+                _originalEnableMode[channelId] = restoreMode;
+            }
             File.WriteAllText(meta.EnablePath, "1");
         }
 
-        File.WriteAllText(meta.PwmPath, pwmValue.ToString(CultureInfo.InvariantCulture));
+        try
+        {
+            File.WriteAllText(meta.PwmPath, pwmValue.ToString(CultureInfo.InvariantCulture));
+        }
+        catch
+        {
+            if (meta.EnablePath is not null)
+            {
+                try { File.WriteAllText(meta.EnablePath, restoreMode.ToString(CultureInfo.InvariantCulture)); } catch { }
+            }
+            throw;
+        }
         _ownedDutyPercent[channelId] = clampedDuty;
     }
 

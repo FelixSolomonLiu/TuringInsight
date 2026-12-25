@@ -3,6 +3,8 @@
 **/obj/
 **/TestResults/
 artifacts/
+native/build/
+native/build-linux/
 
 # Local SDK and dependency caches
 work/

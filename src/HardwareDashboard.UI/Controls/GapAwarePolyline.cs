@@ -30,6 +30,23 @@ public sealed class GapAwarePolyline : Control
     public static readonly StyledProperty<PenLineCap> StrokeLineCapProperty =
         AvaloniaProperty.Register<GapAwarePolyline, PenLineCap>(nameof(StrokeLineCap), PenLineCap.Round);
 
+    private DashStyle? _cachedDash;
+    private double[]? _cachedDashValues;
+    private LinearGradientBrush? _cachedFill;
+    private Color _cachedFillColor;
+    private byte _cachedFillTopAlpha;
+    private byte _cachedFillBottomAlpha;
+    private Pen? _cachedPen;
+    private IBrush? _cachedPenStroke;
+    private double _cachedPenThickness;
+    private PenLineCap _cachedPenCap;
+    private IDashStyle? _cachedPenDash;
+    private Pen? _cachedHaloPen;
+    private Color _cachedHaloColor;
+    private double _cachedHaloThickness;
+    private PenLineCap _cachedHaloCap;
+    private IDashStyle? _cachedHaloDash;
+
     static GapAwarePolyline()
     {
         AffectsRender<GapAwarePolyline>(PointsProperty, StrokeProperty, StrokeThicknessProperty, StrokeDashArrayProperty, StrokeLineCapProperty);
@@ -172,34 +189,118 @@ public sealed class GapAwarePolyline : Control
             byte bottomAlpha = ThemeVisualState.CurrentAreaFillTopAlpha > 0
                 ? (byte)2
                 : ThemeVisualState.CurrentIsLight ? (byte)6 : (byte)4;
-            var fill = new LinearGradientBrush
-            {
-                StartPoint = new RelativePoint(0.5, 0, RelativeUnit.Relative),
-                EndPoint = new RelativePoint(0.5, 1, RelativeUnit.Relative),
-                GradientStops = new GradientStops
-                {
-                    new(Color.FromArgb(topAlpha, solid.Color.R, solid.Color.G, solid.Color.B), 0),
-                    new(Color.FromArgb(bottomAlpha, solid.Color.R, solid.Color.G, solid.Color.B), 1),
-                },
-            };
+            var fill = GetOrCreateFillBrush(solid.Color, topAlpha, bottomAlpha);
             context.DrawGeometry(fill, null, areaGeometry);
         }
 
-        IDashStyle? dash = StrokeDashArray is { Count: > 0 } arr ? new DashStyle(arr, 0) : null;
+        IDashStyle? dash = GetOrCreateDashStyle(StrokeDashArray);
         var cap = style == ThemeChartStyle.SteppedLine ? PenLineCap.Flat : StrokeLineCap;
         if (ThemeVisualState.CurrentEnableGlowEffects && !ThemeVisualState.CurrentIsLight && stroke is ISolidColorBrush glowSolid)
         {
-            var haloPen = new Pen(
-                new SolidColorBrush(Color.FromArgb(46, glowSolid.Color.R, glowSolid.Color.G, glowSolid.Color.B)),
-                StrokeThickness + 2.8,
-                dash,
-                cap,
-                PenLineJoin.Round);
+            var haloPen = GetOrCreateHaloPen(glowSolid.Color, StrokeThickness + 2.8, dash, cap);
             context.DrawGeometry(null, haloPen, lineGeometry);
         }
 
-        var pen = new Pen(stroke, StrokeThickness, dash, cap, PenLineJoin.Round);
+        var pen = GetOrCreatePen(stroke, StrokeThickness, dash, cap);
         context.DrawGeometry(null, pen, lineGeometry);
+    }
+
+    private IDashStyle? GetOrCreateDashStyle(AvaloniaList<double>? arr)
+    {
+        if (arr is null || arr.Count == 0)
+        {
+            return null;
+        }
+
+        var count = arr.Count;
+        if (_cachedDash is not null && _cachedDashValues is not null && _cachedDashValues.Length == count)
+        {
+            var match = true;
+            for (var i = 0; i < count; i++)
+            {
+                if (!_cachedDashValues[i].Equals(arr[i]))
+                {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) return _cachedDash;
+        }
+
+        var copy = new double[count];
+        for (var i = 0; i < count; i++) copy[i] = arr[i];
+        _cachedDashValues = copy;
+        _cachedDash = new DashStyle(copy, 0);
+        return _cachedDash;
+    }
+
+    private LinearGradientBrush GetOrCreateFillBrush(Color color, byte topAlpha, byte bottomAlpha)
+    {
+        if (_cachedFill is not null &&
+            _cachedFillColor == color &&
+            _cachedFillTopAlpha == topAlpha &&
+            _cachedFillBottomAlpha == bottomAlpha)
+        {
+            return _cachedFill;
+        }
+
+        _cachedFillColor = color;
+        _cachedFillTopAlpha = topAlpha;
+        _cachedFillBottomAlpha = bottomAlpha;
+        _cachedFill = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(0.5, 0, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(0.5, 1, RelativeUnit.Relative),
+            GradientStops = new GradientStops
+            {
+                new(Color.FromArgb(topAlpha, color.R, color.G, color.B), 0),
+                new(Color.FromArgb(bottomAlpha, color.R, color.G, color.B), 1),
+            },
+        };
+        return _cachedFill;
+    }
+
+    private Pen GetOrCreateHaloPen(Color color, double thickness, IDashStyle? dash, PenLineCap cap)
+    {
+        if (_cachedHaloPen is not null &&
+            _cachedHaloColor == color &&
+            _cachedHaloThickness.Equals(thickness) &&
+            _cachedHaloCap == cap &&
+            ReferenceEquals(_cachedHaloDash, dash))
+        {
+            return _cachedHaloPen;
+        }
+
+        _cachedHaloColor = color;
+        _cachedHaloThickness = thickness;
+        _cachedHaloCap = cap;
+        _cachedHaloDash = dash;
+        _cachedHaloPen = new Pen(
+            new SolidColorBrush(Color.FromArgb(46, color.R, color.G, color.B)),
+            thickness,
+            dash,
+            cap,
+            PenLineJoin.Round);
+        return _cachedHaloPen;
+    }
+
+    private Pen GetOrCreatePen(IBrush stroke, double thickness, IDashStyle? dash, PenLineCap cap)
+    {
+        if (_cachedPen is not null &&
+            ReferenceEquals(_cachedPenStroke, stroke) &&
+            _cachedPenThickness.Equals(thickness) &&
+            _cachedPenCap == cap &&
+            ReferenceEquals(_cachedPenDash, dash))
+        {
+            return _cachedPen;
+        }
+
+        _cachedPenStroke = stroke;
+        _cachedPenThickness = thickness;
+        _cachedPenCap = cap;
+        _cachedPenDash = dash;
+        _cachedPen = new Pen(stroke, thickness, dash, cap, PenLineJoin.Round);
+        return _cachedPen;
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)

@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$ReleaseVersion,
     [string]$Revision,
@@ -45,23 +45,26 @@ foreach ($target in @($payload, $portableZip, $checksumFile)) {
 }
 
 & (Join-Path $PSScriptRoot 'verify-ui-layout.ps1') -Revision $Revision
+& (Join-Path $PSScriptRoot 'build-native.ps1') -Configuration Release -RunTests:$true
 New-Item -ItemType Directory -Path $payload | Out-Null
 
 # A self-contained publish has a different dependency graph from the solution
 # build. Keep its runtime-specific lock files under obj instead of replacing
 # the source lock files used by CI and the AI handoff.
+# Use PublishSingleFile=false so UI, Overlay, and Agent share a single .NET 10
+# runtime directory instead of duplicating the runtime three times.
 $publishLock = '-p:NuGetLockFilePath=obj/packages.win-x64-publish.lock.json'
 
-& $dotnet publish $uiProject -c Release -f net10.0-windows10.0.17763.0 -r win-x64 --self-contained true `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded `
+& $dotnet publish $uiProject -c Release -f net10.0-windows -r win-x64 --self-contained true `
+    -p:PublishSingleFile=false -p:DebugType=embedded `
     $publishLock `
     "-p:Version=$ReleaseVersion" "-p:FileVersion=$fileVersion" "-p:InformationalVersion=$informationalVersion" -o $payload
 if ($LASTEXITCODE -ne 0) {
     throw "UI publish failed with exit code $LASTEXITCODE."
 }
 
-& $dotnet publish $overlayProject -c Release -f net10.0-windows10.0.17763.0 -r win-x64 --self-contained true `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded `
+& $dotnet publish $overlayProject -c Release -f net10.0-windows -r win-x64 --self-contained true `
+    -p:PublishSingleFile=false -p:DebugType=embedded `
     $publishLock `
     "-p:Version=$ReleaseVersion" "-p:FileVersion=$fileVersion" "-p:InformationalVersion=$informationalVersion" -o $payload
 if ($LASTEXITCODE -ne 0) {
@@ -69,18 +72,27 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 & $dotnet publish $agentProject -c Release -r win-x64 --self-contained true `
-    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=embedded `
+    -p:PublishSingleFile=false -p:DebugType=embedded `
     $publishLock `
     "-p:Version=$ReleaseVersion" "-p:FileVersion=$fileVersion" "-p:InformationalVersion=$informationalVersion" -o $payload
 if ($LASTEXITCODE -ne 0) {
     throw "Agent publish failed with exit code $LASTEXITCODE."
 }
 
+$nativeOutDir = Join-Path $repositoryRoot 'native\build\Release'
+foreach ($nativeBinary in @('turing_native.dll', 'turing_fan_guard.exe', 'turing_hud.exe')) {
+    $nativePath = Join-Path $nativeOutDir $nativeBinary
+    if (-not (Test-Path -LiteralPath $nativePath -PathType Leaf)) {
+        throw "Required native binary was not produced: $nativePath"
+    }
+    Copy-Item -LiteralPath $nativePath -Destination (Join-Path $payload $nativeBinary) -Force
+}
+
 # The verifier host and the packaged runtime can differ. Check each self-contained
 # payload's generated runtime configuration, rather than assuming the SDK pin won.
 $runtimeManifest = foreach ($runtime in @(
-    @{ Executable = 'TuringInsight.exe'; Config = 'src\HardwareDashboard.UI\bin\Release\net10.0-windows10.0.17763.0\win-x64\TuringInsight.runtimeconfig.json' },
-    @{ Executable = 'TuringInsight.Overlay.exe'; Config = 'src\HardwareDashboard.Overlay\bin\Release\net10.0-windows10.0.17763.0\win-x64\TuringInsight.Overlay.runtimeconfig.json' },
+    @{ Executable = 'TuringInsight.exe'; Config = 'src\HardwareDashboard.UI\bin\Release\net10.0-windows\win-x64\TuringInsight.runtimeconfig.json' },
+    @{ Executable = 'TuringInsight.Overlay.exe'; Config = 'src\HardwareDashboard.Overlay\bin\Release\net10.0-windows\win-x64\TuringInsight.Overlay.runtimeconfig.json' },
     @{ Executable = 'TuringInsight.Agent.exe'; Config = 'src\HardwareDashboard.Agent\bin\Release\net10.0\win-x64\TuringInsight.Agent.runtimeconfig.json' }
 )) {
     $runtimeOptions = (Get-Content -Raw -LiteralPath (Join-Path $repositoryRoot $runtime.Config) | ConvertFrom-Json).runtimeOptions
@@ -147,7 +159,7 @@ if (Test-Path -LiteralPath $executionStatus -PathType Leaf) {
     Copy-Item -LiteralPath $executionStatus -Destination (Join-Path $payload 'EXECUTION_STATUS.md')
 }
 
-foreach ($requiredFile in @('TuringInsight.exe', 'TuringInsight.Agent.exe', 'TuringInsight.Overlay.exe', 'Tools\PresentMon\PresentMon-2.6.0-x64.exe', 'LICENSES\PresentMon-MIT.txt', 'LICENSES\Lucide-ISC.txt', 'LICENSES\IBM-Plex-OFL-1.1.txt', 'LICENSES\Noto-CJK-OFL-1.1.txt', 'FONT_ASSETS.md', '打开说明.txt')) {
+foreach ($requiredFile in @('TuringInsight.exe', 'TuringInsight.Agent.exe', 'TuringInsight.Overlay.exe', 'turing_native.dll', 'turing_fan_guard.exe', 'turing_hud.exe', 'Tools\PresentMon\PresentMon-2.6.0-x64.exe', 'LICENSES\PresentMon-MIT.txt', 'LICENSES\Lucide-ISC.txt', 'LICENSES\IBM-Plex-OFL-1.1.txt', 'LICENSES\Noto-CJK-OFL-1.1.txt', 'FONT_ASSETS.md', '打开说明.txt')) {
     if (-not (Test-Path -LiteralPath (Join-Path $payload $requiredFile) -PathType Leaf)) {
         throw "Required portable payload file was not produced: $requiredFile"
     }

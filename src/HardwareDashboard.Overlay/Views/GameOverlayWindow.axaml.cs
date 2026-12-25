@@ -12,17 +12,19 @@ namespace HardwareDashboard.Overlay.Views;
 public partial class GameOverlayWindow : Window
 {
     private const int GwlExStyle = -20;
+    private const long WsExTopmost = 0x00000008L;
     private const long WsExTransparent = 0x00000020L;
     private const long WsExLayered = 0x00080000L;
     private const long WsExToolWindow = 0x00000080L;
     private const long WsExNoActivate = 0x08000000L;
+    private static readonly IntPtr HwndTopmost = new(-1);
     private const uint SwpNoSize = 0x0001;
     private const uint SwpNoMove = 0x0002;
-    private const uint SwpNoZOrder = 0x0004;
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpFrameChanged = 0x0020;
 
     private bool _clickThroughMessageHookAttached;
+    private long _lastTopmostAssertTick;
 
     public GameOverlayWindow()
     {
@@ -70,9 +72,9 @@ public partial class GameOverlayWindow : Window
             _ => screenBounds.X + margin,
         };
         var y = screenBounds.Y + margin;
-        Position = new PixelPoint(
-            Math.Clamp(x, screenBounds.X, Math.Max(screenBounds.X, screenBounds.Right - physicalWidth)),
-            Math.Clamp(y, screenBounds.Y, Math.Max(screenBounds.Y, screenBounds.Bottom - physicalHeight)));
+        var targetX = Math.Clamp(x, screenBounds.X, Math.Max(screenBounds.X, screenBounds.Right - physicalWidth));
+        var targetY = Math.Clamp(y, screenBounds.Y, Math.Max(screenBounds.Y, screenBounds.Bottom - physicalHeight));
+        Position = new PixelPoint(targetX, targetY);
 
         if (snapshot.Visible)
         {
@@ -80,11 +82,60 @@ public partial class GameOverlayWindow : Window
             {
                 Show();
                 ApplyClickThroughStyle();
+                PlaceTopmost(targetX, targetY, physicalWidth, physicalHeight);
+            }
+            else
+            {
+                EnsureTopmost();
             }
         }
         else if (IsVisible)
         {
             Hide();
+        }
+    }
+
+    private void PlaceTopmost(int x, int y, int width, int height)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        _ = SetWindowPos(handle, HwndTopmost, x, y, width, height, SwpNoActivate);
+        _lastTopmostAssertTick = Environment.TickCount64;
+    }
+
+    private void EnsureTopmost()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var now = Environment.TickCount64;
+        if (_lastTopmostAssertTick != 0 && now - _lastTopmostAssertTick < 2000)
+        {
+            return;
+        }
+
+        var handle = TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var style = GetWindowLongPtr(handle, GwlExStyle).ToInt64();
+        if ((style & WsExTopmost) == 0 || now - _lastTopmostAssertTick >= 2000)
+        {
+            _ = SetWindowPos(handle, HwndTopmost, 0, 0, 0, 0, SwpNoSize | SwpNoMove | SwpNoActivate);
+            _lastTopmostAssertTick = now;
         }
     }
 
@@ -111,15 +162,16 @@ public partial class GameOverlayWindow : Window
         _ = SetWindowLongPtr(
             handle,
             GwlExStyle,
-            new IntPtr(style | WsExLayered | WsExTransparent | WsExToolWindow | WsExNoActivate));
+            new IntPtr(style | WsExTopmost | WsExLayered | WsExTransparent | WsExToolWindow | WsExNoActivate));
         _ = SetWindowPos(
             handle,
-            IntPtr.Zero,
+            HwndTopmost,
             0,
             0,
             0,
             0,
-            SwpNoSize | SwpNoMove | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
+            SwpNoSize | SwpNoMove | SwpNoActivate | SwpFrameChanged);
+        _lastTopmostAssertTick = Environment.TickCount64;
     }
 
     private void ApplyX11InputPassthrough()

@@ -36,7 +36,13 @@ internal static class FanControlHost
             var pending = Console.In.ReadLineAsync();
             while (true)
             {
-                var completed = await Task.WhenAny(pending, Task.Delay(1000));
+                using var delayCts = new CancellationTokenSource();
+                var delayTask = Task.Delay(1000, delayCts.Token);
+                var completed = await Task.WhenAny(pending, delayTask);
+                if (completed == pending)
+                {
+                    delayCts.Cancel();
+                }
                 session.Tick();
                 if (completed != pending) continue;
                 var line = await pending;
@@ -88,9 +94,10 @@ internal static class FanControlHost
         try
         {
             using var backend = new CombinedFanControlBackend();
-            var channel = backend.Read().Single(c => c.Id == channelId);
+            var channel = backend.Read().FirstOrDefault(c => c.Id == channelId);
+            if (channel is null) { Console.WriteLine("MISSING"); return 4; }
             var isProfile = channel.EffectiveTier == FanControlTier.ThermalProfile;
-            if (!isProfile && Process.GetProcesses().Any(p => p.ProcessName is "FanControl" or "MSIAfterburner" or "SIV"))
+            if (!isProfile && HasConflictingFanController())
             { Console.WriteLine("BUSY"); return 3; }
             if (!channel.HasWriteInterface || (!isProfile && channel.Mode != "Automatic")) return 4;
             using var parent = Process.GetProcessById(owner);
@@ -104,7 +111,7 @@ internal static class FanControlHost
                 {
                     backend.Read();
                     backend.Restore(channelId);
-                    if (isProfile || backend.Read().Single(c => c.Id == channelId).Mode == "Automatic") return 0;
+                    if (isProfile || backend.Read().FirstOrDefault(c => c.Id == channelId)?.Mode == "Automatic") return 0;
                 }
                 catch (IOException) { }
                 Thread.Sleep(500);
@@ -113,29 +120,139 @@ internal static class FanControlHost
         }
         finally { lease.ReleaseMutex(); }
     }
+    private static bool HasConflictingFanController()
+    {
+        var processes = Process.GetProcesses();
+        try
+        {
+            foreach (var proc in processes)
+            {
+                if (proc.ProcessName is "FanControl" or "MSIAfterburner" or "SIV")
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        finally
+        {
+            foreach (var proc in processes)
+            {
+                proc.Dispose();
+            }
+        }
+    }
     private sealed class Guardian : IDisposable
     {
         private readonly Process _process;
+        private static bool SupportsNativeGuard(string channelId)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                return channelId.StartsWith("nvapi/", StringComparison.Ordinal);
+            }
+
+            if (OperatingSystem.IsLinux())
+            {
+                var parts = channelId.Split('/');
+                return parts.Length == 3 &&
+                    parts[0] == "linux-hwmon" &&
+                    parts[1].StartsWith("hwmon", StringComparison.Ordinal) &&
+                    parts[1].Length > 5 &&
+                    parts[1].AsSpan(5).IndexOfAnyExceptInRange('0', '9') < 0 &&
+                    parts[2].StartsWith("pwm", StringComparison.Ordinal) &&
+                    parts[2].Length > 3 &&
+                    parts[2].AsSpan(3).IndexOfAnyExceptInRange('0', '9') < 0;
+            }
+
+            return false;
+        }
+
         public Guardian(string id)
         {
-            var start = new ProcessStartInfo(Environment.ProcessPath!)
+            var nativeName = OperatingSystem.IsWindows() ? "turing_fan_guard.exe" : "turing_fan_guard";
+            var nativePath = Path.Combine(AppContext.BaseDirectory, nativeName);
+            ProcessStartInfo start;
+            if (SupportsNativeGuard(id) && File.Exists(nativePath))
             {
-                UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
-                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-            };
-            start.ArgumentList.Add("--fan-watchdog");
-            start.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            start.ArgumentList.Add(id);
+                start = new ProcessStartInfo(nativePath)
+                {
+                    UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
+                    RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                };
+                start.ArgumentList.Add("--owner");
+                start.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                start.ArgumentList.Add("--channel");
+                start.ArgumentList.Add(id);
+            }
+            else
+            {
+                start = new ProcessStartInfo(Environment.ProcessPath!)
+                {
+                    UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
+                    RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                };
+                start.ArgumentList.Add("--fan-watchdog");
+                start.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                start.ArgumentList.Add(id);
+            }
             _process = Process.Start(start) ?? throw new IOException("无法启动独立风扇监护进程。");
-            if (_process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult() != "READY")
+            var ready = false;
+            try
+            {
+                ready = _process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult() == "READY";
+            }
+            catch
+            {
+                KillAndDispose(_process);
+                throw;
+            }
+            if (!ready)
+            {
+                KillAndDispose(_process);
                 throw new IOException("另一个控制会话正在运行，或独立监护未就绪。");
+            }
         }
+
+        private static void KillAndDispose(Process process)
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+            {
+            }
+            finally
+            {
+                process.Dispose();
+            }
+        }
+
         public void Dispose()
         {
-            _process.StandardInput.WriteLine("RESTORED");
-            _process.StandardInput.Flush();
-            _process.WaitForExit(3000);
-            _process.Dispose();
+            try
+            {
+                if (!_process.HasExited)
+                {
+                    _process.StandardInput.WriteLine("RESTORED");
+                    _process.StandardInput.Flush();
+                    if (!_process.WaitForExit(3000))
+                    {
+                        _process.Kill(entireProcessTree: true);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException)
+            {
+            }
+            finally
+            {
+                _process.Dispose();
+            }
         }
     }
 }

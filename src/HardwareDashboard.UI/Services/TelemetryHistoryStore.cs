@@ -217,12 +217,17 @@ public sealed class TelemetryHistoryStore
 
             await using var connection = CreateConnection();
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using (var pragma = connection.CreateCommand())
+            {
+                pragma.CommandText = "PRAGMA busy_timeout=3000;";
+                await pragma.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
             await using var transaction = (SqliteTransaction)await connection
                 .BeginTransactionAsync(cancellationToken)
                 .ConfigureAwait(false);
-            foreach (var row in rows)
+            var capturedMs = snapshot.CapturedAt.ToUnixTimeMilliseconds();
+            await using (var command = connection.CreateCommand())
             {
-                await using var command = connection.CreateCommand();
                 command.Transaction = transaction;
                 command.CommandText =
                     """
@@ -231,21 +236,38 @@ public sealed class TelemetryHistoryStore
                     VALUES
                         ($captured, $sensor, $value, $quality, $unit, $sensorName, $deviceName);
                     """;
-                command.Parameters.AddWithValue("$captured", snapshot.CapturedAt.ToUnixTimeMilliseconds());
-                command.Parameters.AddWithValue("$sensor", row.Sensor.Id);
-                command.Parameters.AddWithValue("$value", row.Reading.Value!.Value);
-                command.Parameters.AddWithValue("$quality", (int)row.Reading.Quality);
-                command.Parameters.AddWithValue("$unit", (int)row.Sensor.Unit);
-                command.Parameters.AddWithValue("$sensorName", row.Sensor.Name);
-                command.Parameters.AddWithValue("$deviceName", row.Device.Name);
-                await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                var pCaptured = command.Parameters.Add("$captured", SqliteType.Integer);
+                var pSensor = command.Parameters.Add("$sensor", SqliteType.Text);
+                var pValue = command.Parameters.Add("$value", SqliteType.Real);
+                var pQuality = command.Parameters.Add("$quality", SqliteType.Integer);
+                var pUnit = command.Parameters.Add("$unit", SqliteType.Integer);
+                var pSensorName = command.Parameters.Add("$sensorName", SqliteType.Text);
+                var pDeviceName = command.Parameters.Add("$deviceName", SqliteType.Text);
+                command.Prepare();
+                pCaptured.Value = capturedMs;
+                foreach (var row in rows)
+                {
+                    pSensor.Value = row.Sensor.Id;
+                    pValue.Value = row.Reading.Value!.Value;
+                    pQuality.Value = (int)row.Reading.Quality;
+                    pUnit.Value = (int)row.Sensor.Unit;
+                    pSensorName.Value = row.Sensor.Name;
+                    pDeviceName.Value = row.Device.Name;
+                    await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
             }
 
             await AppendHourlyRollupsAsync(connection, transaction, rows, snapshot.CapturedAt, cancellationToken)
                 .ConfigureAwait(false);
 
-            await PruneAsync(connection, transaction, snapshot.CapturedAt, cancellationToken)
-                .ConfigureAwait(false);
+            if (_lastPruneAt == DateTimeOffset.MinValue ||
+                snapshot.CapturedAt - _lastPruneAt >= TimeSpan.FromMinutes(2) ||
+                snapshot.CapturedAt < _lastPruneAt)
+            {
+                await PruneAsync(connection, transaction, snapshot.CapturedAt, cancellationToken)
+                    .ConfigureAwait(false);
+                _lastPruneAt = snapshot.CapturedAt;
+            }
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             _lastPersistedAt = snapshot.CapturedAt;
             return new TelemetryHistoryWriteResult(true, rows.Length);
@@ -899,6 +921,8 @@ public sealed class TelemetryHistoryStore
         }
     }
 
+    private DateTimeOffset _lastPruneAt = DateTimeOffset.MinValue;
+
     private SqliteConnection CreateConnection(bool readOnly = false)
     {
         var builder = new SqliteConnectionStringBuilder
@@ -907,6 +931,7 @@ public sealed class TelemetryHistoryStore
             Mode = readOnly ? SqliteOpenMode.ReadOnly : SqliteOpenMode.ReadWriteCreate,
             Cache = SqliteCacheMode.Private,
             Pooling = false,
+            DefaultTimeout = 3,
         };
         return new SqliteConnection(builder.ToString());
     }

@@ -174,7 +174,15 @@ public partial class MainViewModel
         }
         finally
         {
-            IsEnvironmentScanBusy = false;
+            if (Avalonia.Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime ||
+                Dispatcher.UIThread.CheckAccess())
+            {
+                IsEnvironmentScanBusy = false;
+            }
+            else
+            {
+                Dispatcher.UIThread.Post(() => IsEnvironmentScanBusy = false);
+            }
             lock (EnvironmentScanSync)
             {
                 _activeEnvironmentScanTask = null;

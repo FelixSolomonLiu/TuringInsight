@@ -18,20 +18,29 @@ public sealed class GameOverlayCoordinator : IDisposable
     private static readonly TimeSpan ForegroundPollInterval = TimeSpan.FromMilliseconds(750);
     private static readonly TimeSpan GameConfirmationDelay = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan FocusLossGrace = TimeSpan.FromSeconds(1.5);
+    private static readonly TimeSpan SameProcessFrameGrace = TimeSpan.FromSeconds(2.5);
+    private static readonly TimeSpan OffProcessStopGrace = TimeSpan.FromMilliseconds(750);
+    private static readonly TimeSpan IdleHiddenStopGrace = TimeSpan.FromSeconds(10);
     private readonly MainViewModel _viewModel;
     private readonly PresentMonFrameMonitor _frameMonitor = new();
     private readonly GameSessionTracker _gameSessions = new();
     private readonly CancellationTokenSource _cancellation = new();
     private readonly string _pipeName = $"TuringInsight.Overlay.v1.{Environment.ProcessId}";
+    private readonly object _stateLock = new();
     private readonly Task _runtimeTask;
     private readonly Task _pipeTask;
     private volatile GameOverlaySnapshot? _latestSnapshot;
     private Process? _overlayProcess;
+    private DateTimeOffset _nextOverlayLaunchAt = DateTimeOffset.MinValue;
+    private int _overlayBackoffSeconds;
+    private string _lastPublishedKey = string.Empty;
     private ForegroundApplication? _foreground;
     private ForegroundApplication? _lastConnectedApplication;
     private DateTimeOffset _lastForegroundPoll = DateTimeOffset.MinValue;
     private DateTimeOffset _lastConnectedAt = DateTimeOffset.MinValue;
-    private DateTimeOffset _previewUntil = DateTimeOffset.MinValue;
+    private DateTimeOffset _hiddenSince = DateTimeOffset.MinValue;
+    private long _snapshotVersion;
+    private long _previewUntilTicks;
     private bool _manualHidden;
     private bool _previousManualEnabled;
     private int _autoSuppressedProcessId;
@@ -51,32 +60,43 @@ public sealed class GameOverlayCoordinator : IDisposable
 
     private void OnPreviewRequested(object? sender, EventArgs args)
     {
-        _previewUntil = DateTimeOffset.UtcNow.AddSeconds(8);
-        _manualHidden = false;
+        lock (_stateLock)
+        {
+            _previewUntilTicks = DateTimeOffset.UtcNow.AddSeconds(8).UtcTicks;
+            _manualHidden = false;
+        }
     }
 
     private void OnVisibilityRequested(object? sender, GameHudVisibilityRequestEventArgs args)
     {
-        if (args.Visible)
+        lock (_stateLock)
         {
-            _manualHidden = false;
-            _autoSuppressedProcessId = 0;
-        }
-        else
-        {
-            _manualHidden = false;
-            _autoSuppressedProcessId = _lastConnectedApplication?.ProcessId ?? 0;
+            if (args.Visible)
+            {
+                _manualHidden = false;
+                _autoSuppressedProcessId = 0;
+            }
+            else
+            {
+                _previewUntilTicks = 0;
+                _manualHidden = false;
+                _autoSuppressedProcessId = _lastConnectedApplication?.ProcessId ?? _foreground?.ProcessId ?? 0;
+            }
         }
     }
 
     private async Task RunRuntimeAsync(CancellationToken cancellationToken)
     {
-        try
+        while (!cancellationToken.IsCancellationRequested)
         {
-            while (!cancellationToken.IsCancellationRequested)
+            try
             {
                 var now = DateTimeOffset.UtcNow;
-                var preview = now < _previewUntil;
+                bool preview;
+                lock (_stateLock)
+                {
+                    preview = now.UtcTicks < _previewUntilTicks;
+                }
                 var manualEnabled = _viewModel.GameHudEnabled;
                 var autoEnabled = _viewModel.GameHudAutoStartWithGame;
                 var monitoringEnabled = manualEnabled || autoEnabled;
@@ -97,8 +117,10 @@ public sealed class GameOverlayCoordinator : IDisposable
                     _foreground = null;
                     _lastConnectedApplication = null;
                     _lastConnectedAt = DateTimeOffset.MinValue;
+                    _lastConfirmedProcessId = 0;
                     _autoSuppressedProcessId = 0;
-                    _latestSnapshot = CreateSnapshot(
+                    _manualHidden = false;
+                    var offSnapshot = CreateSnapshot(
                         now,
                         "OFF",
                         string.Empty,
@@ -106,13 +128,24 @@ public sealed class GameOverlayCoordinator : IDisposable
                         null,
                         visible: false,
                         target: null);
+                    SetLatestSnapshot(offSnapshot);
+                    PublishToNativeSharedMemory(offSnapshot, visible: false);
                     PublishRuntime("OFF", string.Empty, null, visible: false, now);
-                    await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
+                    if (_hiddenSince == DateTimeOffset.MinValue)
+                    {
+                        _hiddenSince = now;
+                    }
+                    else if (now - _hiddenSince >= OffProcessStopGrace)
+                    {
+                        StopOverlayProcess();
+                    }
+                    await Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
                 if (preview)
                 {
+                    _hiddenSince = DateTimeOffset.MinValue;
                     var previewSnapshot = CreateSnapshot(
                         now,
                         "PREVIEW",
@@ -121,7 +154,8 @@ public sealed class GameOverlayCoordinator : IDisposable
                         null,
                         visible: true,
                         target: null);
-                    _latestSnapshot = previewSnapshot;
+                    SetLatestSnapshot(previewSnapshot);
+                    PublishToNativeSharedMemory(previewSnapshot, visible: true);
                     EnsureOverlayProcess();
                     PublishRuntime("PREVIEW", previewSnapshot.ProcessName, null, visible: true, now);
                     await Task.Delay(LoopInterval, cancellationToken).ConfigureAwait(false);
@@ -200,14 +234,22 @@ public sealed class GameOverlayCoordinator : IDisposable
                     _lastConnectedApplication = _foreground;
                 }
 
-                var withinFocusGrace = now - _lastConnectedAt <= FocusLossGrace;
+                var sameForegroundGame = _foreground is not null &&
+                    _lastConnectedApplication is not null &&
+                    _foreground.ProcessId == _lastConnectedApplication.ProcessId;
+                var graceWindow = sameForegroundGame ? SameProcessFrameGrace : FocusLossGrace;
+                var withinFocusGrace = now - _lastConnectedAt <= graceWindow;
                 var target = confirmed ? _foreground : withinFocusGrace ? _lastConnectedApplication : _foreground;
                 var profile = target is null ? null : _viewModel.GetGameHudProfile(target.ProcessName);
                 var hasConnectedGame = confirmed || withinFocusGrace;
                 var autoSuppressed = target is not null && _autoSuppressedProcessId == target.ProcessId;
-                var manualVisible = manualEnabled && !_manualHidden;
-                var automaticVisible = autoEnabled && hasConnectedGame && !autoSuppressed && !_manualHidden;
-                var visible = (manualVisible || automaticVisible) && profile is not { DisplayEnabled: false };
+                var visible = ShouldShowOverlay(
+                    manualEnabled,
+                    autoEnabled,
+                    _manualHidden,
+                    hasConnectedGame,
+                    autoSuppressed,
+                    profile is not { DisplayEnabled: false });
                 var targetMetrics = target?.ProcessId == _frameMonitor.TargetProcessId ? metrics : null;
                 var state = metrics.State switch
                 {
@@ -216,11 +258,11 @@ public sealed class GameOverlayCoordinator : IDisposable
                     "TRACE_SESSION_CONFLICT" => "TRACE_SESSION_CONFLICT",
                     "CAPTURE_STOPPED" => "CAPTURE_STOPPED",
                     _ when profile is { DisplayEnabled: false } => "MANUAL_HIDDEN",
-                    _ when hasConnectedGame && autoSuppressed && !manualVisible => "MANUAL_HIDDEN",
+                    _ when hasConnectedGame && autoSuppressed && !(manualEnabled && !_manualHidden) => "MANUAL_HIDDEN",
                     _ when hasConnectedGame && targetMetrics?.Fps is > 0 => "CONNECTED",
                     "FRAME_STREAM_STALE" => "FRAME_STREAM_STALE",
                     "WAITING_FOR_FRAMES" => "WAITING_FOR_FRAMES",
-                    _ when manualVisible => "MANUAL",
+                    _ when manualEnabled && !_manualHidden => "MANUAL",
                     _ => "DETECTING",
                 };
                 var processName = target?.ProcessName ?? string.Empty;
@@ -233,18 +275,44 @@ public sealed class GameOverlayCoordinator : IDisposable
                     visible,
                     target,
                     profile?.Appearance);
-                _latestSnapshot = snapshot;
+                SetLatestSnapshot(snapshot);
+                PublishToNativeSharedMemory(snapshot, visible);
                 if (visible)
                 {
+                    _hiddenSince = DateTimeOffset.MinValue;
                     EnsureOverlayProcess();
+                }
+                else
+                {
+                    if (_hiddenSince == DateTimeOffset.MinValue)
+                    {
+                        _hiddenSince = now;
+                    }
+                    else if (now - _hiddenSince >= IdleHiddenStopGrace)
+                    {
+                        StopOverlayProcess();
+                    }
                 }
                 PublishCompletedSession(_gameSessions.Observe(snapshot, confirmed, _foreground?.ProcessId ?? 0));
                 PublishRuntime(state, processName, targetMetrics, visible, now);
                 await Task.Delay(LoopInterval, cancellationToken).ConfigureAwait(false);
             }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception exception)
+            {
+                ApplicationRuntimeLog.Write("GameOverlayCoordinator", exception);
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+            }
         }
     }
 
@@ -264,11 +332,60 @@ public sealed class GameOverlayCoordinator : IDisposable
         {
             // Manual close wins for the current game, but deliberately does not
             // disable the automatic policy for a later game process.
-            _autoSuppressedProcessId = _lastConnectedApplication?.ProcessId ?? 0;
+            _autoSuppressedProcessId = _lastConnectedApplication?.ProcessId ?? _foreground?.ProcessId ?? 0;
             _manualHidden = false;
         }
 
         _previousManualEnabled = manualEnabled;
+    }
+
+    internal static bool ShouldShowOverlay(
+        bool manualEnabled,
+        bool autoEnabled,
+        bool manualHidden,
+        bool hasConnectedGame,
+        bool autoSuppressed,
+        bool profileAllows)
+    {
+        var manualVisible = manualEnabled && !manualHidden;
+        var automaticVisible = autoEnabled && hasConnectedGame && !autoSuppressed && !manualHidden;
+        return (manualVisible || automaticVisible) && profileAllows;
+    }
+
+    private void SetLatestSnapshot(GameOverlaySnapshot snapshot)
+    {
+        _latestSnapshot = snapshot;
+        Interlocked.Increment(ref _snapshotVersion);
+    }
+
+    private void StopOverlayProcess()
+    {
+        var process = _overlayProcess;
+        _overlayProcess = null;
+        _overlayBackoffSeconds = 0;
+        _nextOverlayLaunchAt = DateTimeOffset.MinValue;
+        if (process is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit(1500);
+            }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException
+            or System.ComponentModel.Win32Exception
+            or NotSupportedException)
+        {
+        }
+        finally
+        {
+            process.Dispose();
+        }
     }
 
     internal static bool KeepCaptureDuringForegroundLoss(int captureProcessId, int? confirmedProcessId, TimeSpan elapsed) =>
@@ -295,17 +412,24 @@ public sealed class GameOverlayCoordinator : IDisposable
                 {
                     AutoFlush = true,
                 };
+                long lastSentVersion = -1;
+                var lastSentAt = DateTimeOffset.MinValue;
                 while (!cancellationToken.IsCancellationRequested && pipe.IsConnected)
                 {
                     var snapshot = _latestSnapshot;
-                    if (snapshot is not null)
+                    var version = Volatile.Read(ref _snapshotVersion);
+                    var now = DateTimeOffset.UtcNow;
+                    if (snapshot is not null &&
+                        (version != lastSentVersion || now - lastSentAt >= LoopInterval))
                     {
                         await writer.WriteLineAsync(
                             JsonSerializer.Serialize(snapshot, JsonOptions).AsMemory(),
                             cancellationToken).ConfigureAwait(false);
+                        lastSentVersion = version;
+                        lastSentAt = now;
                     }
 
-                    await Task.Delay(LoopInterval, cancellationToken).ConfigureAwait(false);
+                    await Task.Delay(50, cancellationToken).ConfigureAwait(false);
                 }
             }
             catch (Exception exception) when (exception is IOException
@@ -401,6 +525,12 @@ public sealed class GameOverlayCoordinator : IDisposable
         DateTimeOffset now)
     {
         var displayedState = !visible && state == "CONNECTED" ? "DETECTING" : state;
+        var key = $"{displayedState}|{visible}|{processName}|{(metrics?.Fps is double f ? Math.Round(f, 0) : -1)}|{(metrics?.OnePercentLowFps is double l ? Math.Round(l, 0) : -1)}|{(metrics?.FrameTimeMilliseconds is double ft ? Math.Round(ft, 1) : -1)}";
+        if (string.Equals(key, _lastPublishedKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+        _lastPublishedKey = key;
         Dispatcher.UIThread.Post(() => _viewModel.UpdateGameHudRuntime(
             displayedState,
             processName,
@@ -445,15 +575,92 @@ public sealed class GameOverlayCoordinator : IDisposable
         _hotkeyDown = pressed;
     }
 
-    private void EnsureOverlayProcess()
+    private static ulong _shmSequence;
+
+    private static void PublishToNativeSharedMemory(GameOverlaySnapshot snapshot, bool visible)
     {
-        if (_overlayProcess is { HasExited: false })
+        if (!HardwareDashboard.Application.Native.TuringNativeInterop.IsAvailable)
         {
             return;
         }
 
-        _overlayProcess?.Dispose();
-        _overlayProcess = null;
+        var shm = new HardwareDashboard.Application.Native.TiShmSnapshot
+        {
+            Sequence = Interlocked.Increment(ref _shmSequence),
+            TimestampUtcMs = snapshot.CapturedAt.ToUnixTimeMilliseconds(),
+            Fps = (float)(snapshot.Fps ?? 0d),
+            OnePctLow = (float)(snapshot.OnePercentLowFps ?? 0d),
+            FrameTimeMs = (float)(snapshot.FrameTimeMilliseconds ?? 0d),
+            HudVisible = visible ? 1u : 0u,
+            HudLayout = snapshot.Layout == "Compact" ? 1u : 0u,
+            HudOpacityPct = (uint)Math.Clamp(Math.Round(snapshot.Opacity * 100d), 20d, 100d),
+            HudPosX = -1,
+            HudPosY = -1,
+        };
+        shm.Sys.CpuUsagePct = snapshot.CpuUtilizationPercent ?? double.NaN;
+        shm.Sys.MemUsedBytes = (ulong)Math.Max(0d, snapshot.MemoryUsedBytes ?? 0d);
+        shm.Sys.MemTotalBytes = (ulong)Math.Max(0d, snapshot.MemoryTotalBytes ?? 0d);
+        shm.Gpu.UtilPct = snapshot.GpuUtilizationPercent ?? double.NaN;
+        shm.Gpu.TempC = snapshot.GpuTemperatureCelsius ?? double.NaN;
+        shm.Gpu.PowerW = snapshot.GpuPowerWatts ?? double.NaN;
+        shm.SetGameName(snapshot.ProcessName);
+        _ = HardwareDashboard.Application.Native.TuringNativeInterop.TryPublishSnapshot(ref shm);
+    }
+
+    private void EnsureOverlayProcess()
+    {
+        if (_overlayProcess is { HasExited: false })
+        {
+            _overlayBackoffSeconds = 0;
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        if (_overlayProcess is not null)
+        {
+            _overlayProcess.Dispose();
+            _overlayProcess = null;
+            _overlayBackoffSeconds = _overlayBackoffSeconds == 0 ? 1 : Math.Min(15, _overlayBackoffSeconds * 2);
+            _nextOverlayLaunchAt = now.AddSeconds(_overlayBackoffSeconds);
+        }
+
+        if (now < _nextOverlayLaunchAt)
+        {
+            return;
+        }
+
+        // Keep Avalonia TuringInsight.Overlay as the default HUD until native turing_hud.exe
+        // reaches full parity with color tokens, layouts, positioning, and all user toggles.
+        // Opt in to the experimental minimal native HUD via TURING_USE_NATIVE_HUD=1.
+        var useNativeHud = string.Equals(
+            Environment.GetEnvironmentVariable("TURING_USE_NATIVE_HUD"),
+            "1",
+            StringComparison.Ordinal);
+        var nativeHudName = OperatingSystem.IsWindows() ? "turing_hud.exe" : "turing_hud";
+        var nativeHudPath = Path.Combine(AppContext.BaseDirectory, nativeHudName);
+        if (useNativeHud && File.Exists(nativeHudPath) && HardwareDashboard.Application.Native.TuringNativeInterop.IsAvailable)
+        {
+            var nativeStart = new ProcessStartInfo
+            {
+                FileName = nativeHudPath,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = AppContext.BaseDirectory,
+            };
+            nativeStart.ArgumentList.Add("--owner");
+            nativeStart.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            try
+            {
+                _overlayProcess = Process.Start(nativeStart);
+                return;
+            }
+            catch (Exception exception) when (exception is InvalidOperationException
+                or System.ComponentModel.Win32Exception)
+            {
+                _overlayProcess = null;
+            }
+        }
+
         var executable = ResolveOverlayExecutable();
         if (executable is null)
         {
@@ -488,7 +695,9 @@ public sealed class GameOverlayCoordinator : IDisposable
         var candidates = new[]
         {
             Path.Combine(AppContext.BaseDirectory, fileName),
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "HardwareDashboard.Overlay", "bin", "Debug", "net10.0-windows10.0.17763.0", "TuringInsight.Overlay.exe")),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "HardwareDashboard.Overlay", "bin", "Release", "net10.0-windows", "TuringInsight.Overlay.exe")),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "HardwareDashboard.Overlay", "bin", "Debug", "net10.0-windows", "TuringInsight.Overlay.exe")),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "HardwareDashboard.Overlay", "bin", "Release", "net10.0", fileName)),
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "HardwareDashboard.Overlay", "bin", "Debug", "net10.0", fileName)),
         };
         return candidates.FirstOrDefault(File.Exists);
@@ -510,27 +719,9 @@ public sealed class GameOverlayCoordinator : IDisposable
         _viewModel.GameHudPreviewRequested -= OnPreviewRequested;
         _viewModel.GameHudVisibilityRequested -= OnVisibilityRequested;
         _cancellation.Cancel();
+        try { Task.WaitAll([_runtimeTask, _pipeTask], TimeSpan.FromMilliseconds(500)); } catch { }
         _frameMonitor.Dispose();
-        if (_overlayProcess is not null)
-        {
-            try
-            {
-                if (!_overlayProcess.HasExited)
-                {
-                    _overlayProcess.Kill(entireProcessTree: true);
-                    _overlayProcess.WaitForExit(1500);
-                }
-            }
-            catch (Exception exception) when (exception is InvalidOperationException
-                or System.ComponentModel.Win32Exception
-                or NotSupportedException)
-            {
-            }
-            finally
-            {
-                _overlayProcess.Dispose();
-            }
-        }
+        StopOverlayProcess();
 
         _cancellation.Dispose();
     }
