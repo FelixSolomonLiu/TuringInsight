@@ -53,19 +53,19 @@
 
 ## 下载
 
-最新版本 Tag：[**`v1.3.3-r207`**](https://github.com/FelixSolomonLiu/TuringInsight/releases/tag/v1.3.3-r207)（由 GitHub Actions 自动构建 Windows 10/11 安装包/便携版及 Linux x64/arm64 `.deb`/`.tar.gz`，附 SHA-256 校验；构建期间也可从 [**`v1.3.3-r199`**](https://github.com/FelixSolomonLiu/TuringInsight/releases/tag/v1.3.3-r199) 下载已发布安装包）。
+最新版本：[**`v1.3.3-r207`**](https://github.com/FelixSolomonLiu/TuringInsight/releases/tag/v1.3.3-r207)（全部发行包均附带 SHA-256 校验文件，免装 .NET 运行时）。
 
 | Windows 10 / 11 (x64) | Linux x64 | Linux arm64 |
 | :--- | :--- | :--- |
-| [安装向导 (.exe · 157.7 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r199/TuringInsight-1.3.3-win-x64-setup-r199.exe) | [Debian / Ubuntu (.deb · 65.0 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r199/turing-insight_1.3.3-199_amd64.deb) | [Debian / Ubuntu (.deb · 62.3 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r199/turing-insight_1.3.3-199_arm64.deb) |
-| [绿色便携版 (.zip · 220.0 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r199/TuringInsight-1.3.3-win-x64-portable-r199.zip) | [通用自包含 (.tar.gz · 81.3 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r199/TuringInsight-1.3.3-linux-x64-r199.tar.gz) | [通用自包含 (.tar.gz · 78.8 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r199/TuringInsight-1.3.3-linux-arm64-r199.tar.gz) |
-| [Setup SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r199/TuringInsight-1.3.3-win-x64-setup-r199-SHA256SUMS.txt) · [ZIP SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r199/TuringInsight-1.3.3-win-x64-portable-r199-SHA256SUMS.txt) | [x64 SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r199/TuringInsight-linux-x64-SHA256SUMS.txt) | [arm64 SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r199/TuringInsight-linux-arm64-SHA256SUMS.txt) |
+| [安装向导 (.exe · 43.9 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r207/TuringInsight-1.3.3-win-x64-setup-r207.exe) | [Debian / Ubuntu (.deb · 43.4 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r207/turing-insight_1.3.3-207_amd64.deb) | [Debian / Ubuntu (.deb · 40.7 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r207/turing-insight_1.3.3-207_arm64.deb) |
+| [绿色便携版 (.zip · 59.9 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r207/TuringInsight-1.3.3-win-x64-portable-r207.zip) | [通用自包含 (.tar.gz · 54.2 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r207/TuringInsight-1.3.3-linux-x64-r207.tar.gz) | [通用自包含 (.tar.gz · 51.6 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r207/TuringInsight-1.3.3-linux-arm64-r207.tar.gz) |
+| [Setup SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r207/TuringInsight-1.3.3-win-x64-setup-r207-SHA256SUMS.txt) · [ZIP SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r207/TuringInsight-1.3.3-win-x64-portable-r207-SHA256SUMS.txt) | [x64 SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r207/TuringInsight-linux-x64-SHA256SUMS.txt) | [arm64 SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r207/TuringInsight-linux-arm64-SHA256SUMS.txt) |
 
 **Linux 安装提示**
 
 ```bash
 # Ubuntu / Debian
-sudo apt install ./turing-insight_1.3.3-199_amd64.deb
+sudo apt install ./turing-insight_1.3.3-207_amd64.deb
 
 # Wayland 桌面建议为系统快捷键绑定浮窗呼出：
 /usr/bin/turing-insight --toggle-quick-overview
