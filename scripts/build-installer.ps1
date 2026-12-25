@@ -54,6 +54,7 @@ foreach ($requiredFile in @(
     'TuringInsight.exe',
     'TuringInsight.Agent.exe',
     'turing_hud.exe',
+    'turing_daemon.exe',
     'Tools\PresentMon\PresentMon-2.6.0-x64.exe',
     'LICENSE',
     'NOTICE',

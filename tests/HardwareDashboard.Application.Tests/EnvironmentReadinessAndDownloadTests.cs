@@ -196,8 +196,15 @@ public sealed class EnvironmentReadinessAndDownloadTests
             var expectedCount = OperatingSystem.IsWindows() ? 14 : 6;
             Assert.Equal(expectedCount, liveReport.Entries.Count);
             Assert.Equal(expectedCount, liveReport.Entries.Select(static e => e.Id).Distinct(StringComparer.Ordinal).Count());
-            var agent = Assert.Single(liveReport.Entries, static e => e.Id == "companion-agent");
-            Assert.Equal(EnvironmentItemHealth.ActionRequired, agent.Health);
+            if (OperatingSystem.IsWindows())
+            {
+                var agent = Assert.Single(liveReport.Entries, static e => e.Id == "companion-agent");
+                Assert.Equal(EnvironmentItemHealth.ActionRequired, agent.Health);
+            }
+            else
+            {
+                Assert.Single(liveReport.Entries, static e => e.Id == "linux-os-runtime");
+            }
         }
         finally
         {

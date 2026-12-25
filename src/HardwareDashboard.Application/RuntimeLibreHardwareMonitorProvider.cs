@@ -85,7 +85,9 @@ public sealed class RuntimeLibreHardwareMonitorProvider : IHardwareProvider, IDi
         IsMemoryEnabled = true,
         IsMotherboardEnabled = true,
         IsControllerEnabled = true,
-        IsStorageEnabled = true,
+        // Native C++20 IOCTL (turing_native.dll) reads NVMe/SATA SMART in ~3 ms;
+        // LHM's IsStorageEnabled stalls Computer.Open() ~36 s and blocks PhysicalDisk PDH.
+        IsStorageEnabled = !OperatingSystem.IsWindows() || !Native.TuringNativeInterop.IsAvailable,
         IsBatteryEnabled = true,
         IsPsuEnabled = true,
     };

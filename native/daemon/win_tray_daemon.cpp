@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Ultra-lightweight pure C++20 Win32 tray & telemetry daemon (< 5 MB RAM, zero .NET CLR).
+// Samples native telemetry into Local\TuringInsight.Ring.v2 so turing_hud.exe works even
+// when TuringInsight.exe is closed, and launches TuringInsight.exe on demand from the tray.
+
+#include "turing_abi.h"
+
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cwchar>
+#include <string>
+
+#include <windows.h>
+#include <shellapi.h>
+
+namespace {
+
+constexpr UINT kTrayMsg = WM_APP + 42;
+constexpr UINT_PTR kSampleTimer = 1;
+constexpr UINT kTrayIconId = 1;
+constexpr UINT kCmdOpenDashboard = 1001;
+constexpr UINT kCmdToggleHud = 1002;
+constexpr UINT kCmdExit = 1003;
+
+using GetAbiFn = uint32_t(__cdecl*)();
+using ReadSysFn = int32_t(__cdecl*)(ti_system_sample_t*);
+using ReadGpusFn = int32_t(__cdecl*)(ti_gpu_sample_t*, int32_t, int32_t*);
+using ReadDisksFn = int32_t(__cdecl*)(ti_disk_smart_t*, int32_t, int32_t*);
+using ShmPublishFn = int32_t(__cdecl*)(const ti_shm_snapshot_t*);
+
+HMODULE g_native = nullptr;
+ReadSysFn g_readSys = nullptr;
+ReadGpusFn g_readGpus = nullptr;
+ReadDisksFn g_readDisks = nullptr;
+ShmPublishFn g_shmPublish = nullptr;
+HWND g_hwnd = nullptr;
+NOTIFYICONDATAW g_nid{};
+HANDLE g_hudProc = nullptr;
+bool g_hudForcedOn = false;
+uint64_t g_seq = 0;
+std::wstring g_appDir;
+
+std::wstring GetExeDir() {
+    wchar_t path[MAX_PATH]{};
+    const DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return L".";
+    std::wstring s(path, n);
+    const size_t slash = s.find_last_of(L"\\/");
+    return slash == std::wstring::npos ? L"." : s.substr(0, slash);
+}
+
+bool LoadNativeEngine() {
+    const std::wstring dllPath = g_appDir + L"\\turing_native.dll";
+    g_native = LoadLibraryExW(dllPath.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+    if (!g_native) return false;
+    auto getAbi = reinterpret_cast<GetAbiFn>(GetProcAddress(g_native, "ti_get_abi_version"));
+    if (!getAbi || getAbi() != TI_ABI_VERSION) {
+        FreeLibrary(g_native);
+        g_native = nullptr;
+        return false;
+    }
+    g_readSys = reinterpret_cast<ReadSysFn>(GetProcAddress(g_native, "ti_read_system"));
+    g_readGpus = reinterpret_cast<ReadGpusFn>(GetProcAddress(g_native, "ti_read_gpus"));
+    g_readDisks = reinterpret_cast<ReadDisksFn>(GetProcAddress(g_native, "ti_read_disks_smart"));
+    g_shmPublish = reinterpret_cast<ShmPublishFn>(GetProcAddress(g_native, "ti_shm_publish"));
+    return g_readSys && g_shmPublish;
+}
+
+void LaunchDashboard() {
+    const std::wstring exe = g_appDir + L"\\TuringInsight.exe";
+    ShellExecuteW(nullptr, L"open", exe.c_str(), nullptr, g_appDir.c_str(), SW_SHOWNORMAL);
+}
+
+bool IsHudRunning() {
+    if (!g_hudProc) return false;
+    DWORD exitCode = 0;
+    if (!GetExitCodeProcess(g_hudProc, &exitCode) || exitCode != STILL_ACTIVE) {
+        CloseHandle(g_hudProc);
+        g_hudProc = nullptr;
+        return false;
+    }
+    return true;
+}
+
+void StopHud() {
+    if (g_hudProc) {
+        TerminateProcess(g_hudProc, 0);
+        CloseHandle(g_hudProc);
+        g_hudProc = nullptr;
+    }
+    g_hudForcedOn = false;
+}
+
+void ToggleHud() {
+    if (IsHudRunning()) {
+        StopHud();
+        return;
+    }
+    const std::wstring exe = g_appDir + L"\\turing_hud.exe";
+    std::wstring cmd = L"\"" + exe + L"\" --owner " + std::to_wstring(GetCurrentProcessId());
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, g_appDir.c_str(), &si, &pi)) {
+        CloseHandle(pi.hThread);
+        g_hudProc = pi.hProcess;
+        g_hudForcedOn = true;
+    }
+}
+
+void SampleAndPublish() {
+    ti_shm_snapshot_t snap{};
+    snap.magic = TI_SHM_MAGIC;
+    snap.version = TI_ABI_VERSION;
+    snap.sequence = ++g_seq;
+    FILETIME ft{};
+    GetSystemTimeAsFileTime(&ft);
+    const uint64_t t100 = (static_cast<uint64_t>(ft.dwHighDateTime) << 32) | ft.dwLowDateTime;
+    snap.timestamp_utc_ms = static_cast<int64_t>((t100 - 116444736000000000ULL) / 10000ULL);
+    snap.hud_visible = (g_hudForcedOn && IsHudRunning()) ? 1u : 0u;
+    snap.hud_layout = TI_HUD_LAYOUT_HORIZONTAL;
+    snap.hud_size = TI_HUD_SIZE_STANDARD;
+    snap.hud_anchor = TI_HUD_ANCHOR_TOP_LEFT;
+    snap.hud_opacity_pct = 78u;
+    snap.hud_flags =
+        TI_HUD_FLAG_FPS | TI_HUD_FLAG_ONE_PCT_LOW | TI_HUD_FLAG_FRAME_TIME |
+        TI_HUD_FLAG_CPU | TI_HUD_FLAG_GPU | TI_HUD_FLAG_MEM |
+        TI_HUD_FLAG_UTIL | TI_HUD_FLAG_TEMP | TI_HUD_FLAG_POWER | TI_HUD_FLAG_AUTO_ADJUST;
+    std::strncpy(snap.hud_state, "DAEMON", sizeof(snap.hud_state) - 1);
+
+    if (g_readSys) (void)g_readSys(&snap.sys);
+    if (g_readGpus) {
+        ti_gpu_sample_t gpus[4]{};
+        int32_t count = 0;
+        if (g_readGpus(gpus, 4, &count) == TI_OK && count > 0) {
+            snap.gpu = gpus[0];
+        }
+    }
+    if (g_readDisks && (g_seq % 10 == 1)) {
+        ti_disk_smart_t disks[8]{};
+        int32_t dcount = 0;
+        if (g_readDisks(disks, 8, &dcount) == TI_OK && dcount > 0) {
+            snap.top_disk = disks[0];
+        }
+    }
+    if (g_shmPublish) (void)g_shmPublish(&snap);
+
+    const double cpuPct = std::isfinite(snap.sys.cpu_usage_pct) ? snap.sys.cpu_usage_pct : 0.0;
+    const double gpuTemp = std::isfinite(snap.gpu.temp_c) ? snap.gpu.temp_c : 0.0;
+    const double ramPct = snap.sys.mem_total_bytes > 0
+        ? (static_cast<double>(snap.sys.mem_used_bytes) / static_cast<double>(snap.sys.mem_total_bytes)) * 100.0
+        : 0.0;
+    wchar_t tip[128]{};
+    if (gpuTemp > 0.0) {
+        std::swprintf(tip, 128, L"图灵洞见守护 · CPU %.0f%% · GPU %.0f°C · RAM %.0f%%", cpuPct, gpuTemp, ramPct);
+    } else {
+        std::swprintf(tip, 128, L"图灵洞见守护 · CPU %.0f%% · RAM %.0f%%", cpuPct, ramPct);
+    }
+    std::wcsncpy(g_nid.szTip, tip, 127);
+    g_nid.szTip[127] = L'\0';
+    g_nid.uFlags = NIF_TIP;
+    Shell_NotifyIconW(NIM_MODIFY, &g_nid);
+}
+
+void ShowContextMenu(HWND hwnd) {
+    POINT pt{};
+    GetCursorPos(&pt);
+    HMENU menu = CreatePopupMenu();
+    AppendMenuW(menu, MF_STRING, kCmdOpenDashboard, L"打开图灵洞见主面板");
+    AppendMenuW(menu, MF_STRING, kCmdToggleHud, IsHudRunning() ? L"关闭原生游戏 HUD" : L"开启原生游戏 HUD");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, kCmdExit, L"退出守护进程");
+    SetForegroundWindow(hwnd);
+    TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, 0, hwnd, nullptr);
+    PostMessageW(hwnd, WM_NULL, 0, 0);
+    DestroyMenu(menu);
+}
+
+LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+    case WM_TIMER:
+        if (wp == kSampleTimer) SampleAndPublish();
+        return 0;
+    case kTrayMsg:
+        if (lp == WM_LBUTTONDBLCLK) LaunchDashboard();
+        else if (lp == WM_RBUTTONUP || lp == WM_CONTEXTMENU) ShowContextMenu(hwnd);
+        return 0;
+    case WM_COMMAND:
+        switch (LOWORD(wp)) {
+        case kCmdOpenDashboard: LaunchDashboard(); break;
+        case kCmdToggleHud: ToggleHud(); break;
+        case kCmdExit: DestroyWindow(hwnd); break;
+        default: break;
+        }
+        return 0;
+    case WM_DESTROY:
+        KillTimer(hwnd, kSampleTimer);
+        StopHud();
+        Shell_NotifyIconW(NIM_DELETE, &g_nid);
+        PostQuitMessage(0);
+        return 0;
+    default:
+        return DefWindowProcW(hwnd, msg, wp, lp);
+    }
+}
+
+} // namespace
+
+int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR, int) {
+    HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\TuringInsight.Daemon.v1");
+    if (!mutex || GetLastError() == ERROR_ALREADY_EXISTS) {
+        if (mutex) CloseHandle(mutex);
+        return 0;
+    }
+
+    g_appDir = GetExeDir();
+    if (!LoadNativeEngine()) {
+        CloseHandle(mutex);
+        return 2;
+    }
+
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.lpfnWndProc = WndProc;
+    wc.hInstance = hInst;
+    wc.lpszClassName = L"TuringInsightTrayDaemon";
+    RegisterClassExW(&wc);
+
+    g_hwnd = CreateWindowExW(
+        0, wc.lpszClassName, L"TuringInsight Daemon",
+        0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, hInst, nullptr);
+    if (!g_hwnd) {
+        FreeLibrary(g_native);
+        CloseHandle(mutex);
+        return 3;
+    }
+
+    HICON icon = nullptr;
+    const std::wstring exePath = g_appDir + L"\\TuringInsight.exe";
+    ExtractIconExW(exePath.c_str(), 0, nullptr, &icon, 1);
+    if (!icon) icon = LoadIconW(nullptr, IDI_APPLICATION);
+
+    g_nid.cbSize = sizeof(g_nid);
+    g_nid.hWnd = g_hwnd;
+    g_nid.uID = kTrayIconId;
+    g_nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    g_nid.uCallbackMessage = kTrayMsg;
+    g_nid.hIcon = icon;
+    std::wcsncpy(g_nid.szTip, L"图灵洞见守护 · 正在初始化", 127);
+    Shell_NotifyIconW(NIM_ADD, &g_nid);
+
+    SampleAndPublish();
+    SetTimer(g_hwnd, kSampleTimer, 1000, nullptr);
+
+    MSG msg{};
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+
+    if (icon) DestroyIcon(icon);
+    FreeLibrary(g_native);
+    CloseHandle(mutex);
+    return 0;
+}

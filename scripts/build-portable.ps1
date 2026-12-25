@@ -71,7 +71,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $nativeOutDir = Join-Path $repositoryRoot 'native\build\Release'
-foreach ($nativeBinary in @('turing_native.dll', 'turing_fan_guard.exe', 'turing_hud.exe')) {
+foreach ($nativeBinary in @('turing_native.dll', 'turing_fan_guard.exe', 'turing_hud.exe', 'turing_daemon.exe')) {
     $nativePath = Join-Path $nativeOutDir $nativeBinary
     if (-not (Test-Path -LiteralPath $nativePath -PathType Leaf)) {
         throw "Required native binary was not produced: $nativePath"
@@ -149,7 +149,7 @@ if (Test-Path -LiteralPath $executionStatus -PathType Leaf) {
     Copy-Item -LiteralPath $executionStatus -Destination (Join-Path $payload 'EXECUTION_STATUS.md')
 }
 
-foreach ($requiredFile in @('TuringInsight.exe', 'TuringInsight.Agent.exe', 'turing_native.dll', 'turing_fan_guard.exe', 'turing_hud.exe', 'Tools\PresentMon\PresentMon-2.6.0-x64.exe', 'LICENSES\PresentMon-MIT.txt', 'LICENSES\Lucide-ISC.txt', 'LICENSES\IBM-Plex-OFL-1.1.txt', 'LICENSES\Noto-CJK-OFL-1.1.txt', 'FONT_ASSETS.md', '打开说明.txt')) {
+foreach ($requiredFile in @('TuringInsight.exe', 'TuringInsight.Agent.exe', 'turing_native.dll', 'turing_fan_guard.exe', 'turing_hud.exe', 'turing_daemon.exe', 'Tools\PresentMon\PresentMon-2.6.0-x64.exe', 'LICENSES\PresentMon-MIT.txt', 'LICENSES\Lucide-ISC.txt', 'LICENSES\IBM-Plex-OFL-1.1.txt', 'LICENSES\Noto-CJK-OFL-1.1.txt', 'FONT_ASSETS.md', '打开说明.txt')) {
     if (-not (Test-Path -LiteralPath (Join-Path $payload $requiredFile) -PathType Leaf)) {
         throw "Required portable payload file was not produced: $requiredFile"
     }

@@ -252,16 +252,34 @@ int main(int argc, char** argv) {
     int winW = 540;
     int winH = 34;
 
+    bool hasArgb = false;
+    Visual* visual = DefaultVisual(dpy, screen);
+    int depth = DefaultDepth(dpy, screen);
+    Colormap colormap = CopyFromParent;
     XSetWindowAttributes attrs{};
     attrs.override_redirect = True;
     attrs.background_pixel = 0x080D11ul;
     attrs.border_pixel = 0x203E4Eul;
+    unsigned long attrMask = CWOverrideRedirect | CWBackPixel | CWBorderPixel;
+
+#ifdef TI_HAVE_CAIRO_PANGO
+    XVisualInfo vinfo{};
+    if (XMatchVisualInfo(dpy, screen, 32, TrueColor, &vinfo)) {
+        visual = vinfo.visual;
+        depth = vinfo.depth;
+        colormap = XCreateColormap(dpy, RootWindow(dpy, screen), visual, AllocNone);
+        attrs.colormap = colormap;
+        attrs.background_pixel = 0;
+        attrs.border_pixel = 0;
+        attrMask = CWOverrideRedirect | CWBackPixel | CWBorderPixel | CWColormap;
+        hasArgb = true;
+    }
+#endif
 
     Window win = XCreateWindow(
         dpy, RootWindow(dpy, screen), 16, 16,
         static_cast<unsigned int>(winW), static_cast<unsigned int>(winH), 0,
-        CopyFromParent, InputOutput, CopyFromParent,
-        CWOverrideRedirect | CWBackPixel | CWBorderPixel, &attrs);
+        depth, InputOutput, visual, attrMask, &attrs);
     XStoreName(dpy, win, "TuringInsight HUD");
 
     int shapeEvt = 0, shapeErr = 0;
@@ -311,7 +329,10 @@ int main(int argc, char** argv) {
                 : BuildMultilineMarkup(snap, hasData, layout == TI_HUD_LAYOUT_DIAGNOSTIC, plain);
 
 #ifdef TI_HAVE_CAIRO_PANGO
-            cairo_surface_t* surface = cairo_xlib_surface_create(dpy, win, DefaultVisual(dpy, screen), winW, winH);
+            const double bgAlpha = hasArgb
+                ? std::clamp(static_cast<double>(hasData ? snap.hud_opacity_pct : 78u) / 100.0, 0.45, 0.96)
+                : 1.0;
+            cairo_surface_t* surface = cairo_xlib_surface_create(dpy, win, visual, winW, winH);
             cairo_t* cr = cairo_create(surface);
             PangoLayout* pango = pango_cairo_create_layout(cr);
             PangoFontDescription* desc = pango_font_description_from_string(
@@ -335,14 +356,22 @@ int main(int argc, char** argv) {
                 XMoveResizeWindow(dpy, win, targetX, targetY,
                     static_cast<unsigned int>(winW), static_cast<unsigned int>(winH));
                 cairo_xlib_surface_set_size(surface, winW, winH);
-                ApplyRoundedWindowShape(dpy, win, winW, winH, 8);
+                if (!hasArgb) {
+                    ApplyRoundedWindowShape(dpy, win, winW, winH, 8);
+                }
                 lastW = winW; lastH = winH; lastX = targetX; lastY = targetY;
             }
 
-            // Fill rounded pill background + subtle cyan border
-            cairo_set_source_rgb(cr, 8.0 / 255.0, 13.0 / 255.0, 17.0 / 255.0);
-            cairo_paint(cr);
+            if (hasArgb) {
+                cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+                cairo_set_source_rgba(cr, 0, 0, 0, 0);
+                cairo_paint(cr);
+                cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
+            }
+            // Fill semi-transparent rounded pill background + subtle cyan border
             DrawRoundedRect(cr, 0.5, 0.5, winW - 1.0, winH - 1.0, 7.5);
+            cairo_set_source_rgba(cr, 8.0 / 255.0, 13.0 / 255.0, 17.0 / 255.0, bgAlpha);
+            cairo_fill_preserve(cr);
             cairo_set_source_rgba(cr, 32.0 / 255.0, 62.0 / 255.0, 78.0 / 255.0, 0.85);
             cairo_set_line_width(cr, 1.0);
             cairo_stroke(cr);
@@ -355,7 +384,7 @@ int main(int argc, char** argv) {
             cairo_destroy(cr);
             cairo_surface_destroy(surface);
 #else
-            (void)fontPt; (void)markup; (void)anchor; (void)screenW; (void)lastW; (void)lastH; (void)lastX; (void)lastY;
+            (void)hasArgb; (void)fontPt; (void)markup; (void)anchor; (void)screenW; (void)lastW; (void)lastH; (void)lastX; (void)lastY;
             XClearWindow(dpy, win);
             XSetForeground(dpy, gc, 0xF4F7FBul);
             XDrawString(dpy, win, gc, 12, 21, plain.c_str(), static_cast<int>(plain.size()));
@@ -368,6 +397,7 @@ int main(int argc, char** argv) {
 
     XFreeGC(dpy, gc);
     XDestroyWindow(dpy, win);
+    if (colormap != CopyFromParent) XFreeColormap(dpy, colormap);
     XCloseDisplay(dpy);
     return 0;
 }

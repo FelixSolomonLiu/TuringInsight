@@ -67,6 +67,7 @@ Assert-ContainsAll $portableEntries @(
     'TuringInsight.exe',
     'TuringInsight.Agent.exe',
     'turing_hud.exe',
+    'turing_daemon.exe',
     'Tools/PresentMon/PresentMon-2.6.0-x64.exe',
     'LICENSES/PresentMon-MIT.txt',
     'LICENSES/IBM-Plex-OFL-1.1.txt',

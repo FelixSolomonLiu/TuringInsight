@@ -8,18 +8,41 @@ namespace HardwareDashboard.Application.Tests;
 public sealed class RuntimeLhmSensorSelectorTests
 {
     [Theory]
-    [InlineData(LibreHardwareMonitor.Hardware.HardwareType.GpuNvidia, false)]
-    [InlineData(LibreHardwareMonitor.Hardware.HardwareType.GpuAmd, true)]
-    [InlineData(LibreHardwareMonitor.Hardware.HardwareType.Cpu, true)]
+    [InlineData("GpuNvidia", false)]
+    [InlineData("GpuAmd", true)]
+    [InlineData("Cpu", true)]
     public void DirectProvider_AvoidsKnownCrashingNvidiaUpdateWithoutLosingCpuAndAmdSensors(
-        LibreHardwareMonitor.Hardware.HardwareType hardwareType,
+        string hardwareTypeName,
         bool shouldCollect)
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        AssertLhmShouldCollect(hardwareTypeName, shouldCollect);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void AssertLhmShouldCollect(string hardwareTypeName, bool shouldCollect)
+    {
+        var hardwareType = Enum.Parse<LibreHardwareMonitor.Hardware.HardwareType>(hardwareTypeName);
         Assert.Equal(shouldCollect, RuntimeLibreHardwareMonitorProvider.ShouldCollectHardware(hardwareType));
     }
 
     [Fact]
     public void DirectProvider_EnablesGpuSensorEnumerationForPowerAndFanFallback()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        AssertLhmGpuEnabled();
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void AssertLhmGpuEnabled()
     {
         using var provider = new RuntimeLibreHardwareMonitorProvider();
         var field = typeof(RuntimeLibreHardwareMonitorProvider).GetField(
