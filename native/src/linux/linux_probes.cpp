@@ -104,6 +104,24 @@ int32_t ReadSystem(ti_system_sample_t* out_sample) {
         if (f >> up && up >= 0.0) out_sample->uptime_seconds = static_cast<uint64_t>(up);
     }
 
+    // Active process count from numeric /proc/<pid> entries
+    {
+        if (DIR* dir = opendir("/proc")) {
+            uint32_t procs = 0;
+            while (auto* ent = readdir(dir)) {
+                const char* p = ent->d_name;
+                if (!p[0]) continue;
+                bool allDigits = true;
+                for (; *p; ++p) {
+                    if (*p < '0' || *p > '9') { allDigits = false; break; }
+                }
+                if (allDigits) ++procs;
+            }
+            closedir(dir);
+            out_sample->process_count = procs;
+        }
+    }
+
     return TI_OK;
 }
 

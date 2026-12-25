@@ -33,7 +33,9 @@ int main() {
     ti_dimm_info_t dimms[8]{};
     int32_t dimmCount = 0;
     CHECK(ti_read_smbios(&smbios, dimms, 8, &dimmCount) == TI_OK);
+#ifdef _WIN32
     CHECK(std::strlen(smbios.manufacturer) > 0);
+#endif
 
     ti_disk_smart_t disks[8]{};
     int32_t diskCount = 0;

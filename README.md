@@ -12,7 +12,7 @@
 [![C++20 Native](https://img.shields.io/badge/C%2B%2B20-Native%20ABI-00599C?style=flat-square&labelColor=0A151B)](#-工作原理)
 [![License](https://img.shields.io/badge/GPL--3.0--or--later-FFB020?style=flat-square&labelColor=0A151B)](LICENSE)
 
-[下载](#-下载) · [核心亮点](#-r206-架构与稳定性升级) · [工作模式](#-工作模式与权限) · [工作原理](#-工作原理) · [快捷键](#-快捷键) · [构建](#-从源码构建) · [FAQ](#-常见问题)
+[下载](#-下载) · [核心亮点](#-r207-架构与稳定性升级) · [工作模式](#-工作模式与权限) · [工作原理](#-工作原理) · [快捷键](#-快捷键) · [构建](#-从源码构建) · [FAQ](#-常见问题)
 
 </div>
 
@@ -38,9 +38,9 @@
 
 ---
 
-## r206 架构与稳定性升级
+## r207 架构与稳定性升级
 
-当前版本 **`1.3.3+r206`** 已完成 **C# `.NET 10` + `C++20` 原生底层** 混合架构改造、冷启动冻结根治、全平台 CI 原生编译修复与实机全量打磨：
+当前版本 **`1.3.3+r207`** 已完成 **C# `.NET 10` + `C++20` 原生底层** 混合架构改造、冷启动冻结根治、全平台 CI 原生编译修复与实机全量打磨：
 
 - **冷启动 `58.1s → 0s` 彻底消除卡顿**：将 `PersistSnapshotHistoryAsync` 的 SQLite 写入/初始化显式卸载至线程池（避免 `Microsoft.Data.Sqlite` 同步 `OpenAsync/Execute*` 阻塞 UI 线程）；优化 `TelemetryHistoryStore.BackfillHourlyRollupsAsync`（已有 rollup 时跳过一次性回填，旧库迁移改为主键 `JOIN` 消除 $O(N^2)$ 扫描），启动前 19s 累计 CPU 从 `12.05s`（持续飙至 `41.27s`）降至 **`4.67s`**。
 - **零 WinForms / 零 WinRT 瘦身与软件渲染**：移除 `System.Windows.Forms`、`System.Drawing`、`SystemEvents`、`Microsoft.Windows.SDK.NET.dll`、`WinRT.Runtime.dll` 与 GPU 驱动上下文开销，托盘、全局热键与休眠监听全部改为纯 Win32 消息窗口（[Win32MessageWindow.cs](src/HardwareDashboard.UI/Services/Win32MessageWindow.cs)）；内嵌 CJK 字体子集化缩减 `80.2%`（`61.95 → 12.25 MiB`）。
@@ -53,7 +53,7 @@
 
 ## 下载
 
-最新版本 Tag：[**`v1.3.3-r206`**](https://github.com/FelixSolomonLiu/TuringInsight/releases/tag/v1.3.3-r206)（由 GitHub Actions 自动构建 Windows 10/11 安装包/便携版及 Linux x64/arm64 `.deb`/`.tar.gz`，附 SHA-256 校验；构建期间也可从 [**`v1.3.3-r199`**](https://github.com/FelixSolomonLiu/TuringInsight/releases/tag/v1.3.3-r199) 下载已发布安装包）。
+最新版本 Tag：[**`v1.3.3-r207`**](https://github.com/FelixSolomonLiu/TuringInsight/releases/tag/v1.3.3-r207)（由 GitHub Actions 自动构建 Windows 10/11 安装包/便携版及 Linux x64/arm64 `.deb`/`.tar.gz`，附 SHA-256 校验；构建期间也可从 [**`v1.3.3-r199`**](https://github.com/FelixSolomonLiu/TuringInsight/releases/tag/v1.3.3-r199) 下载已发布安装包）。
 
 | Windows 10 / 11 (x64) | Linux x64 | Linux arm64 |
 | :--- | :--- | :--- |
