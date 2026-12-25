@@ -12,7 +12,7 @@
 [![C++20 Native](https://img.shields.io/badge/C%2B%2B20-Native%20ABI-00599C?style=flat-square&labelColor=0A151B)](#-工作原理)
 [![License](https://img.shields.io/badge/GPL--3.0--or--later-FFB020?style=flat-square&labelColor=0A151B)](LICENSE)
 
-[下载](#-下载) · [核心亮点](#-r204-架构与稳定性升级) · [工作模式](#-工作模式与权限) · [工作原理](#-工作原理) · [快捷键](#-快捷键) · [构建](#-从源码构建) · [FAQ](#-常见问题)
+[下载](#-下载) · [核心亮点](#-r205-架构与稳定性升级) · [工作模式](#-工作模式与权限) · [工作原理](#-工作原理) · [快捷键](#-快捷键) · [构建](#-从源码构建) · [FAQ](#-常见问题)
 
 </div>
 
@@ -38,12 +38,13 @@
 
 ---
 
-## r204 架构与稳定性升级
+## r205 架构与稳定性升级
 
-当前源码版本 **`1.3.3+r204`** 已完成 **C# `.NET 10` + `C++20` 原生底层** 混合架构改造与实机全量打磨（安装包 Release 仍为下方 `v1.3.3-r199`，新版本源码可直接从源码构建）：
+当前版本 **`1.3.3+r205`** 已完成 **C# `.NET 10` + `C++20` 原生底层** 混合架构改造、冷启动冻结根治与实机全量打磨：
 
-- **零 WinForms / 零 WinRT 瘦身与软件渲染**：移除 `System.Windows.Forms`、`System.Drawing`、`SystemEvents`、`Microsoft.Windows.SDK.NET.dll`、`WinRT.Runtime.dll` 与 GPU 驱动上下文开销，托盘、全局热键与休眠监听全部改为纯 Win32 消息窗口（[Win32MessageWindow.cs](src/HardwareDashboard.UI/Services/Win32MessageWindow.cs)）；内嵌 CJK 字体子集化缩减 `80.2%`（`61.94 → 12.25 MiB`）。
-- **实测内存大幅下降**（Windows 11 实机）：主程序提交内存 `PM` 从 `r202` 的 `291.9 MiB`（`r200` `337 MiB`）降至 **`~106–123 MiB`**，稳态 CPU 占用约 **`0.39%`**；独立游戏 HUD（`TuringInsight.Overlay.exe`）`PM` 约 **`22–31 MiB`**。
+- **冷启动 `58.1s → 0s` 彻底消除卡顿**：将 `PersistSnapshotHistoryAsync` 的 SQLite 写入/初始化显式卸载至线程池（避免 `Microsoft.Data.Sqlite` 同步 `OpenAsync/Execute*` 阻塞 UI 线程）；优化 `TelemetryHistoryStore.BackfillHourlyRollupsAsync`（已有 rollup 时跳过一次性回填，旧库迁移改为主键 `JOIN` 消除 $O(N^2)$ 扫描），启动前 19s 累计 CPU 从 `12.05s`（持续飙至 `41.27s`）降至 **`4.67s`**。
+- **零 WinForms / 零 WinRT 瘦身与软件渲染**：移除 `System.Windows.Forms`、`System.Drawing`、`SystemEvents`、`Microsoft.Windows.SDK.NET.dll`、`WinRT.Runtime.dll` 与 GPU 驱动上下文开销，托盘、全局热键与休眠监听全部改为纯 Win32 消息窗口（[Win32MessageWindow.cs](src/HardwareDashboard.UI/Services/Win32MessageWindow.cs)）；内嵌 CJK 字体子集化缩减 `80.2%`（`61.95 → 12.25 MiB`）。
+- **实测内存大幅下降**（Windows 11 实机）：主程序提交内存 `PM` 从 `r199` 的 `2,094 MB` 降至 **`109.9 MB`**（活跃启动期）/ **`164.3 MB`**（托盘持续采样态），稳态 CPU 占用约 **`0.25%–0.56%`**；独立游戏 HUD（`TuringInsight.Overlay.exe`）`PM` 约 **`22–31 MB`**。
 - **游戏 HUD 显隐与防误判修复**：大幅扩充非游戏进程排除列表（微信 / QQ / Steam / Discord / 浏览器 / 终端 / IDE / 播放器 / 壁纸 / OBS / NVIDIA Overlay 等）并跳过最小化窗口；关闭或隐藏后自动取消预览并回收 `TuringInsight.Overlay.exe`；修复 `SetWindowPos` 置顶标志缺失、同进程掉帧闪烁及管道下发延迟；默认继续使用完整 Avalonia HUD（`turing_hud.exe` 最小原型可通过 `TURING_USE_NATIVE_HUD=1` 可选启用）。
 - **快捷总览跨设备 / 多屏 / DPI 修复**：修复启动时无条件闪现、被非游戏软件或 `MANUAL_HIDDEN` 误屏蔽的问题；修复 Win10/11 强制最小窗宽（`136–152 px`）导致右侧 `22 px` 发光条被顶出屏幕外的问题；新增跨屏可见性与 DPI 缩放漂移自动恢复、Linux 边缘手柄点击展开、动态主题边框同步与托盘冷休眠后绕过 `ShowFromTray` 恢复时的自动重载防黑屏保护。
 - **细节与跨平台稳健性**：统一 `Diagnostic` HUD 预览高度（`174 px`）、总览页无散热页历史时直接回退显示实时 CPU/GPU 风扇转速、修正 SQLite 历史上限文案（`MAX 256 MiB`，匹配 `max_page_count=65536`）、修复 `SystemThermalProfileBackend` 自定义电源 GUID 匹配、PID 复用进程名校验以及 Linux `gdbus` stderr 异步排空与托盘位图释放。
@@ -52,7 +53,7 @@
 
 ## 下载
 
-最新已发布安装包：[**`v1.3.3-r199`**](https://github.com/FelixSolomonLiu/TuringInsight/releases/tag/v1.3.3-r199)（全部发行包均附带 SHA-256 校验文件，免装 .NET 运行时）。如需体验最新 `1.3.3+r204` 架构与修复，请见下方[从源码构建](#-从源码构建)。
+最新版本 Tag：[**`v1.3.3-r205`**](https://github.com/FelixSolomonLiu/TuringInsight/releases/tag/v1.3.3-r205)（由 GitHub Actions 自动构建 Windows 10/11 安装包/便携版及 Linux x64/arm64 `.deb`/`.tar.gz`，附 SHA-256 校验；构建期间也可从 [**`v1.3.3-r199`**](https://github.com/FelixSolomonLiu/TuringInsight/releases/tag/v1.3.3-r199) 下载已发布安装包）。
 
 | Windows 10 / 11 (x64) | Linux x64 | Linux arm64 |
 | :--- | :--- | :--- |
