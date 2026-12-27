@@ -202,24 +202,24 @@ internal sealed class WindowsGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
             }
             else if (Native.TuringNativeInterop.TryReadGpus(8) is { Length: > 0 } nativeGpus)
             {
-                var amd = nativeGpus.FirstOrDefault(static g => g.VendorId is 0x1002 or 0x1022);
-                if (amd.VendorId != 0)
+                var gpu = nativeGpus.FirstOrDefault(static g => g.VendorId is 0x1002 or 0x1022 or 0x8086);
+                if (gpu.VendorId != 0)
                 {
                     supplemental = new GpuSupplementalTelemetry(
-                        double.IsFinite(amd.TempC) ? amd.TempC : null,
-                        double.IsFinite(amd.PowerW) ? amd.PowerW : null,
-                        double.IsFinite(amd.CoreMhz) ? amd.CoreMhz : null,
-                        double.IsFinite(amd.FanDutyPct) ? amd.FanDutyPct : null,
-                        double.IsFinite(amd.FanRpm) ? amd.FanRpm : null,
-                        Source: amd.GetBackend(),
-                        MemoryClockMegahertz: double.IsFinite(amd.MemMhz) ? amd.MemMhz : null,
-                        PowerLimitWatts: double.IsFinite(amd.PowerLimitW) ? amd.PowerLimitW : null,
-                        HotSpotTemperatureCelsius: double.IsFinite(amd.HotspotC) ? amd.HotspotC : null,
-                        CoreVoltageVolts: double.IsFinite(amd.VoltageV) ? amd.VoltageV : null,
-                        NvmlTotalMemoryBytes: double.IsFinite(amd.VramTotalMib) && amd.VramTotalMib > 0 ? (ulong)(amd.VramTotalMib * 1024d * 1024d) : null,
-                        NvmlUsedMemoryBytes: double.IsFinite(amd.VramUsedMib) && amd.VramUsedMib >= 0 ? (ulong)(amd.VramUsedMib * 1024d * 1024d) : null,
-                        NvmlGpuUtilizationPercent: double.IsFinite(amd.UtilPct) ? amd.UtilPct : null,
-                        AdapterName: amd.GetName());
+                        double.IsFinite(gpu.TempC) ? gpu.TempC : null,
+                        double.IsFinite(gpu.PowerW) ? gpu.PowerW : null,
+                        double.IsFinite(gpu.CoreMhz) ? gpu.CoreMhz : null,
+                        double.IsFinite(gpu.FanDutyPct) ? gpu.FanDutyPct : null,
+                        double.IsFinite(gpu.FanRpm) ? gpu.FanRpm : null,
+                        Source: gpu.GetBackend(),
+                        MemoryClockMegahertz: double.IsFinite(gpu.MemMhz) ? gpu.MemMhz : null,
+                        PowerLimitWatts: double.IsFinite(gpu.PowerLimitW) ? gpu.PowerLimitW : null,
+                        HotSpotTemperatureCelsius: double.IsFinite(gpu.HotspotC) ? gpu.HotspotC : null,
+                        CoreVoltageVolts: double.IsFinite(gpu.VoltageV) ? gpu.VoltageV : null,
+                        NvmlTotalMemoryBytes: double.IsFinite(gpu.VramTotalMib) && gpu.VramTotalMib > 0 ? (ulong)(gpu.VramTotalMib * 1024d * 1024d) : null,
+                        NvmlUsedMemoryBytes: double.IsFinite(gpu.VramUsedMib) && gpu.VramUsedMib >= 0 ? (ulong)(gpu.VramUsedMib * 1024d * 1024d) : null,
+                        NvmlGpuUtilizationPercent: double.IsFinite(gpu.UtilPct) ? gpu.UtilPct : null,
+                        AdapterName: gpu.GetName());
                 }
             }
 

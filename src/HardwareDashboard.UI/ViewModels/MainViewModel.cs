@@ -592,6 +592,11 @@ public partial class MainViewModel : ViewModelBase, IDisposable
     private bool _startWithWindowsEnabled;
 
     [ObservableProperty]
+    private bool _useLightweightDaemon;
+
+    public bool IsLightweightDaemonSupported => OperatingSystem.IsWindows();
+
+    [ObservableProperty]
     private string _desktopIntegrationState = "READY";
 
     [ObservableProperty]
@@ -780,6 +785,7 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         DesktopNotificationsEnabled = preferences.DesktopNotificationsEnabled;
         StartWithWindowsEnabled = preferences.StartWithWindowsEnabled &&
             _startupRegistrationService.IsEnabled();
+        UseLightweightDaemon = preferences.UseLightweightDaemon && OperatingSystem.IsWindows();
         InitializeGameHud(preferences.GameOverlay);
         LoadGameHudProfiles(preferences.GameHudProfiles);
         InitializeQuickOverview(preferences.QuickOverview);
@@ -3069,7 +3075,9 @@ public partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         var requested = !StartWithWindowsEnabled;
-        var result = _startupRegistrationService.SetEnabled(requested);
+        var result = _startupRegistrationService is StartupRegistrationService concrete
+            ? concrete.SetEnabled(requested, UseLightweightDaemon)
+            : _startupRegistrationService.SetEnabled(requested);
         if (!result.Succeeded)
         {
             DesktopIntegrationState = "ERROR";
@@ -3078,6 +3086,24 @@ public partial class MainViewModel : ViewModelBase, IDisposable
 
         StartWithWindowsEnabled = requested;
         DesktopIntegrationState = "SAVED";
+        SavePreferences();
+    }
+
+    [RelayCommand]
+    private void ToggleUseLightweightDaemon()
+    {
+        if (!IsLightweightDaemonSupported)
+        {
+            return;
+        }
+
+        UseLightweightDaemon = !UseLightweightDaemon;
+        if (StartWithWindowsEnabled && _startupRegistrationService is StartupRegistrationService concrete)
+        {
+            var result = concrete.SetEnabled(true, UseLightweightDaemon);
+            DesktopIntegrationState = result.Succeeded ? "SAVED" : "ERROR";
+        }
+
         SavePreferences();
     }
 

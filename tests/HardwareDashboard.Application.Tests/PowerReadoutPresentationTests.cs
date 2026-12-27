@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using HardwareDashboard.Application;
 using HardwareDashboard.Domain;
-using HardwareDashboard.Overlay.ViewModels;
+using HardwareDashboard.Overlay.Controls;
 using HardwareDashboard.UI.ViewModels;
 
 namespace HardwareDashboard.Application.Tests;
@@ -27,12 +27,8 @@ public sealed class PowerReadoutPresentationTests
     [Fact]
     public void GameOverlay_PreservesPositiveFractionalWatts()
     {
-        var method = typeof(OverlayViewModel).GetMethod(
-            "FormatPowerUnit",
-            BindingFlags.Static | BindingFlags.NonPublic);
-        Assert.NotNull(method);
-        Assert.Equal("0.4W", method.Invoke(null, [0.4d]));
-        Assert.Equal("--W", method.Invoke(null, [null]));
+        Assert.Equal("0.4W", GameHudSemanticPalette.FormatPowerUnit(0.4d));
+        Assert.Equal("--W", GameHudSemanticPalette.FormatPowerUnit(null));
     }
 
     private static void SetField(MainViewModel viewModel, string name, object value)

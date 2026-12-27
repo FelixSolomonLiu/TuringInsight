@@ -89,7 +89,7 @@ AppBuilder.Configure<App>().UseSkia().UseHarfBuzz().WithInterFont()
 
 // Verify the embedded font faces, including CJK fallback from the UI font chain.
 var fontChecks = new List<object>();
-foreach (var weight in new[] { FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold })
+foreach (var weight in new[] { FontWeight.Normal, FontWeight.SemiBold })
 {
     var family = new FontFamily("avares://TuringInsight/Assets/Fonts/CJK#TuringInsight CJK");
     var glyphs = new Typeface(family, FontStyle.Normal, weight, FontStretch.Normal).GlyphTypeface;

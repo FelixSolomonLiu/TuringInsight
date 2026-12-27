@@ -82,7 +82,8 @@ public sealed class RuntimeLibreHardwareMonitorProvider : IHardwareProvider, IDi
     {
         IsCpuEnabled = true,
         IsGpuEnabled = true,
-        IsMemoryEnabled = true,
+        // Native SMBIOS handles DIMM specs; LHM IsMemoryEnabled adds ~2.25s cold-start on Windows.
+        IsMemoryEnabled = !OperatingSystem.IsWindows() || !Native.TuringNativeInterop.IsAvailable,
         IsMotherboardEnabled = true,
         IsControllerEnabled = true,
         // Native C++20 IOCTL (turing_native.dll) reads NVMe/SATA SMART in ~3 ms;

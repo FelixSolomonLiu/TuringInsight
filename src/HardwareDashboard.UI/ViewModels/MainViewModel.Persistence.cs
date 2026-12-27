@@ -411,7 +411,8 @@ public partial class MainViewModel
             SelectedMetricMotionProfile,
             CaptureQuickOverviewPreferences(),
             _gameHudProfiles,
-            PersistentHistoryRetentionDays);
+            PersistentHistoryRetentionDays,
+            UseLightweightDaemon);
 
     private ConfigurationBackup CaptureConfigurationBackup() => new(
         ConfigurationBackup.CurrentSchemaVersion,
@@ -457,9 +458,12 @@ public partial class MainViewModel
 
         // A restore is explicit user intent, so it also reconciles the current-user
         // startup registration. Agent mode remains restart-gated by design.
+        UseLightweightDaemon = preferences.UseLightweightDaemon && OperatingSystem.IsWindows();
         if (!preserveLocalIntegration && _startupRegistrationService.IsSupported)
         {
-            var startup = _startupRegistrationService.SetEnabled(preferences.StartWithWindowsEnabled);
+            var startup = _startupRegistrationService is StartupRegistrationService concrete
+                ? concrete.SetEnabled(preferences.StartWithWindowsEnabled, UseLightweightDaemon)
+                : _startupRegistrationService.SetEnabled(preferences.StartWithWindowsEnabled);
             StartWithWindowsEnabled = startup.Succeeded && preferences.StartWithWindowsEnabled;
             DesktopIntegrationState = startup.Succeeded ? "SAVED" : "ERROR";
         }

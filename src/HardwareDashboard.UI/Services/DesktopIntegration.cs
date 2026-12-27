@@ -110,7 +110,10 @@ public sealed class StartupRegistrationService : IStartupRegistrationService
 #endif
     }
 
-    public StartupRegistrationResult SetEnabled(bool enabled)
+    public StartupRegistrationResult SetEnabled(bool enabled) =>
+        SetEnabled(enabled, useLightweightDaemon: false);
+
+    public StartupRegistrationResult SetEnabled(bool enabled, bool useLightweightDaemon)
     {
 #if WINDOWS
         try
@@ -129,7 +132,18 @@ public sealed class StartupRegistrationService : IStartupRegistrationService
                     return new StartupRegistrationResult(false, "The executable path is unavailable.");
                 }
 
-                key.SetValue(ValueName, $"\"{executablePath}\" --minimized", RegistryValueKind.String);
+                var command = $"\"{executablePath}\" --minimized";
+                if (useLightweightDaemon)
+                {
+                    var dir = Path.GetDirectoryName(executablePath);
+                    var daemonPath = dir is null ? null : Path.Combine(dir, "turing_daemon.exe");
+                    if (!string.IsNullOrWhiteSpace(daemonPath) && File.Exists(daemonPath))
+                    {
+                        command = $"\"{daemonPath}\"";
+                    }
+                }
+
+                key.SetValue(ValueName, command, RegistryValueKind.String);
                 key.DeleteValue(LegacyValueName, throwOnMissingValue: false);
             }
             else

@@ -15,7 +15,7 @@
 
   <ItemGroup>
     <Folder Include="Models\" />
-    <AvaloniaResource Include="Assets\**" Exclude="Assets\Fonts\**;Assets\turing-insight-logo-concept-v2.png;Assets\turing-insight-logo-concept-v3.png;Assets\turing-insight-logo.png;Assets\turing-insight-logo.svg;Assets\turing-insight-logo-tray.svg;Assets\turing-insight-logo-trace.svg;Assets\turing-insight-logo-convergence.svg" />
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\Fonts\**;Assets\turing-insight-logo.png;Assets\turing-insight-logo.svg;Assets\turing-insight-logo-tray.svg" />
     <AvaloniaResource Include="Assets\Fonts\IBMPlexSans-*.ttf" Link="Assets\Fonts\Sans\%(Filename)%(Extension)" />
     <AvaloniaResource Include="Assets\Fonts\IBMPlexMono-*.ttf" Link="Assets\Fonts\Mono\%(Filename)%(Extension)" />
     <AvaloniaResource Include="Assets\Fonts\TuringInsightCJK-*.ttf" Link="Assets\Fonts\CJK\%(Filename)%(Extension)" />

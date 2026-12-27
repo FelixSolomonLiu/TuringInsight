@@ -447,11 +447,10 @@ public sealed class UiLayoutContractTests
     [Fact]
     public void GameHud_ValueSeparatorsKeepTheOriginalCompactSpacing()
     {
-        var viewModel = ReadSource("src", "HardwareDashboard.UI", "OverlayShared", "ViewModels", "OverlayViewModel.cs");
+        var hudSource = ReadSource("native", "hud", "win_d2d_hud.cpp");
 
-        Assert.Contains("hasPrevious ? \"/\" : string.Empty", viewModel, StringComparison.Ordinal);
-        Assert.DoesNotContain("hasPrevious ? \"\\u00A0/\" : string.Empty", viewModel, StringComparison.Ordinal);
-        Assert.DoesNotContain("hasPrevious ? \"\\u00A0/\\u00A0\" : string.Empty", viewModel, StringComparison.Ordinal);
+        Assert.Contains("L\"/\"", hudSource, StringComparison.Ordinal);
+        Assert.DoesNotContain("\\u00A0/", hudSource, StringComparison.Ordinal);
     }
 
     private static string ReadSource(params string[] path)

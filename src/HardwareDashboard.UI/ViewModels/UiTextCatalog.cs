@@ -399,6 +399,8 @@ public sealed class UiTextCatalog : INotifyPropertyChanged
             ["DesktopNotificationsDescription"] = ("告警触发或恢复时弹出系统桌面通知。", "Show desktop notifications when alerts trigger or recover."),
             ["StartWithWindows"] = ("随 Windows 启动", "Start with Windows"),
             ["StartWithWindowsDescription"] = ("写入当前用户启动项，不需要管理员权限；启动后默认隐藏到托盘。", "Uses the current-user startup entry without administrator rights and starts hidden in the tray."),
+            ["UseLightweightDaemon"] = ("开机使用轻量 C++ 守护", "Start with lightweight C++ daemon"),
+            ["UseLightweightDaemonDescription"] = ("开启随系统启动时改由纯 C++20 托盘守护（turing_daemon.exe，约 17 MB 内存）常驻，双击托盘按需打开主界面。", "When starting with Windows, launch the pure C++20 tray daemon (turing_daemon.exe, ~17 MB RAM) and open the dashboard on demand."),
             ["LocalAgent"] = ("高级真实传感器 Agent", "Advanced real-sensor Agent"),
             ["RetryAgentElevation"] = ("重新授权", "Retry access"),
             ["LocalAgentDescription"] = ("启用并重启后，会出现一次 Windows UAC 授权，用于启动同目录的管理员只读 Agent。它只读取温度、功耗、磁盘与风扇数据，通过受限命名管道回传；不安装服务、不写入硬件，关闭图灵洞见后 Agent 自动退出。", "After enabling and restarting, Windows shows one UAC consent prompt for an elevated read-only Agent beside the app. It only reads temperature, power, storage and fan data through a restricted named pipe; it installs no service, writes no hardware, and exits when TuringInsight closes."),

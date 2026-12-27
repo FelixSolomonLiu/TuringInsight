@@ -36,4 +36,11 @@ public static class GameHudSemanticPalette
 
     public static IBrush ForMemoryDataRate(double? megaTransfersPerSecond) =>
         megaTransfersPerSecond is > 0d ? Normal : Muted;
+
+    public static string FormatPowerUnit(double? watts) =>
+        watts is double value && double.IsFinite(value)
+            ? value > 0 && value < 0.01d
+                ? "<0.01W"
+                : $"{value.ToString(value > 0 && value < 0.5d ? "0.##" : "0", System.Globalization.CultureInfo.InvariantCulture)}W"
+            : "--W";
 }

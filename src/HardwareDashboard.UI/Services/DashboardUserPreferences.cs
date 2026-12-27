@@ -193,7 +193,8 @@ public sealed record DashboardUserPreferences(
     string MetricMotionProfile = "Balanced",
     QuickOverviewPreferences? QuickOverview = null,
     IReadOnlyList<GameHudProcessProfile>? GameHudProfiles = null,
-    int PersistentHistoryRetentionDays = 30)
+    int PersistentHistoryRetentionDays = 30,
+    bool UseLightweightDaemon = false)
 {
     public const int CurrentSchemaVersion = 8;
 
@@ -212,7 +213,10 @@ public sealed record DashboardUserPreferences(
             5,
             GameOverlayPreferences.Default,
             "Balanced",
-            QuickOverviewPreferences.Default);
+            QuickOverviewPreferences.Default,
+            null,
+            30,
+            false);
 
     public DashboardUserPreferences Normalize()
     {
