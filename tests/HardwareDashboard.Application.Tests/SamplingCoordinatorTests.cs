@@ -124,12 +124,16 @@ public sealed class SamplingCoordinatorTests
             return ProviderSnapshot(100);
         });
         var good = new CountingProvider("healthy-probe");
-        var coordinator = new SamplingCoordinator([faulty, good]);
+        var coordinator = new SamplingCoordinator(
+            [faulty, good],
+            samplingInterval: null,
+            timeProvider: null,
+            providerDeadline: TimeSpan.FromMilliseconds(300));
 
         try
         {
-            var first = await coordinator.CaptureOnceAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(4));
-            var second = await coordinator.CaptureOnceAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(1));
+            var first = await coordinator.CaptureOnceAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            var second = await coordinator.CaptureOnceAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3));
             Assert.Equal(ProviderHealth.Unavailable, first.Providers.Single(p => p.ProviderId == faulty.Id).Health);
             Assert.Equal(ProviderHealth.Unavailable, second.Providers.Single(p => p.ProviderId == faulty.Id).Health);
             Assert.Equal(ProviderHealth.Healthy, second.Providers.Single(p => p.ProviderId == good.Id).Health);

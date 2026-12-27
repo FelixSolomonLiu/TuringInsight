@@ -471,11 +471,11 @@ public sealed class DependencyDownloadService : IDependencyDownloadService, IDis
                 lastReportTick = nowTick;
                 var mbDone = totalRead / 1_048_576d;
                 var progressTextZh = totalBytes is > 0
-                    ? $"正在下载 {mbDone:0.1} / {totalBytes.Value / 1_048_576d:0.1} MiB ({totalRead * 100d / totalBytes.Value:0}%)"
-                    : $"正在下载 {mbDone:0.1} MiB...";
+                    ? $"正在下载 {mbDone:0.0} / {totalBytes.Value / 1_048_576d:0.0} MiB ({totalRead * 100d / totalBytes.Value:0}%)"
+                    : $"正在下载 {mbDone:0.0} MiB...";
                 var progressTextEn = totalBytes is > 0
-                    ? $"Downloading {mbDone:0.1} / {totalBytes.Value / 1_048_576d:0.1} MiB ({totalRead * 100d / totalBytes.Value:0}%)"
-                    : $"Downloading {mbDone:0.1} MiB...";
+                    ? $"Downloading {mbDone:0.0} / {totalBytes.Value / 1_048_576d:0.0} MiB ({totalRead * 100d / totalBytes.Value:0}%)"
+                    : $"Downloading {mbDone:0.0} MiB...";
                 progress?.Report(new DependencyDownloadProgress(specId, totalRead, totalBytes, progressTextZh, progressTextEn));
             }
         }

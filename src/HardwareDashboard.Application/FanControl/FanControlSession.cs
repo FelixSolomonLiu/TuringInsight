@@ -100,9 +100,11 @@ public sealed class FanControlSession(
 
             if (request.Action == "restore")
             {
-                if (channel.Id is null || !_owned.ContainsKey(channel.Id))
+                bool isOwned;
+                lock (_sync) isOwned = channel.Id is not null && _owned.ContainsKey(channel.Id);
+                if (!isOwned)
                     throw new InvalidOperationException("本会话未接管此通道，不改动其他软件的控制状态。");
-                RestoreChannel(channel.Id);
+                RestoreChannel(channel.Id!);
                 return Snapshot();
             }
 
@@ -132,7 +134,9 @@ public sealed class FanControlSession(
 
             if (request.Action == "validate")
             {
-                if (_owned.ContainsKey(channel.Id))
+                bool alreadyOwned;
+                lock (_sync) alreadyOwned = _owned.ContainsKey(channel.Id);
+                if (alreadyOwned)
                     throw new InvalidOperationException("请先恢复此通道为固件自动，再重新验证。");
 
                 var isZeroRpmGpu = channel.ValidationProfile == "ZeroRpmGpu" && channel.Rpm == 0;
@@ -190,15 +194,20 @@ public sealed class FanControlSession(
                     if (backend.Read().Single(c => c.Id == channel.Id).Mode != "Automatic")
                         throw new InvalidOperationException("未确认恢复自动模式。");
 
-                    _verified.Add(ValidationKey(channel));
-                    _validatedMinimum[ValidationKey(channel)] = floor;
-                    _message = isZeroRpmGpu
-                        ? $"0 RPM 唤醒、{floor:0}% 最低输出与自动恢复验证通过（{observed.Rpm:0} RPM）。"
-                        : $"升速、{floor:0}% 最低输出与自动恢复验证通过：{channel.Rpm:0} → {observed.Rpm:0} RPM；当前已恢复固件自动。";
+                    lock (_sync)
+                    {
+                        _verified.Add(ValidationKey(channel));
+                        _validatedMinimum[ValidationKey(channel)] = floor;
+                        _message = isZeroRpmGpu
+                            ? $"0 RPM 唤醒、{floor:0}% 最低输出与自动恢复验证通过（{observed.Rpm:0} RPM）。"
+                            : $"升速、{floor:0}% 最低输出与自动恢复验证通过：{channel.Rpm:0} → {observed.Rpm:0} RPM；当前已恢复固件自动。";
+                    }
                 }
                 finally
                 {
-                    if (_owned.ContainsKey(channel.Id)) RestoreChannel(channel.Id);
+                    bool stillOwned;
+                    lock (_sync) stillOwned = _owned.ContainsKey(channel.Id);
+                    if (stillOwned) RestoreChannel(channel.Id);
                 }
                 return Snapshot();
             }
@@ -249,7 +258,7 @@ public sealed class FanControlSession(
             }
             return Snapshot();
         }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IOException or NotSupportedException)
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or IOException or NotSupportedException or UnauthorizedAccessException)
         {
             return Snapshot() with { Message = exception.Message, Success = false };
         }
@@ -361,7 +370,12 @@ public sealed class FanControlSession(
     public void Restore()
     {
         IOException? firstError = null;
-        foreach (var id in _owned.Keys.ToArray())
+        string[] ownedIds;
+        lock (_sync)
+        {
+            ownedIds = _owned.Keys.ToArray();
+        }
+        foreach (var id in ownedIds)
         {
             try { RestoreChannel(id); }
             catch (IOException error) { firstError ??= error; }

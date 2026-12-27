@@ -338,15 +338,19 @@ public sealed class ThermalBenchmarkSessionService
         var gpuTemps = points.Where(static p => p.GpuTempC is > 0 and < 150 && double.IsFinite(p.GpuTempC.Value)).Select(static p => p.GpuTempC!.Value).ToArray();
         var fans = points.Where(static p => p.MaxFanRpm is >= 0 and < 20_000 && double.IsFinite(p.MaxFanRpm.Value)).Select(static p => p.MaxFanRpm!.Value).ToArray();
         var powers = points
-            .Select(static p =>
-            {
-                var hasCpu = p.CpuPowerW is >= 0 and < 2000 && double.IsFinite(p.CpuPowerW.Value);
-                var hasGpu = p.GpuPowerW is >= 0 and < 2500 && double.IsFinite(p.GpuPowerW.Value);
-                return (hasCpu || hasGpu) ? (double?)((hasCpu ? p.CpuPowerW!.Value : 0d) + (hasGpu ? p.GpuPowerW!.Value : 0d)) : null;
-            })
-            .Where(static v => v.HasValue)
-            .Select(static v => v!.Value)
+            .Where(static p =>
+                p.CpuPowerW is >= 0 and < 2000 && double.IsFinite(p.CpuPowerW.Value) &&
+                p.GpuPowerW is >= 0 and < 2500 && double.IsFinite(p.GpuPowerW.Value))
+            .Select(static p => p.CpuPowerW!.Value + p.GpuPowerW!.Value)
             .ToArray();
+        if (powers.Length == 0)
+        {
+            // Fall back to single-rail average only when the other rail is absent across the entire window.
+            var cpuOnly = points.Where(static p => p.CpuPowerW is >= 0 and < 2000 && double.IsFinite(p.CpuPowerW.Value)).Select(static p => p.CpuPowerW!.Value).ToArray();
+            var gpuOnly = points.Where(static p => p.GpuPowerW is >= 0 and < 2500 && double.IsFinite(p.GpuPowerW.Value)).Select(static p => p.GpuPowerW!.Value).ToArray();
+            if (cpuOnly.Length > 0 && gpuOnly.Length == 0) powers = cpuOnly;
+            else if (gpuOnly.Length > 0 && cpuOnly.Length == 0) powers = gpuOnly;
+        }
 
         var first = points[0].CapturedAt;
         var last = points[^1].CapturedAt;

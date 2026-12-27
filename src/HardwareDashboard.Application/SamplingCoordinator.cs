@@ -14,6 +14,7 @@ public sealed class SamplingCoordinator
     private readonly ReadOnlyCollection<IHardwareProvider> _providers;
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _captureGate = new(1, 1);
+    private readonly TimeSpan _providerDeadline;
     private static readonly TimeSpan ProviderDeadline = TimeSpan.FromSeconds(2);
     private readonly ConcurrentDictionary<string, Task<ProviderCapture>> _pendingCaptures = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, CachedProviderSnapshot> _lastSuccessfulCaptures =
@@ -24,6 +25,15 @@ public sealed class SamplingCoordinator
         IEnumerable<IHardwareProvider> providers,
         TimeSpan? samplingInterval = null,
         TimeProvider? timeProvider = null)
+        : this(providers, samplingInterval, timeProvider, ProviderDeadline)
+    {
+    }
+
+    internal SamplingCoordinator(
+        IEnumerable<IHardwareProvider> providers,
+        TimeSpan? samplingInterval,
+        TimeProvider? timeProvider,
+        TimeSpan providerDeadline)
     {
         ArgumentNullException.ThrowIfNull(providers);
 
@@ -67,6 +77,7 @@ public sealed class SamplingCoordinator
         Array.Sort(providerArray, static (left, right) => StringComparer.Ordinal.Compare(left.Id, right.Id));
         _providers = Array.AsReadOnly(providerArray);
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _providerDeadline = providerDeadline > TimeSpan.Zero ? providerDeadline : ProviderDeadline;
         SamplingInterval = interval;
     }
 
@@ -202,7 +213,7 @@ public sealed class SamplingCoordinator
         _pendingCaptures[provider.Id] = task;
         try
         {
-            var result = await task.WaitAsync(ProviderDeadline, _timeProvider, cancellationToken).ConfigureAwait(false);
+            var result = await task.WaitAsync(_providerDeadline, _timeProvider, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             if (result.Snapshot is { } snapshot)
             {
@@ -228,7 +239,7 @@ public sealed class SamplingCoordinator
         IHardwareProvider provider,
         CancellationToken cancellationToken)
     {
-        using var deadline = new CancellationTokenSource(ProviderDeadline, _timeProvider);
+        using var deadline = new CancellationTokenSource(_providerDeadline, _timeProvider);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token, cancellationToken);
         try
         {

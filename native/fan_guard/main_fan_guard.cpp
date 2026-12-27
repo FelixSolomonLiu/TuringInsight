@@ -6,9 +6,11 @@
 
 #include "turing_abi.h"
 
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <string>
 
 #ifdef _WIN32
@@ -202,6 +204,17 @@ bool RestoreWindowsChannel(const std::string& channel, const std::string& restor
 }
 #endif
 
+#ifndef _WIN32
+bool WriteSysfsValue(const std::string& path, const std::string& value) {
+    std::ofstream out(path);
+    if (!out.is_open()) return false;
+    out << value;
+    out.flush();
+    out.close();
+    return !out.fail();
+}
+#endif
+
 bool RestoreLinuxChannel(const std::string& channel, const std::string& restoreArg) {
 #ifndef _WIN32
     // 1. Linux hwmon PWM: linux-hwmon/hwmon<N>/pwm<M>
@@ -211,28 +224,19 @@ bool RestoreLinuxChannel(const std::string& channel, const std::string& restoreA
         const std::string chip = channel.substr(12, slash - 12);
         const std::string pwm = channel.substr(slash + 1);
         if (!IsDigitsSuffix(chip, "hwmon") || !IsDigitsSuffix(pwm, "pwm")) return false;
-        std::ofstream out("/sys/class/hwmon/" + chip + "/" + pwm + "_enable");
-        if (!out.is_open()) return false;
-        out << "2"; // Firmware automatic
-        return out.good();
+        return WriteSysfsValue("/sys/class/hwmon/" + chip + "/" + pwm + "_enable", "2");
     }
 
     // 2. Linux ACPI platform_profile: os-acpi/linux*, os-power/linux*, or linux-acpi/*
     if (channel.rfind("os-acpi/linux", 0) == 0 || channel.rfind("os-power/linux", 0) == 0 || channel.rfind("linux-acpi/", 0) == 0) {
         const std::string target = (!restoreArg.empty() && (restoreArg == "quiet" || restoreArg == "low-power" || restoreArg == "balanced" || restoreArg == "performance"))
             ? restoreArg : "balanced";
-        std::ofstream out("/sys/firmware/acpi/platform_profile");
-        if (!out.is_open()) return false;
-        out << target;
-        return out.good();
+        return WriteSysfsValue("/sys/firmware/acpi/platform_profile", target);
     }
 
     // 3. Linux ASUS ROG/TUF throttle_thermal_policy: oem/asus*
     if (channel.rfind("oem/asus", 0) == 0) {
-        std::ofstream out("/sys/devices/platform/asus-nb-wmi/throttle_thermal_policy");
-        if (!out.is_open()) return false;
-        out << "0"; // Balanced / Normal
-        return out.good();
+        return WriteSysfsValue("/sys/devices/platform/asus-nb-wmi/throttle_thermal_policy", "0");
     }
 
     return false;
@@ -243,14 +247,34 @@ bool RestoreLinuxChannel(const std::string& channel, const std::string& restoreA
 #endif
 }
 
+bool ParsePositiveOwnerPid(const char* text, uint64_t& outPid) {
+    if (!text || text[0] == '\0' || text[0] == '-' || text[0] == '+') return false;
+    errno = 0;
+    char* endPtr = nullptr;
+    const unsigned long long val = std::strtoull(text, &endPtr, 10);
+    if (errno == ERANGE || endPtr == text || *endPtr != '\0' || val == 0) return false;
+#ifdef _WIN32
+    if (val > static_cast<unsigned long long>(std::numeric_limits<DWORD>::max())) return false;
+#else
+    if (val > static_cast<unsigned long long>(std::numeric_limits<int32_t>::max())) return false;
+#endif
+    outPid = static_cast<uint64_t>(val);
+    return true;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
-    unsigned long ownerPid = 0;
+    uint64_t ownerPid = 0;
     std::string channel;
     std::string restoreArg;
     for (int i = 1; i + 1 < argc; ++i) {
-        if (std::strcmp(argv[i], "--owner") == 0) ownerPid = std::strtoul(argv[++i], nullptr, 10);
+        if (std::strcmp(argv[i], "--owner") == 0) {
+            if (!ParsePositiveOwnerPid(argv[++i], ownerPid)) {
+                std::puts("USAGE");
+                return 2;
+            }
+        }
         else if (std::strcmp(argv[i], "--channel") == 0) channel = argv[++i];
         else if (std::strcmp(argv[i], "--restore-arg") == 0) restoreArg = argv[++i];
     }
@@ -270,7 +294,8 @@ int main(int argc, char** argv) {
     std::puts("READY");
     std::fflush(stdout);
 
-    char line[128]{};
+    char chunk[128]{};
+    std::string stdinAccum;
     bool cleanlyRestored = false;
 
     while (true) {
@@ -283,13 +308,14 @@ int main(int argc, char** argv) {
             if (PeekNamedPipe(stdinH, nullptr, 0, nullptr, &avail, nullptr)) {
                 if (avail > 0) {
                     DWORD readBytes = 0;
-                    const DWORD toRead = avail < (sizeof(line) - 1) ? avail : static_cast<DWORD>(sizeof(line) - 1);
-                    if (ReadFile(stdinH, line, toRead, &readBytes, nullptr) && readBytes > 0) {
-                        line[readBytes] = '\0';
-                        if (std::strstr(line, "RESTORED") != nullptr) {
+                    const DWORD toRead = avail < sizeof(chunk) ? avail : static_cast<DWORD>(sizeof(chunk));
+                    if (ReadFile(stdinH, chunk, toRead, &readBytes, nullptr) && readBytes > 0) {
+                        stdinAccum.append(chunk, readBytes);
+                        if (stdinAccum.find("RESTORED") != std::string::npos) {
                             cleanlyRestored = true;
                             break;
                         }
+                        if (stdinAccum.size() > 64) stdinAccum.erase(0, stdinAccum.size() - 32);
                     }
                 }
             } else {
@@ -304,13 +330,15 @@ int main(int argc, char** argv) {
         int pr = poll(&pfd, 1, 250);
         if (pr > 0) {
             if (pfd.revents & POLLIN) {
-                ssize_t n = read(STDIN_FILENO, line, sizeof(line) - 1);
+                ssize_t n = read(STDIN_FILENO, chunk, sizeof(chunk));
+                if (n < 0 && errno == EINTR) continue;
                 if (n <= 0) break;
-                line[n] = '\0';
-                if (std::strstr(line, "RESTORED") != nullptr) {
+                stdinAccum.append(chunk, static_cast<size_t>(n));
+                if (stdinAccum.find("RESTORED") != std::string::npos) {
                     cleanlyRestored = true;
                     break;
                 }
+                if (stdinAccum.size() > 64) stdinAccum.erase(0, stdinAccum.size() - 32);
             } else if (pfd.revents & (POLLHUP | POLLERR)) {
                 break;
             }

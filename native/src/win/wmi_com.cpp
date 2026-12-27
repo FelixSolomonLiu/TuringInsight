@@ -355,6 +355,11 @@ int32_t WmiQueryJson(const char* ns_utf8, const char* wql_utf8, char* out_json, 
         IWbemClassObject* rawObj = nullptr;
         ULONG returned = 0;
         hr = enumerator->Next(5000, 1, &rawObj, &returned);
+        if (hr == WBEM_E_ACCESS_DENIED || hr == E_ACCESSDENIED) return TI_ERR_ACCESS;
+        if (FAILED(hr)) {
+            if (rowCount == 0) return TI_ERR_UNAVAILABLE;
+            break;
+        }
         if (hr == WBEM_S_TIMEDOUT || returned == 0 || !rawObj) break;
         ComPtr<IWbemClassObject> obj;
         obj.Attach(rawObj);
@@ -582,8 +587,12 @@ int32_t LenovoSmartFanMode(int32_t set_mode, int32_t* out_current_mode, int32_t*
         VariantInit(&arg);
         arg.vt = VT_UI4;
         arg.ulVal = static_cast<ULONG>(set_mode);
-        inInst->Put(L"Data", 0, &arg, 0);
+        hr = inInst->Put(L"Data", 0, &arg, 0);
         VariantClear(&arg);
+        if (FAILED(hr)) {
+            VariantClear(&relPath);
+            return TI_ERR_UNAVAILABLE;
+        }
 
         BSTR bSet = SysAllocString(L"SetSmartFanMode");
         ComPtr<IWbemClassObject> outObj;

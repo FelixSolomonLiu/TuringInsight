@@ -402,15 +402,35 @@ public sealed class LiquidctlExternalProvider : IHardwareProvider
 
         try
         {
+            // Drain stderr concurrently so a verbose driver error cannot deadlock stdout reads.
+            var errTask = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
             var sb = new StringBuilder(4096);
             var buffer = new char[4096];
-            while (sb.Length < MaxJsonBytes)
+            var truncated = false;
+            while (true)
             {
                 var read = await proc.StandardOutput.ReadAsync(buffer.AsMemory(), timeoutCts.Token).ConfigureAwait(false);
                 if (read <= 0) break;
+                var remaining = MaxJsonBytes - sb.Length;
+                if (remaining <= 0)
+                {
+                    truncated = true;
+                    break;
+                }
+                if (read > remaining)
+                {
+                    sb.Append(buffer, 0, remaining);
+                    truncated = true;
+                    break;
+                }
                 sb.Append(buffer, 0, read);
             }
-            var errTask = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
+            if (truncated)
+            {
+                try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+                _ = errTask.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                return (true, null, $"liquidctl output exceeded {MaxJsonBytes / 1024} KiB limit.");
+            }
             await proc.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
             var err = await errTask.ConfigureAwait(false);
             if (proc.ExitCode != 0)
@@ -421,9 +441,10 @@ public sealed class LiquidctlExternalProvider : IHardwareProvider
             }
             return (true, sb.ToString(), null);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
             try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+            if (cancellationToken.IsCancellationRequested) throw;
             return (true, null, "liquidctl status timed out after 1.5 s.");
         }
     }

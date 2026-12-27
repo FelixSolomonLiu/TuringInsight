@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "turing_abi.h"
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -30,10 +31,12 @@ std::string GetSmbiosString(const uint8_t* str_start, const uint8_t* end, uint8_
     const uint8_t* p = str_start;
     uint8_t cur = 1;
     while (p < end && *p != 0) {
-        const size_t len = strnlen(reinterpret_cast<const char*>(p), static_cast<size_t>(end - p));
+        const size_t remaining = static_cast<size_t>(end - p);
+        const size_t len = strnlen(reinterpret_cast<const char*>(p), remaining);
         if (cur == index) {
             return std::string(reinterpret_cast<const char*>(p), len);
         }
+        if (len >= remaining) break;
         p += len + 1;
         cur++;
     }
@@ -123,6 +126,7 @@ int32_t ReadSmbios(ti_smbios_info_t* out_info, ti_dimm_info_t* out_dimms, int32_
         while (next + 1 < end && !(next[0] == 0 && next[1] == 0)) {
             next++;
         }
+        if (next + 1 >= end) break;
         ptr = next + 2;
         if (sh->type == 127) break; // End-of-table
     }

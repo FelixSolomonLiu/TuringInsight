@@ -372,15 +372,22 @@ int32_t ReadBattery(ti_battery_info_t* out_battery) {
     if (!psDir) return TI_OK;
 
     std::string batRoot;
+    std::string fallbackRoot;
     while (auto* ent = readdir(psDir)) {
         if (ent->d_name[0] == '.') continue;
-        const std::string p = std::string("/sys/class/power_supply/") + ent->d_name;
-        if (ReadTrimmed(p + "/type") == "Battery") {
+        const std::string name = ent->d_name;
+        const std::string p = "/sys/class/power_supply/" + name;
+        if (ReadTrimmed(p + "/type") != "Battery") continue;
+        const std::string scope = ReadTrimmed(p + "/scope");
+        if (scope == "Device") continue;
+        if (scope == "System" || name.rfind("BAT", 0) == 0) {
             batRoot = p;
             break;
         }
+        if (fallbackRoot.empty()) fallbackRoot = p;
     }
     closedir(psDir);
+    if (batRoot.empty()) batRoot = fallbackRoot;
     if (batRoot.empty()) return TI_OK;
 
     out_battery->present = 1u;
@@ -575,7 +582,8 @@ int32_t ReadGpus(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out_count
                     if (!t1.empty()) g.temp_c = std::strtod(t1.c_str(), nullptr) / 1000.0;
                     const std::string t2 = ReadTrimmed(hp + "/temp2_input");
                     if (!t2.empty()) g.hotspot_c = std::strtod(t2.c_str(), nullptr) / 1000.0;
-                    const std::string p1 = ReadTrimmed(hp + "/power1_average");
+                    std::string p1 = ReadTrimmed(hp + "/power1_average");
+                    if (p1.empty()) p1 = ReadTrimmed(hp + "/power1_input");
                     if (!p1.empty()) g.power_w = std::strtod(p1.c_str(), nullptr) / 1000000.0;
                     const std::string f1 = ReadTrimmed(hp + "/fan1_input");
                     if (!f1.empty()) g.fan_rpm = std::strtod(f1.c_str(), nullptr);
@@ -620,16 +628,26 @@ int32_t GetPowerSchemeMode(int32_t* out_mode) {
 
 int32_t SetPowerSchemeMode(int32_t mode) {
     const std::string choices = ReadTrimmed("/sys/firmware/acpi/platform_profile_choices");
-    const char* value = "balanced";
-    if (mode == TI_POWER_QUIET) {
-        value = choices.find("quiet") != std::string::npos ? "quiet" : "low-power";
-    } else if (mode == TI_POWER_PERFORMANCE) {
-        value = "performance";
+    const char* value = nullptr;
+    switch (mode) {
+        case TI_POWER_QUIET:
+            value = choices.find("quiet") != std::string::npos ? "quiet" : "low-power";
+            break;
+        case TI_POWER_BALANCED:
+            value = "balanced";
+            break;
+        case TI_POWER_PERFORMANCE:
+            value = "performance";
+            break;
+        default:
+            return TI_ERR_INVALID_ARG;
     }
     std::ofstream out("/sys/firmware/acpi/platform_profile");
     if (!out.is_open()) return TI_ERR_ACCESS;
     out << value;
-    return out.good() ? TI_OK : TI_ERR_ACCESS;
+    out.flush();
+    out.close();
+    return !out.fail() ? TI_OK : TI_ERR_ACCESS;
 }
 
 int32_t WmiQueryJson(const char*, const char*, char*, int32_t, int32_t*) { return TI_ERR_UNSUPPORTED; }

@@ -61,6 +61,7 @@ public sealed class AmdAdlFanControlBackend : IFanControlBackend
     private readonly Adl2GetTemp? _getTemp;
     private readonly Adl2GetFan? _getFan;
     private readonly Adl2SetFan? _setFan;
+    private readonly object _sync = new();
     private readonly List<(int Index, int Bus, string Name)> _adapters = [];
     private readonly Dictionary<string, (int AdapterIndex, AdlOdNFanControl Original)> _channels = [];
     private readonly Dictionary<string, uint> _nativeAdlxChannels = [];
@@ -75,7 +76,9 @@ public sealed class AmdAdlFanControlBackend : IFanControlBackend
         _malloc = static size => Marshal.AllocHGlobal(size);
         var nativeGpus = Native.TuringNativeInterop.TryReadGpus();
         _hasNativeAdlx = nativeGpus is not null &&
-            nativeGpus.Any(static g => g.VendorId == 0x1002u && string.Equals(g.GetBackend(), "ADLX", StringComparison.OrdinalIgnoreCase));
+            nativeGpus.Any(static g => g.VendorId == 0x1002u &&
+                (string.Equals(g.GetBackend(), "AMD ADLX", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(g.GetBackend(), "ADLX", StringComparison.OrdinalIgnoreCase)));
 
         var systemAdl = Path.Combine(Environment.SystemDirectory, "atiadlxx.dll");
         if (!NativeLibrary.TryLoad(systemAdl, out _library))
@@ -157,13 +160,17 @@ public sealed class AmdAdlFanControlBackend : IFanControlBackend
 
                     coveredBuses.Add(gpu.BusNumber);
                     var id = $"adlx/{gpu.BusNumber}/0";
-                    _nativeAdlxChannels[id] = gpu.BusNumber;
+                    bool isManual;
+                    lock (_sync)
+                    {
+                        _nativeAdlxChannels[id] = gpu.BusNumber;
+                        isManual = _manual.Contains(id);
+                    }
                     var name = gpu.GetName();
                     if (string.IsNullOrWhiteSpace(name)) name = "AMD Radeon GPU";
                     double? temp = double.IsFinite(gpu.TempC) && gpu.TempC > 0d ? gpu.TempC : null;
                     double? rpm = hasRpm ? gpu.FanRpm : null;
                     double? duty = double.IsFinite(gpu.FanDutyPct) && gpu.FanDutyPct is >= 0d and <= 100d ? gpu.FanDutyPct : null;
-                    var isManual = _manual.Contains(id);
                     result.Add(new(
                         Id: id,
                         Name: "AMD GPU FAN",
@@ -172,7 +179,7 @@ public sealed class AmdAdlFanControlBackend : IFanControlBackend
                         Temperature: temp,
                         Rpm: rpm,
                         Duty: duty,
-                        Minimum: 35,
+                        Minimum: 40,
                         Maximum: 100,
                         HasWriteInterface: writable,
                         Verified: false,
@@ -261,18 +268,26 @@ public sealed class AmdAdlFanControlBackend : IFanControlBackend
 
     public void SetDuty(string channelId, double duty)
     {
-        if (_nativeAdlxChannels.TryGetValue(channelId, out var adlxUid))
+        uint adlxUid;
+        bool isAdlx;
+        (int AdapterIndex, AdlOdNFanControl Original) entry = default;
+        lock (_sync)
         {
-            if (!double.IsFinite(duty) || duty is < 35 or > 100)
+            isAdlx = _nativeAdlxChannels.TryGetValue(channelId, out adlxUid);
+            if (!isAdlx && (!_channels.TryGetValue(channelId, out entry) || _setFan is null))
+                throw new IOException("AMD 风扇控制通道不可用。");
+        }
+
+        if (isAdlx)
+        {
+            if (!double.IsFinite(duty) || duty is < 40 or > 100)
                 throw new ArgumentOutOfRangeException(nameof(duty));
             if (!Native.TuringNativeInterop.TrySetAmdFanDuty(adlxUid, (uint)Math.Round(duty)))
                 throw new IOException("AMD ADLX 设置风扇曲线/占空比失败。");
-            _manual.Add(channelId);
+            lock (_sync) _manual.Add(channelId);
             return;
         }
 
-        if (!_channels.TryGetValue(channelId, out var entry) || _setFan is null)
-            throw new IOException("AMD 风扇控制通道不可用。");
         if (!double.IsFinite(duty) || duty is < 40 or > 100)
             throw new ArgumentOutOfRangeException(nameof(duty));
 
@@ -281,27 +296,35 @@ public sealed class AmdAdlFanControlBackend : IFanControlBackend
         control.FanControlMode = 0; // Manual RPM/PWM percentage
         control.CurrentFanSpeedMode = 1; // Percentage
         control.TargetFanSpeed = (int)Math.Round(duty);
-        var rc = _setFan(_context, entry.AdapterIndex, ref control);
+        var rc = _setFan!(_context, entry.AdapterIndex, ref control);
         if (rc != 0) throw new IOException($"AMD ADL2 设置风扇输出失败（{rc}）。");
-        _manual.Add(channelId);
+        lock (_sync) _manual.Add(channelId);
     }
 
     public void Restore(string channelId)
     {
-        if (_nativeAdlxChannels.TryGetValue(channelId, out var adlxUid))
+        uint adlxUid;
+        bool isAdlx;
+        (int AdapterIndex, AdlOdNFanControl Original) entry = default;
+        lock (_sync)
+        {
+            isAdlx = _nativeAdlxChannels.TryGetValue(channelId, out adlxUid);
+            if (!isAdlx && (!_channels.TryGetValue(channelId, out entry) || _setFan is null)) return;
+        }
+
+        if (isAdlx)
         {
             if (!Native.TuringNativeInterop.TrySetAmdFanAuto(adlxUid))
                 throw new IOException("AMD ADLX 恢复自动风扇控制失败。");
-            _manual.Remove(channelId);
+            lock (_sync) _manual.Remove(channelId);
             return;
         }
 
-        if (!_channels.TryGetValue(channelId, out var entry) || _setFan is null) return;
         var restore = entry.Original;
         restore.Mode = 0; // ADL_ODN_CONTROLTYPE_AUTO
-        var rc = _setFan(_context, entry.AdapterIndex, ref restore);
+        var rc = _setFan!(_context, entry.AdapterIndex, ref restore);
         if (rc != 0) throw new IOException($"AMD ADL2 恢复自动控制失败（{rc}）。");
-        _manual.Remove(channelId);
+        lock (_sync) _manual.Remove(channelId);
     }
 
     private int _disposed;
@@ -309,7 +332,9 @@ public sealed class AmdAdlFanControlBackend : IFanControlBackend
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        foreach (var id in _manual.ToArray())
+        string[] active;
+        lock (_sync) active = _manual.ToArray();
+        foreach (var id in active)
         {
             try { Restore(id); } catch { }
         }

@@ -667,7 +667,7 @@ public static unsafe class TuringNativeInterop
                 return TiNativeConstants.Ok;
             }
 
-            if (rc == TiNativeConstants.ErrBufferSmall && outLen > capacity && outLen <= 16 * 1024 * 1024)
+            if (rc == TiNativeConstants.ErrBufferSmall && outLen >= capacity && outLen <= 16 * 1024 * 1024)
             {
                 capacity = outLen + 1024;
                 continue;

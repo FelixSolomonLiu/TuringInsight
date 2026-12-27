@@ -9,6 +9,7 @@ namespace HardwareDashboard.Application.FanControl;
 /// </summary>
 public sealed class IntelIgclFanControlBackend : IFanControlBackend
 {
+    private readonly object _sync = new();
     private readonly HashSet<string> _manual = new(StringComparer.Ordinal);
     private readonly Dictionary<string, uint> _buses = new(StringComparer.Ordinal);
 
@@ -51,7 +52,12 @@ public sealed class IntelIgclFanControlBackend : IFanControlBackend
             }
 
             var id = $"igcl/{gpu.BusNumber}/0";
-            _buses[id] = gpu.BusNumber;
+            bool isManual;
+            lock (_sync)
+            {
+                _buses[id] = gpu.BusNumber;
+                isManual = _manual.Contains(id);
+            }
             var name = gpu.GetName();
             if (string.IsNullOrWhiteSpace(name))
             {
@@ -61,7 +67,6 @@ public sealed class IntelIgclFanControlBackend : IFanControlBackend
             double? temp = double.IsFinite(gpu.TempC) && gpu.TempC > 0d ? gpu.TempC : null;
             double? rpm = hasRpm ? gpu.FanRpm : null;
             double? duty = hasDuty ? gpu.FanDutyPct : null;
-            var isManual = _manual.Contains(id);
 
             list.Add(new FanChannel(
                 Id: id,
@@ -71,7 +76,7 @@ public sealed class IntelIgclFanControlBackend : IFanControlBackend
                 Temperature: temp,
                 Rpm: rpm,
                 Duty: duty,
-                Minimum: 35,
+                Minimum: 40,
                 Maximum: 100,
                 HasWriteInterface: writable,
                 Verified: false,
@@ -92,12 +97,16 @@ public sealed class IntelIgclFanControlBackend : IFanControlBackend
 
     public void SetDuty(string channelId, double duty)
     {
-        if (!_buses.TryGetValue(channelId, out var bus))
+        uint bus;
+        lock (_sync)
         {
-            throw new IOException("Intel IGCL 风扇通道不可用。");
+            if (!_buses.TryGetValue(channelId, out bus))
+            {
+                throw new IOException("Intel IGCL 风扇通道不可用。");
+            }
         }
 
-        if (!double.IsFinite(duty) || duty is < 35d or > 100d)
+        if (!double.IsFinite(duty) || duty is < 40d or > 100d)
         {
             throw new ArgumentOutOfRangeException(nameof(duty));
         }
@@ -107,14 +116,18 @@ public sealed class IntelIgclFanControlBackend : IFanControlBackend
             throw new IOException("Intel IGCL 设置风扇固定占空比失败。");
         }
 
-        _manual.Add(channelId);
+        lock (_sync) _manual.Add(channelId);
     }
 
     public void Restore(string channelId)
     {
-        if (!_buses.TryGetValue(channelId, out var bus))
+        uint bus;
+        lock (_sync)
         {
-            return;
+            if (!_buses.TryGetValue(channelId, out bus))
+            {
+                return;
+            }
         }
 
         if (!Native.TuringNativeInterop.TrySetIntelFanAuto(bus, 0u))

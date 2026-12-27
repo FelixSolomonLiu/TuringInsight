@@ -36,7 +36,9 @@ internal sealed class RtssSharedMemoryBridge : IDisposable
         public uint OsdFrame;
     }
 
+    private readonly object _sync = new();
     private bool _hadActiveSlot;
+    private bool _disposed;
 
     public bool TryPublish(GameOverlaySnapshot snapshot, bool enabledAndVisible)
     {
@@ -45,31 +47,52 @@ internal sealed class RtssSharedMemoryBridge : IDisposable
             return false;
         }
 
-        if (!enabledAndVisible)
+        lock (_sync)
         {
-            if (_hadActiveSlot)
+            if (_disposed)
             {
-                ClearSlot();
+                return false;
             }
-            return false;
-        }
 
-        var text = FormatOsdText(snapshot);
-        return WriteToRtss(text, clearOnly: false);
+            if (!enabledAndVisible)
+            {
+                if (_hadActiveSlot)
+                {
+                    ClearSlotUnsafe();
+                }
+                return false;
+            }
+
+            var text = FormatOsdText(snapshot);
+            return WriteToRtssUnsafe(text, clearOnly: false);
+        }
     }
 
     public void ClearSlot()
     {
-        if (!OperatingSystem.IsWindows() || !_hadActiveSlot)
+        if (!OperatingSystem.IsWindows())
         {
             return;
         }
 
-        _ = WriteToRtss(string.Empty, clearOnly: true);
+        lock (_sync)
+        {
+            ClearSlotUnsafe();
+        }
+    }
+
+    private void ClearSlotUnsafe()
+    {
+        if (!_hadActiveSlot)
+        {
+            return;
+        }
+
+        _ = WriteToRtssUnsafe(string.Empty, clearOnly: true);
         _hadActiveSlot = false;
     }
 
-    private bool WriteToRtss(string osdText, bool clearOnly)
+    private bool WriteToRtssUnsafe(string osdText, bool clearOnly)
     {
         var hMap = OpenFileMappingW(FileMapAllAccess, false, MappingName);
         if (hMap == 0)
@@ -88,24 +111,38 @@ internal sealed class RtssSharedMemoryBridge : IDisposable
 
             try
             {
+                if (VirtualQuery(basePtr, out var mbi, (nuint)Marshal.SizeOf<MemoryBasicInformation>()) == 0 ||
+                    mbi.RegionSize < (nuint)Marshal.SizeOf<RtssHeaderPrefix>())
+                {
+                    return false;
+                }
+
+                var regionSize = (ulong)mbi.RegionSize;
                 var hdr = Marshal.PtrToStructure<RtssHeaderPrefix>(basePtr);
                 if (hdr.Signature != RtssSignature ||
                     hdr.Version < MinVersion ||
                     hdr.OsdEntrySize < 288u ||
                     hdr.OsdArrSize <= 1u ||
-                    hdr.OsdArrOffset == 0u)
+                    hdr.OsdArrOffset == 0u ||
+                    hdr.OsdArrOffset >= regionSize)
                 {
                     return false;
                 }
 
-                // Slot 0 is reserved by RTSS itself; scan 1..OsdArrSize-1.
+                // Slot 0 is reserved by RTSS itself; scan 1..OsdArrSize-1 within mapped region bounds.
                 nint targetEntry = 0;
                 nint firstFreeEntry = 0;
                 var ownerBytes = Encoding.ASCII.GetBytes(OwnerName);
+                var maxSlots = Math.Min(hdr.OsdArrSize, 16u);
 
-                for (uint slot = 1u; slot < hdr.OsdArrSize && slot < 16u; slot++)
+                for (uint slot = 1u; slot < maxSlots; slot++)
                 {
-                    var entry = basePtr + (nint)(hdr.OsdArrOffset + (slot * hdr.OsdEntrySize));
+                    var offset = (ulong)hdr.OsdArrOffset + ((ulong)slot * hdr.OsdEntrySize);
+                    if (offset > regionSize || (ulong)hdr.OsdEntrySize > regionSize - offset)
+                    {
+                        break;
+                    }
+                    var entry = basePtr + (nint)offset;
                     var ownerPtr = entry + 256; // szOSD[256], followed by szOSDOwner[32]
                     if (MatchesAscii(ownerPtr, 32, ownerBytes))
                     {
@@ -123,8 +160,9 @@ internal sealed class RtssSharedMemoryBridge : IDisposable
                 {
                     if (targetEntry != 0)
                     {
-                        ZeroMemoryRange(targetEntry, 288);
-                        Marshal.WriteInt32(basePtr, OsdFrameOffset, unchecked((int)(hdr.OsdFrame + 1u)));
+                        var clearLen = hdr.OsdEntrySize >= 288u + 4096u ? 288 + 4096 : 288;
+                        ZeroMemoryRange(targetEntry, clearLen);
+                        IncrementOsdFrame(basePtr);
                     }
                     return true;
                 }
@@ -146,7 +184,7 @@ internal sealed class RtssSharedMemoryBridge : IDisposable
                     WriteAsciiFixed(targetEntry + 288, 4096, ansi);
                 }
 
-                Marshal.WriteInt32(basePtr, OsdFrameOffset, unchecked((int)(hdr.OsdFrame + 1u)));
+                IncrementOsdFrame(basePtr);
                 _hadActiveSlot = true;
                 return true;
             }
@@ -159,6 +197,15 @@ internal sealed class RtssSharedMemoryBridge : IDisposable
         {
             _ = CloseHandle(hMap);
         }
+    }
+
+    private static void IncrementOsdFrame(nint basePtr)
+    {
+        // Note: project compiles without /unsafe; use memory barriers around read-modify-write.
+        Thread.MemoryBarrier();
+        var cur = Marshal.ReadInt32(basePtr, OsdFrameOffset);
+        Marshal.WriteInt32(basePtr, OsdFrameOffset, unchecked(cur + 1));
+        Thread.MemoryBarrier();
     }
 
     internal static string FormatOsdText(GameOverlaySnapshot s)
@@ -287,7 +334,36 @@ internal sealed class RtssSharedMemoryBridge : IDisposable
         }
     }
 
-    public void Dispose() => ClearSlot();
+    public void Dispose()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        lock (_sync)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            ClearSlotUnsafe();
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MemoryBasicInformation
+    {
+        public nint BaseAddress;
+        public nint AllocationBase;
+        public uint AllocationProtect;
+        public ushort PartitionId;
+        public nuint RegionSize;
+        public uint State;
+        public uint Protect;
+        public uint Type;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern nuint VirtualQuery(nint lpAddress, out MemoryBasicInformation lpBuffer, nuint dwLength);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern nint OpenFileMappingW(uint desiredAccess, [MarshalAs(UnmanagedType.Bool)] bool inheritHandle, string name);

@@ -9,6 +9,7 @@
   #include <windows.h>
 #else
   #include <fcntl.h>
+  #include <sys/file.h>
   #include <sys/mman.h>
   #include <sys/stat.h>
   #include <unistd.h>
@@ -18,7 +19,9 @@ namespace {
 
 #ifdef _WIN32
 constexpr const wchar_t* kShmName = L"Local\\TuringInsight.Ring.v3";
+constexpr const wchar_t* kShmLockName = L"Local\\TuringInsight.Ring.v3.WriteLock";
 HANDLE g_mapHandle = nullptr;
+HANDLE g_writeMutex = nullptr;
 bool g_writable = false;
 #else
 constexpr const char* kShmName = "/turing_insight_ring_v3";
@@ -28,6 +31,33 @@ bool g_writable = false;
 
 ti_shm_ring_t* g_ring = nullptr;
 std::mutex g_shmMutex;
+
+struct CrossProcessWriteGuard {
+    bool locked = false;
+    CrossProcessWriteGuard() {
+#ifdef _WIN32
+        if (!g_writeMutex) {
+            g_writeMutex = CreateMutexW(nullptr, FALSE, kShmLockName);
+        }
+        if (g_writeMutex) {
+            const DWORD rc = WaitForSingleObject(g_writeMutex, 500);
+            locked = (rc == WAIT_OBJECT_0 || rc == WAIT_ABANDONED);
+        }
+#else
+        if (g_shmFd >= 0) {
+            locked = (flock(g_shmFd, LOCK_EX) == 0);
+        }
+#endif
+    }
+    ~CrossProcessWriteGuard() {
+        if (!locked) return;
+#ifdef _WIN32
+        if (g_writeMutex) ReleaseMutex(g_writeMutex);
+#else
+        if (g_shmFd >= 0) flock(g_shmFd, LOCK_UN);
+#endif
+    }
+};
 
 bool EnsureMapped(bool need_write) {
     if (g_ring != nullptr && (!need_write || g_writable)) {
@@ -59,7 +89,7 @@ bool EnsureMapped(bool need_write) {
     g_ring = static_cast<ti_shm_ring_t*>(view);
     g_writable = need_write;
 #else
-    int flags = need_write ? (O_CREAT | O_RDWR) : O_RDONLY;
+    const int flags = need_write ? (O_CREAT | O_RDWR) : O_RDONLY;
     bool created = false;
     int fd = need_write ? shm_open(kShmName, O_CREAT | O_EXCL | O_RDWR, 0600) : -1;
     if (fd >= 0) {
@@ -70,8 +100,27 @@ bool EnsureMapped(bool need_write) {
     if (fd < 0) {
         return false;
     }
-    if (created) {
-        if (ftruncate(fd, static_cast<off_t>(sizeof(ti_shm_ring_t))) != 0) {
+    struct stat st{};
+    if (fstat(fd, &st) != 0) {
+        close(fd);
+        return false;
+    }
+    const off_t minSize = static_cast<off_t>(sizeof(ti_shm_ring_t));
+    if (st.st_size < minSize) {
+        if (!need_write) {
+            close(fd);
+            return false;
+        }
+        if (flock(fd, LOCK_EX) == 0) {
+            struct stat st2{};
+            const bool stillSmall = (fstat(fd, &st2) == 0 && st2.st_size < minSize);
+            const bool ok = !stillSmall || (ftruncate(fd, minSize) == 0);
+            flock(fd, LOCK_UN);
+            if (!ok) {
+                close(fd);
+                return false;
+            }
+        } else {
             close(fd);
             return false;
         }
@@ -91,13 +140,19 @@ bool EnsureMapped(bool need_write) {
 #endif
 
     if (need_write && (created || g_ring->magic != TI_SHM_MAGIC || g_ring->version != TI_ABI_VERSION)) {
-        std::atomic_ref<uint64_t> seq(g_ring->seqlock);
-        seq.fetch_add(1u, std::memory_order_acq_rel);
-        g_ring->write_index = 0;
-        g_ring->capacity = TI_RING_CAPACITY;
-        g_ring->version = TI_ABI_VERSION;
-        g_ring->magic = TI_SHM_MAGIC;
-        seq.store((seq.load(std::memory_order_relaxed) + 1u) & ~1ull, std::memory_order_release);
+        CrossProcessWriteGuard writeLock;
+        if (writeLock.locked && (created || g_ring->magic != TI_SHM_MAGIC || g_ring->version != TI_ABI_VERSION)) {
+            std::atomic_ref<uint64_t> seq(g_ring->seqlock);
+            const uint64_t cur = seq.load(std::memory_order_relaxed);
+            seq.store(cur | 1ull, std::memory_order_release);
+            std::atomic_thread_fence(std::memory_order_acq_rel);
+            g_ring->write_index = 0;
+            g_ring->capacity = TI_RING_CAPACITY;
+            g_ring->version = TI_ABI_VERSION;
+            g_ring->magic = TI_SHM_MAGIC;
+            std::atomic_thread_fence(std::memory_order_release);
+            seq.store((cur & ~1ull) + 2ull, std::memory_order_release);
+        }
     }
     return true;
 }
@@ -111,9 +166,12 @@ int32_t ShmPublish(const ti_shm_snapshot_t* snapshot) {
     std::lock_guard<std::mutex> lock(g_shmMutex);
     if (!EnsureMapped(true)) return TI_ERR_UNAVAILABLE;
 
+    CrossProcessWriteGuard writeLock;
+    if (!writeLock.locked) return TI_ERR_UNAVAILABLE;
+
     std::atomic_ref<uint64_t> seq(g_ring->seqlock);
     // Odd seqlock marks writer active so concurrent cross-process readers retry instead of tearing.
-    uint64_t s = seq.load(std::memory_order_relaxed);
+    const uint64_t s = seq.load(std::memory_order_relaxed);
     seq.store(s | 1ull, std::memory_order_release);
     std::atomic_thread_fence(std::memory_order_acq_rel);
 

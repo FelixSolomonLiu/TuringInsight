@@ -156,7 +156,7 @@ public sealed class LocalAgentPipeTransportTests
                              PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly))
             {
                 await incompleteClient.ConnectAsync(cancellation.Token);
-                await Task.Delay(TimeSpan.FromMilliseconds(400), cancellation.Token);
+                await Task.Delay(TimeSpan.FromMilliseconds(600), cancellation.Token);
             }
 
             Assert.False(serverTask.IsCompleted);

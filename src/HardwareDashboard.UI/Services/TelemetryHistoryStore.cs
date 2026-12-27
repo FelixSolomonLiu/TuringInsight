@@ -244,13 +244,15 @@ public sealed class TelemetryHistoryStore
         try
         {
             await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
-            if (_lastPersistedAt is { } last && snapshot.CapturedAt - last < _writeInterval)
+            if (_lastPersistedAt is { } last &&
+                snapshot.CapturedAt >= last &&
+                snapshot.CapturedAt - last < _writeInterval)
             {
                 return new TelemetryHistoryWriteResult(false, 0, "Write interval has not elapsed.");
             }
 
             var readingsById = snapshot.Readings
-                .Where(static reading => reading.Value is not null)
+                .Where(static reading => reading.Value is double v && double.IsFinite(v))
                 .ToDictionary(static reading => reading.SensorId, StringComparer.Ordinal);
             var devicesById = snapshot.Devices.ToDictionary(static device => device.Id, StringComparer.Ordinal);
             var rows = snapshot.Sensors
@@ -280,12 +282,13 @@ public sealed class TelemetryHistoryStore
                 .BeginTransactionAsync(cancellationToken)
                 .ConfigureAwait(false);
             var capturedMs = snapshot.CapturedAt.ToUnixTimeMilliseconds();
+            var insertedRows = new List<HistoryRow>(rows.Length);
             await using (var command = connection.CreateCommand())
             {
                 command.Transaction = transaction;
                 command.CommandText =
                     """
-                    INSERT OR REPLACE INTO sensor_readings
+                    INSERT OR IGNORE INTO sensor_readings
                         (captured_at_ms, sensor_id, value, quality, unit, sensor_name, device_name)
                     VALUES
                         ($captured, $sensor, $value, $quality, $unit, $sensorName, $deviceName);
@@ -307,12 +310,18 @@ public sealed class TelemetryHistoryStore
                     pUnit.Value = (int)row.Sensor.Unit;
                     pSensorName.Value = row.Sensor.Name;
                     pDeviceName.Value = row.Device.Name;
-                    await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                    if (await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0)
+                    {
+                        insertedRows.Add(row);
+                    }
                 }
             }
 
-            await AppendHourlyRollupsAsync(connection, transaction, rows, snapshot.CapturedAt, cancellationToken)
-                .ConfigureAwait(false);
+            if (insertedRows.Count > 0)
+            {
+                await AppendHourlyRollupsAsync(connection, transaction, insertedRows, snapshot.CapturedAt, cancellationToken)
+                    .ConfigureAwait(false);
+            }
 
             if (_lastPruneAt == DateTimeOffset.MinValue ||
                 snapshot.CapturedAt - _lastPruneAt >= TimeSpan.FromMinutes(2) ||
@@ -379,7 +388,7 @@ public sealed class TelemetryHistoryStore
             command.CommandText = useHourlyRollups
                 ?
                 """
-                SELECT MIN(hour_ms), AVG(total_value / sample_count), MIN(minimum_value), MAX(maximum_value), MAX(quality)
+                SELECT MIN(hour_ms), SUM(total_value) / SUM(sample_count), MIN(minimum_value), MAX(maximum_value), MAX(quality)
                 FROM sensor_hourly_rollups
                 WHERE sensor_id = $sensor AND hour_ms BETWEEN $from AND $to
                 GROUP BY ((hour_ms - $from) / $bucketWidth)

@@ -204,6 +204,10 @@ public sealed class SystemThermalProfileBackend : IFanControlBackend
             {
                 var (code, output) = _runCommand("/getactivescheme");
                 if (code == 0) _originalWindowsGuid = ExtractGuid(output);
+                if (_originalWindowsGuid is null)
+                {
+                    throw new IOException("无法读取当前原电源方案 GUID，为保证可回滚，已中止切换。");
+                }
             }
 
             var nativeMode = mode switch
@@ -363,6 +367,8 @@ public sealed class SystemThermalProfileBackend : IFanControlBackend
             if (!proc.WaitForExit(3_000))
             {
                 try { proc.Kill(true); } catch { }
+                _ = stdoutTask.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                _ = stderrTask.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
                 return (-1, string.Empty);
             }
             _ = stderrTask.GetAwaiter().GetResult();

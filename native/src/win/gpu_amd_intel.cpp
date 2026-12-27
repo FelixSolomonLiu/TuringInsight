@@ -214,7 +214,8 @@ int32_t ControlAdlxFan(uint32_t unique_id, bool restoreAuto, uint32_t duty_pct) 
                 (void)fan->GetFanTuningRanges(&speedRange, &tempRange);
                 adlx_int clampedDuty = static_cast<adlx_int>(duty_pct);
                 if (speedRange.maxValue > speedRange.minValue) {
-                    clampedDuty = std::clamp(clampedDuty, std::max<adlx_int>(40, speedRange.minValue), speedRange.maxValue);
+                    const adlx_int lo = std::min<adlx_int>(speedRange.maxValue, std::max<adlx_int>(40, speedRange.minValue));
+                    clampedDuty = std::clamp(clampedDuty, lo, speedRange.maxValue);
                 }
 
                 adlx::IADLXManualFanTuningStateList* states = nullptr;
@@ -226,7 +227,10 @@ int32_t ControlAdlxFan(uint32_t unique_id, bool restoreAuto, uint32_t duty_pct) 
                             adlx_int tempC = 0;
                             (void)st->GetTemperature(&tempC);
                             // Enforce 80C -> 100% safety ceiling on hardware curve table
-                            const adlx_int target = (tempC >= 80) ? std::max<adlx_int>(clampedDuty, std::min<adlx_int>(100, speedRange.maxValue > 0 ? speedRange.maxValue : 100)) : clampedDuty;
+                            const adlx_int maxVal = speedRange.maxValue > 0 ? speedRange.maxValue : 100;
+                            const adlx_int target = (tempC >= 80 || (s + 1 == count && tempC >= 70))
+                                ? std::max<adlx_int>(clampedDuty, std::min<adlx_int>(100, maxVal))
+                                : clampedDuty;
                             (void)st->SetFanSpeed(target);
                             st->Release();
                         }
@@ -234,6 +238,9 @@ int32_t ControlAdlxFan(uint32_t unique_id, bool restoreAuto, uint32_t duty_pct) 
                     ADLX_RESULT setRc = fan->SetFanTuningStates(states);
                     if (setRc == ADLX_RESET_NEEDED) {
                         (void)tuning->ResetToFactory(gpu);
+                        if (zeroRpmSupported) {
+                            (void)fan->SetZeroRPMState(false);
+                        }
                         setRc = fan->SetFanTuningStates(states);
                     }
                     result = ADLX_SUCCEEDED(setRc) ? TI_OK : TI_ERR_ACCESS;
@@ -566,7 +573,10 @@ void ReadIntelGpusIgcl(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out
         if (props.pci_vendor_id != 0x8086u) continue;
 
         ti_gpu_sample_t g = MakeEmptyGpu(0x8086u, "Intel IGCL");
-        g.bus_number = props.adapter_bdf.bus;
+        const bool hasBdf = (props.Version >= 2);
+        if (hasBdf) {
+            g.bus_number = props.adapter_bdf.bus;
+        }
         std::strncpy(g.name, props.name, sizeof(g.name) - 1);
 
         if (g_ctlEnumFans && g_ctlFanGetProps) {
@@ -579,7 +589,7 @@ void ReadIntelGpusIgcl(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out
                         ctl_fan_properties_t fp{};
                         fp.Size = sizeof(fp);
                         fp.Version = 0;
-                        if (g_ctlFanGetProps(fans[f], &fp) == CTL_RESULT_SUCCESS && fp.canControl) {
+                        if (hasBdf && g_ctlFanGetProps(fans[f], &fp) == CTL_RESULT_SUCCESS && fp.canControl) {
                             g.has_fan_control = 1u;
                         }
                         if (g_ctlFanGetState) {
@@ -724,15 +734,20 @@ int32_t ReadGpus(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out_count
 int32_t SetAmdFanDuty(uint32_t unique_id, uint32_t duty_pct) {
     if (duty_pct < 40 || duty_pct > 100) return TI_ERR_INVALID_ARG;
     std::lock_guard<std::mutex> lock(g_vendorMutex);
-    const int32_t rc = ControlAdlxFan(unique_id, false, duty_pct);
-    if (rc == TI_OK) return TI_OK;
+    EnsureAdlx();
+    if (g_adlxReady) {
+        // ADLX UniqueId and ADL2 PCI busNumber are distinct ID spaces; never cross-fallback.
+        return ControlAdlxFan(unique_id, false, duty_pct);
+    }
     return ControlAdl2Fan(unique_id, false, duty_pct);
 }
 
 int32_t SetAmdFanAuto(uint32_t unique_id) {
     std::lock_guard<std::mutex> lock(g_vendorMutex);
-    const int32_t rc = ControlAdlxFan(unique_id, true, 0);
-    if (rc == TI_OK) return TI_OK;
+    EnsureAdlx();
+    if (g_adlxReady) {
+        return ControlAdlxFan(unique_id, true, 0);
+    }
     return ControlAdl2Fan(unique_id, true, 0);
 }
 

@@ -46,6 +46,7 @@ using NvapiBufferFn = int(__cdecl*)(void*, void*);
 std::mutex g_nvMutex;
 HMODULE g_nvml = nullptr;
 bool g_nvmlReady = false;
+bool g_checkedNvml = false;
 NvmlCountFn g_nvmlCount = nullptr;
 NvmlHandleFn g_nvmlHandle = nullptr;
 NvmlNameFn g_nvmlName = nullptr;
@@ -64,9 +65,11 @@ NvapiBufferFn g_nvapiControlSet = nullptr;
 NvapiEnumFn g_nvapiEnum = nullptr;
 NvapiBusFn g_nvapiBus = nullptr;
 bool g_nvapiReady = false;
+bool g_checkedNvapi = false;
 
 void EnsureNvml() {
-    if (g_nvmlReady) return;
+    if (g_nvmlReady || g_checkedNvml) return;
+    g_checkedNvml = true;
     if (!g_nvml) {
         g_nvml = LoadLibraryExW(L"nvml.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (!g_nvml) {
@@ -101,7 +104,8 @@ void EnsureNvml() {
 }
 
 void EnsureNvapi() {
-    if (g_nvapiReady) return;
+    if (g_nvapiReady || g_checkedNvapi) return;
+    g_checkedNvapi = true;
     if (!g_nvapi) {
         g_nvapi = LoadLibraryExW(L"nvapi64.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (!g_nvapi) return;

@@ -44,17 +44,23 @@ public static class ProcessMemoryRankingService
         IReadOnlyList<RawProcessMemorySample> samples;
         if (HardwareDashboard.Application.Native.TuringNativeInterop.IsAvailable &&
             !groupByName &&
+            !usePrivateBytes &&
             HardwareDashboard.Application.Native.TuringNativeInterop.TryReadTopProcesses(Math.Clamp(topCount * 2, 16, 128)) is { Length: > 0 } nativeEntries)
         {
-            var nativeList = new RawProcessMemorySample[nativeEntries.Length];
+            var nativeList = new List<RawProcessMemorySample>(nativeEntries.Length);
             for (var i = 0; i < nativeEntries.Length; i++)
             {
                 var entry = nativeEntries[i];
-                nativeList[i] = new RawProcessMemorySample(
-                    unchecked((int)entry.Pid),
-                    entry.GetName(),
+                var pid = unchecked((int)entry.Pid);
+                if (pid <= 4) continue;
+                var rawName = entry.GetName();
+                var name = isLinux ? rawName.Trim() : Win32ProcessSnapshotHelper.NormalizeExecutableName(rawName);
+                if (name.Length == 0) continue;
+                nativeList.Add(new RawProcessMemorySample(
+                    pid,
+                    name,
                     entry.WorkingSetBytes,
-                    entry.PrivateBytes > 0 ? entry.PrivateBytes : entry.WorkingSetBytes);
+                    entry.PrivateBytes > 0 ? entry.PrivateBytes : entry.WorkingSetBytes));
             }
             samples = nativeList;
         }

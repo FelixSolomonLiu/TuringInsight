@@ -226,13 +226,17 @@ public partial class MainViewModel
     {
         try
         {
-            await _persistentHistoryStore
-                .AppendAlertEventAsync(alertEvent, _samplingCancellation.Token)
+            // Microsoft.Data.Sqlite executes synchronously; offload off the UI thread like snapshot persistence.
+            await Task.Run(
+                    () => _persistentHistoryStore.AppendAlertEventAsync(alertEvent, _samplingCancellation.Token),
+                    _samplingCancellation.Token)
                 .ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is IOException
             or UnauthorizedAccessException
             or NotSupportedException
+            or ArgumentException
+            or ObjectDisposedException
             or Microsoft.Data.Sqlite.SqliteException)
         {
             // Event persistence failure must not affect live alert evaluation.

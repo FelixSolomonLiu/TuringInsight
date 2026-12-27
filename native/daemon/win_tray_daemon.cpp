@@ -5,11 +5,13 @@
 
 #include "turing_abi.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <limits>
 #include <string>
 
 #include <windows.h>
@@ -74,10 +76,11 @@ bool LoadNativeEngine() {
     return g_readSys && g_shmPublish;
 }
 
-std::string EscapeJson(const char* s) {
+std::string EscapeJson(const char* s, size_t maxLen = 96) {
     std::string out;
     if (!s) return out;
-    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(s); *p; ++p) {
+    size_t i = 0;
+    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(s); *p && i < maxLen; ++p, ++i) {
         if (*p == '"') out += "\\\"";
         else if (*p == '\\') out += "\\\\";
         else if (*p >= 0x20) out += static_cast<char>(*p);
@@ -87,8 +90,12 @@ std::string EscapeJson(const char* s) {
 
 std::string NumOrNull(double v) {
     if (!std::isfinite(v)) return "null";
-    char b[48]{};
-    std::snprintf(b, sizeof(b), "%.2f", v);
+    char b[64]{};
+    if (std::fabs(v) >= 1e30) {
+        std::snprintf(b, sizeof(b), "%.4e", v);
+    } else {
+        std::snprintf(b, sizeof(b), "%.2f", v);
+    }
     return b;
 }
 
@@ -155,8 +162,9 @@ int DumpJsonOnce() {
         }
     }
     if (out && out != INVALID_HANDLE_VALUE && len > 0) {
+        const DWORD safeLen = static_cast<DWORD>(std::min<int>(len, static_cast<int>(sizeof(json) - 1)));
         DWORD written = 0;
-        (void)WriteFile(out, json, static_cast<DWORD>(len), &written, nullptr);
+        (void)WriteFile(out, json, safeLen, &written, nullptr);
     }
     return 0;
 }
@@ -180,6 +188,7 @@ bool IsHudRunning() {
 void StopHud() {
     if (g_hudProc) {
         TerminateProcess(g_hudProc, 0);
+        (void)WaitForSingleObject(g_hudProc, 500);
         CloseHandle(g_hudProc);
         g_hudProc = nullptr;
     }
@@ -204,14 +213,28 @@ void ToggleHud() {
 }
 
 void SampleAndPublish() {
+    FILETIME ft{};
+    GetSystemTimeAsFileTime(&ft);
+    const uint64_t t100 = (static_cast<uint64_t>(ft.dwHighDateTime) << 32) | ft.dwLowDateTime;
+    const int64_t nowMs = static_cast<int64_t>((t100 - 116444736000000000ULL) / 10000ULL);
+    // Do not overwrite live dashboard/HUD SHM telemetry when the full UI owns the ring.
+    bool uiOwnsRing = false;
+    if (g_shmReadLatest) {
+        ti_shm_snapshot_t existing{};
+        if (g_shmReadLatest(&existing) == TI_OK &&
+            existing.magic == TI_SHM_MAGIC && existing.version == TI_ABI_VERSION &&
+            std::strcmp(existing.hud_state, "DAEMON") != 0 &&
+            existing.timestamp_utc_ms > 0 && nowMs >= existing.timestamp_utc_ms &&
+            (nowMs - existing.timestamp_utc_ms) < 5000) {
+            uiOwnsRing = true;
+        }
+    }
+
     ti_shm_snapshot_t snap{};
     snap.magic = TI_SHM_MAGIC;
     snap.version = TI_ABI_VERSION;
     snap.sequence = ++g_seq;
-    FILETIME ft{};
-    GetSystemTimeAsFileTime(&ft);
-    const uint64_t t100 = (static_cast<uint64_t>(ft.dwHighDateTime) << 32) | ft.dwLowDateTime;
-    snap.timestamp_utc_ms = static_cast<int64_t>((t100 - 116444736000000000ULL) / 10000ULL);
+    snap.timestamp_utc_ms = nowMs;
     snap.hud_visible = (g_hudForcedOn && IsHudRunning()) ? 1u : 0u;
     snap.hud_layout = TI_HUD_LAYOUT_HORIZONTAL;
     snap.hud_size = TI_HUD_SIZE_STANDARD;
@@ -243,7 +266,7 @@ void SampleAndPublish() {
             snap.top_disk = disks[0];
         }
     }
-    if (g_shmPublish) (void)g_shmPublish(&snap);
+    if (g_shmPublish && !uiOwnsRing) (void)g_shmPublish(&snap);
 
     const double cpuPct = std::isfinite(snap.sys.cpu_usage_pct) ? snap.sys.cpu_usage_pct : 0.0;
     const double gpuTemp = std::isfinite(snap.gpu.temp_c) ? snap.gpu.temp_c : 0.0;
@@ -344,6 +367,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR cmdLine, int) {
     HICON icon = nullptr;
     const std::wstring exePath = g_appDir + L"\\TuringInsight.exe";
     ExtractIconExW(exePath.c_str(), 0, nullptr, &icon, 1);
+    bool ownIcon = (icon != nullptr);
     if (!icon) icon = LoadIconW(nullptr, IDI_APPLICATION);
 
     g_nid.cbSize = sizeof(g_nid);
@@ -364,7 +388,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR cmdLine, int) {
         DispatchMessageW(&msg);
     }
 
-    if (icon) DestroyIcon(icon);
+    if (icon && ownIcon) DestroyIcon(icon);
     FreeLibrary(g_native);
     CloseHandle(mutex);
     return 0;

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <cwchar>
 #include <string>
 #include <vector>
@@ -623,7 +624,7 @@ void DrawHud(HWND hwnd) {
         if (layout == TI_HUD_LAYOUT_VERTICAL) {
             desiredH = static_cast<int>(std::ceil((padY * 2.0f) + rowCount * 22.0f * rawScale + (rowCount - 1.0f) * 4.0f * rawScale + 4.0f * rawScale));
         } else {
-            desiredH = static_cast<int>(std::ceil((76.0f + rowCount * 25.0f) * rawScale));
+            desiredH = static_cast<int>(std::ceil((80.0f + rowCount * 25.0f) * rawScale));
         }
     }
 
@@ -659,11 +660,11 @@ void DrawHud(HWND hwnd) {
             proc += L" · " + Utf8ToWide(g_last.present_mode);
         }
         const std::wstring state = g_last.hud_state[0] ? Utf8ToWide(g_last.hud_state) : L"LIVE";
-        g_rt->DrawText(proc.c_str(), static_cast<UINT32>(proc.size()), g_fontLabel, D2D1::RectF(padX, y, w - 120.0f * rawScale, y + rowH), g_br.muted);
+        g_rt->DrawText(proc.c_str(), static_cast<UINT32>(proc.size()), g_fontLabel, D2D1::RectF(padX, y, (std::max)(padX + 20.0f, w - 132.0f * rawScale), y + rowH), g_br.muted);
         if (g_fontLabel) {
             DWRITE_TEXT_ALIGNMENT prev = g_fontLabel->GetTextAlignment();
             g_fontLabel->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
-            g_rt->DrawText(state.c_str(), static_cast<UINT32>(state.size()), g_fontLabel, D2D1::RectF(w - 140.0f * rawScale, y, w - padX, y + rowH), g_br.warn);
+            g_rt->DrawText(state.c_str(), static_cast<UINT32>(state.size()), g_fontLabel, D2D1::RectF((std::max)(padX, w - 124.0f * rawScale), y, w - padX, y + rowH), g_br.warn);
             g_fontLabel->SetTextAlignment(prev);
         }
         y += rowH + 4.0f * rawScale;
@@ -677,7 +678,8 @@ void DrawHud(HWND hwnd) {
         y += 5.0f * rawScale;
         const std::wstring p01 = g_last.point_one_pct_low > 0.0f ? Fmt(L"%.0f", g_last.point_one_pct_low) : L"--";
         const std::wstring p99 = g_last.p99_frame_time_ms > 0.0f ? Fmt(L"%.1fms", g_last.p99_frame_time_ms) : L"--ms";
-        std::wstring extra = Fmt(L"0.1%%L %s   P99 FT %s   DISK %.0f%%", p01.c_str(), p99.c_str(), g_last.disk_pct);
+        const std::wstring diskStr = std::isfinite(g_last.disk_pct) && g_last.disk_pct >= 0.0f ? Fmt(L"%.0f%%", g_last.disk_pct) : L"--";
+        std::wstring extra = Fmt(L"0.1%%L %s   P99 FT %s   DISK %s", p01.c_str(), p99.c_str(), diskStr.c_str());
         if (g_last.gpu_busy_ms > 0.0f && std::isfinite(g_last.gpu_busy_ms)) {
             extra += Fmt(L"   GPU Busy %.1fms", g_last.gpu_busy_ms);
         }
@@ -704,7 +706,13 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     snap.hud_layout != g_last.hud_layout || snap.hud_flags != g_last.hud_flags ||
                     snap.hud_size != g_last.hud_size || snap.hud_anchor != g_last.hud_anchor ||
                     snap.hud_opacity_pct != g_last.hud_opacity_pct ||
-                    std::memcmp(snap.hud_order, g_last.hud_order, 4) != 0;
+                    snap.hud_pos_x != g_last.hud_pos_x || snap.hud_pos_y != g_last.hud_pos_y ||
+                    snap.target_left != g_last.target_left || snap.target_top != g_last.target_top ||
+                    snap.target_width != g_last.target_width || snap.target_height != g_last.target_height ||
+                    std::memcmp(snap.hud_order, g_last.hud_order, 4) != 0 ||
+                    std::strncmp(snap.hud_game_name, g_last.hud_game_name, sizeof(snap.hud_game_name)) != 0 ||
+                    std::strncmp(snap.present_mode, g_last.present_mode, sizeof(snap.present_mode)) != 0 ||
+                    std::strncmp(snap.hud_state, g_last.hud_state, sizeof(snap.hud_state)) != 0;
                 g_last = snap;
                 g_hasData = true;
                 ApplyExcludeCapture(hwnd, (snap.hud_flags & TI_HUD_FLAG_EXCLUDE_CAPTURE) != 0u);
@@ -754,6 +762,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR cmdLine, int) {
     D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &g_d2dFactory);
     DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(&g_dwFactory));
     if (!g_d2dFactory || !g_dwFactory) {
+        SafeRelease(g_dwFactory);
+        SafeRelease(g_d2dFactory);
         if (g_ownerHandle) CloseHandle(g_ownerHandle);
         return 1;
     }
@@ -771,6 +781,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR cmdLine, int) {
         WS_POPUP, 16, 16, g_winW, g_winH,
         nullptr, nullptr, hInst, nullptr);
     if (!hwnd) {
+        SafeRelease(g_dwFactory);
+        SafeRelease(g_d2dFactory);
         if (g_ownerHandle) CloseHandle(g_ownerHandle);
         return 2;
     }

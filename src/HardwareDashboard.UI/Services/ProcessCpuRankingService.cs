@@ -102,13 +102,20 @@ public sealed class ProcessCpuRankingService
                 }
             }
 
-            _previous = current;
-            _previousTimestampTicks = nowTicks;
+            if (nowTicks > _previousTimestampTicks)
+            {
+                _previous = current;
+                _previousTimestampTicks = nowTicks;
+            }
         }
 
         var ranked = RankDeltas(deltas, topCount, groupByName);
         if (ranked.Count == 0)
         {
+            lock (_gate)
+            {
+                _lastRanked = Array.Empty<RankedCpuProcess>();
+            }
             return Array.Empty<RankedCpuProcess>();
         }
 

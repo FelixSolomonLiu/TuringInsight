@@ -5,12 +5,15 @@
 #include "turing_abi.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdarg>
 #include <csignal>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 #include <unistd.h>
@@ -122,12 +125,12 @@ std::string BuildHorizontalMarkup(const ti_shm_snapshot_t& snap, bool hasData, s
                         push(ok ? Fmt("%.0f°C", snap.cpu_temp_c) : "--°C", ok ? TempColor(snap.cpu_temp_c) : 0xF4F7FBu);
                         any = true;
                     }
-                    if ((flags & TI_HUD_FLAG_FREQ) && snap.cpu_clock_mhz > 0.0f) {
+                    if ((flags & TI_HUD_FLAG_FREQ) && std::isfinite(snap.cpu_clock_mhz) && snap.cpu_clock_mhz > 0.0f) {
                         if (any) push("/", 0x9EB4C0u);
                         push(Fmt("%.2fGHz", snap.cpu_clock_mhz / 1000.0f), 0xF4F7FBu);
                         any = true;
                     }
-                    if ((flags & TI_HUD_FLAG_POWER) && snap.cpu_power_w > 0.0f) {
+                    if ((flags & TI_HUD_FLAG_POWER) && std::isfinite(snap.cpu_power_w) && snap.cpu_power_w > 0.0f) {
                         if (any) push("/", 0x9EB4C0u);
                         push(Fmt("%.0fW", snap.cpu_power_w), 0xFFE066u);
                     }
@@ -204,28 +207,40 @@ std::string BuildMultilineMarkup(const ti_shm_snapshot_t& snap, bool hasData, bo
         : -1.0;
     const double cpuPct = ValidPos(snap.sys.cpu_usage_pct) ? snap.sys.cpu_usage_pct : 0.0;
     const double gpuPct = ValidPos(snap.gpu.util_pct) ? snap.gpu.util_pct : 0.0;
-    const char* cpuTempCol = snap.cpu_temp_c >= 85.0f ? "#FF5555" : (snap.cpu_temp_c >= 70.0f ? "#FFB020" : "#F4F7FB");
-    const char* gpuTempCol = snap.gpu.temp_c >= 85.0 ? "#FF5555" : (snap.gpu.temp_c >= 70.0 ? "#FFB020" : "#F4F7FB");
+    const bool cpuTempOk = std::isfinite(snap.cpu_temp_c) && snap.cpu_temp_c > 0.0f;
+    const bool gpuTempOk = std::isfinite(snap.gpu.temp_c) && snap.gpu.temp_c > 0.0;
+    const bool cpuPowerOk = std::isfinite(snap.cpu_power_w) && snap.cpu_power_w > 0.0f;
+    const bool fpsOk = std::isfinite(snap.fps) && snap.fps > 0.0f;
+    const bool lowOk = std::isfinite(snap.one_pct_low) && snap.one_pct_low > 0.0f;
+    const bool ftOk = std::isfinite(snap.frame_time_ms) && snap.frame_time_ms > 0.0f;
+    const char* cpuTempCol = cpuTempOk ? (snap.cpu_temp_c >= 85.0f ? "#FF5555" : (snap.cpu_temp_c >= 70.0f ? "#FFB020" : "#F4F7FB")) : "#F4F7FB";
+    const char* gpuTempCol = gpuTempOk ? (snap.gpu.temp_c >= 85.0 ? "#FF5555" : (snap.gpu.temp_c >= 70.0 ? "#FFB020" : "#F4F7FB")) : "#F4F7FB";
 
-    outPlain = Fmt("FPS %.0f  1%%L %.0f  FT %.1fms\nCPU %.0f%% %.0fC\nGPU %.0f%% %.0fC\nRAM %.0f%%",
-        snap.fps, snap.one_pct_low, snap.frame_time_ms, cpuPct, snap.cpu_temp_c, gpuPct, snap.gpu.temp_c,
-        ramPct >= 0.0 ? ramPct : 0.0);
+    outPlain = Fmt("FPS %s  1%%L %s  FT %s | CPU %.0f%% %s | GPU %.0f%% %s | RAM %s",
+        fpsOk ? Fmt("%.0f", snap.fps).c_str() : "--",
+        lowOk ? Fmt("%.0f", snap.one_pct_low).c_str() : "--",
+        ftOk ? Fmt("%.1fms", snap.frame_time_ms).c_str() : "--",
+        cpuPct,
+        cpuTempOk ? Fmt("%.0fC", snap.cpu_temp_c).c_str() : "--C",
+        gpuPct,
+        gpuTempOk ? Fmt("%.0fC", snap.gpu.temp_c).c_str() : "--C",
+        ramPct >= 0.0 ? Fmt("%.0f%%", ramPct).c_str() : "--%");
 
     std::string m;
     if (diagnostic) {
         m += "<span foreground='#00D9FF'>图灵洞见 详细诊断</span>\n";
     }
     m += Fmt("<span foreground='#9EB4C0'>FPS</span> <span foreground='#F4F7FB'>%s</span>  <span foreground='#9EB4C0'>1%%L</span> <span foreground='#F4F7FB'>%s</span>  <span foreground='#9EB4C0'>FT</span> <span foreground='#F4F7FB'>%s</span>\n",
-        snap.fps > 0.0f ? Fmt("%.0f", snap.fps).c_str() : "--",
-        snap.one_pct_low > 0.0f ? Fmt("%.0f", snap.one_pct_low).c_str() : "--",
-        snap.frame_time_ms > 0.0f ? Fmt("%.1fms", snap.frame_time_ms).c_str() : "--");
+        fpsOk ? Fmt("%.0f", snap.fps).c_str() : "--",
+        lowOk ? Fmt("%.0f", snap.one_pct_low).c_str() : "--",
+        ftOk ? Fmt("%.1fms", snap.frame_time_ms).c_str() : "--");
     m += Fmt("<span foreground='#00D9FF'>CPU</span> <span foreground='#F4F7FB'>%.0f%%</span>  <span foreground='%s'>%s</span>  <span foreground='#FFE066'>%s</span>\n",
         cpuPct, cpuTempCol,
-        snap.cpu_temp_c > 0.0f ? Fmt("%.0f°C", snap.cpu_temp_c).c_str() : "--°C",
-        snap.cpu_power_w > 0.0f ? Fmt("%.0fW", snap.cpu_power_w).c_str() : "--W");
+        cpuTempOk ? Fmt("%.0f°C", snap.cpu_temp_c).c_str() : "--°C",
+        cpuPowerOk ? Fmt("%.0fW", snap.cpu_power_w).c_str() : "--W");
     m += Fmt("<span foreground='#B66CFF'>GPU</span> <span foreground='#F4F7FB'>%.0f%%</span>  <span foreground='%s'>%s</span>  <span foreground='#FFE066'>%s</span>\n",
         gpuPct, gpuTempCol,
-        (std::isfinite(snap.gpu.temp_c) && snap.gpu.temp_c > 0.0) ? Fmt("%.0f°C", snap.gpu.temp_c).c_str() : "--°C",
+        gpuTempOk ? Fmt("%.0f°C", snap.gpu.temp_c).c_str() : "--°C",
         (std::isfinite(snap.gpu.power_w) && snap.gpu.power_w >= 0.0) ? Fmt("%.0fW", snap.gpu.power_w).c_str() : "--W");
     m += Fmt("<span foreground='#7CFF6B'>RAM</span> <span foreground='#F4F7FB'>%s</span>",
         ramPct >= 0.0 ? Fmt("%.0f%%  %.1f/%.1f GiB", ramPct,
@@ -315,7 +330,16 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--preview") == 0) preview = true;
         else if (std::strcmp(argv[i], "--owner") == 0 && i + 1 < argc) {
-            ownerPid = static_cast<pid_t>(std::strtol(argv[++i], nullptr, 10));
+            const char* raw = argv[++i];
+            if (raw[0] != '\0' && raw[0] != '-' && raw[0] != '+') {
+                errno = 0;
+                char* endPtr = nullptr;
+                const unsigned long long parsed = std::strtoull(raw, &endPtr, 10);
+                if (errno != ERANGE && endPtr != raw && *endPtr == '\0' &&
+                    parsed > 0 && parsed <= static_cast<unsigned long long>(std::numeric_limits<int32_t>::max())) {
+                    ownerPid = static_cast<pid_t>(parsed);
+                }
+            }
         }
     }
 
@@ -366,11 +390,12 @@ int main(int argc, char** argv) {
 
     GC gc = XCreateGC(dpy, win, 0, nullptr);
     bool mapped = false;
-    uint64_t lastSeq = 0;
+    bool haveSnap = false;
+    ti_shm_snapshot_t lastSnap{};
     int lastW = -1, lastH = -1, lastX = -99999, lastY = -99999;
 
     while (g_running) {
-        if (ownerPid > 0 && kill(ownerPid, 0) != 0) break;
+        if (ownerPid > 0 && kill(ownerPid, 0) != 0 && errno != EPERM) break;
 
         ti_shm_snapshot_t snap{};
         bool hasData = ti_internal::ShmReadLatest(&snap) == TI_OK &&
@@ -393,8 +418,26 @@ int main(int argc, char** argv) {
             mapped = true;
         }
 
-        if (!hasData || snap.sequence != lastSeq) {
-            if (hasData) lastSeq = snap.sequence;
+        const bool changed = !haveSnap || (hasData && (
+            snap.sequence != lastSnap.sequence ||
+            snap.hud_layout != lastSnap.hud_layout ||
+            snap.hud_size != lastSnap.hud_size ||
+            snap.hud_anchor != lastSnap.hud_anchor ||
+            snap.hud_flags != lastSnap.hud_flags ||
+            snap.hud_opacity_pct != lastSnap.hud_opacity_pct ||
+            snap.hud_pos_x != lastSnap.hud_pos_x ||
+            snap.hud_pos_y != lastSnap.hud_pos_y ||
+            snap.target_left != lastSnap.target_left ||
+            snap.target_top != lastSnap.target_top ||
+            snap.target_width != lastSnap.target_width ||
+            snap.target_height != lastSnap.target_height ||
+            std::memcmp(snap.hud_order, lastSnap.hud_order, 4) != 0));
+
+        if (!hasData || changed) {
+            if (hasData) {
+                lastSnap = snap;
+                haveSnap = true;
+            }
             const uint32_t layout = hasData ? snap.hud_layout : TI_HUD_LAYOUT_HORIZONTAL;
             const uint32_t sizeMode = hasData ? snap.hud_size : TI_HUD_SIZE_STANDARD;
             const uint32_t anchor = hasData ? snap.hud_anchor : TI_HUD_ANCHOR_TOP_LEFT;
@@ -406,8 +449,9 @@ int main(int argc, char** argv) {
                 : BuildMultilineMarkup(snap, hasData, layout == TI_HUD_LAYOUT_DIAGNOSTIC, plain);
 
 #ifdef TI_HAVE_CAIRO_PANGO
+            const uint32_t rawOpacity = (hasData && snap.hud_opacity_pct > 0u) ? snap.hud_opacity_pct : 78u;
             const double bgAlpha = hasArgb
-                ? std::clamp(static_cast<double>(hasData ? snap.hud_opacity_pct : 78u) / 100.0, 0.45, 0.96)
+                ? std::clamp(static_cast<double>(rawOpacity) / 100.0, 0.45, 0.96)
                 : 1.0;
             cairo_surface_t* surface = cairo_xlib_surface_create(dpy, win, visual, winW, winH);
             cairo_t* cr = cairo_create(surface);
@@ -425,10 +469,14 @@ int main(int argc, char** argv) {
             const int padX = 14, padY = 8;
             const int needW = std::max(180, tw + padX * 2 + sparkExtraW);
             const int needH = std::max(30, th + padY * 2 + sparkExtraH);
-            const int targetX = (anchor == TI_HUD_ANCHOR_TOP_CENTER) ? (screenW - needW) / 2
-                              : (anchor == TI_HUD_ANCHOR_TOP_RIGHT) ? (screenW - needW - 16)
-                              : 16;
-            const int targetY = 16;
+            const int monLeft = (hasData && snap.target_width > 0) ? snap.target_left : 0;
+            const int monTop = (hasData && snap.target_height > 0) ? snap.target_top : 0;
+            const int monW = (hasData && snap.target_width > 0) ? snap.target_width : screenW;
+            const int targetX = (hasData && snap.hud_pos_x >= 0) ? snap.hud_pos_x
+                              : (anchor == TI_HUD_ANCHOR_TOP_CENTER) ? (monLeft + std::max(0, (monW - needW) / 2))
+                              : (anchor == TI_HUD_ANCHOR_TOP_RIGHT) ? (monLeft + std::max(0, monW - needW - 16))
+                              : (monLeft + 16);
+            const int targetY = (hasData && snap.hud_pos_y >= 0) ? snap.hud_pos_y : (monTop + 16);
 
             if (needW != lastW || needH != lastH || targetX != lastX || targetY != lastY) {
                 winW = needW;

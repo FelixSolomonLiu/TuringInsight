@@ -50,6 +50,7 @@ public static class ProcessIconCacheService
         {
             if (Cache.TryGetValue(executablePath, out var existing))
             {
+                extracted?.Dispose();
                 LruOrder.Remove(existing.Node);
                 LruOrder.AddLast(existing.Node);
                 return existing.Icon;

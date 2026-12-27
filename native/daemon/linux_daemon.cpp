@@ -9,10 +9,13 @@
 #include <cmath>
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <limits>
 #include <string>
+#include <sys/file.h>
 #include <unistd.h>
 
 namespace {
@@ -38,10 +41,11 @@ std::string GetExeDir() {
     return slash == std::string::npos ? "." : s.substr(0, slash);
 }
 
-std::string EscapeJson(const char* s) {
+std::string EscapeJson(const char* s, size_t maxLen = 96) {
     std::string out;
     if (!s) return out;
-    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(s); *p; ++p) {
+    size_t i = 0;
+    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(s); *p && i < maxLen; ++p, ++i) {
         if (*p == '"') out += "\\\"";
         else if (*p == '\\') out += "\\\\";
         else if (*p >= 0x20) out += static_cast<char>(*p);
@@ -51,9 +55,27 @@ std::string EscapeJson(const char* s) {
 
 std::string NumOrNull(double v) {
     if (!std::isfinite(v)) return "null";
-    char b[48]{};
-    std::snprintf(b, sizeof(b), "%.2f", v);
+    char b[64]{};
+    if (std::fabs(v) >= 1e30) {
+        std::snprintf(b, sizeof(b), "%.4e", v);
+    } else {
+        std::snprintf(b, sizeof(b), "%.2f", v);
+    }
     return b;
+}
+
+int AcquireDaemonLock() {
+    const char* runtimeDir = std::getenv("XDG_RUNTIME_DIR");
+    const std::string path = (runtimeDir && runtimeDir[0])
+        ? std::string(runtimeDir) + "/turing-insight-daemon.lock"
+        : "/tmp/turing-insight-daemon-" + std::to_string(static_cast<unsigned long>(geteuid())) + ".lock";
+    const int fd = open(path.c_str(), O_CREAT | O_RDWR, 0600);
+    if (fd < 0) return -1;
+    if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+        close(fd);
+        return -1;
+    }
+    return fd;
 }
 
 int64_t NowUtcMs() {
@@ -108,13 +130,17 @@ int main(int argc, char** argv) {
             : std::numeric_limits<double>::quiet_NaN();
         std::printf(
             "{\"abiVersion\":%u,\"source\":\"%s\",\"timestampUtcMs\":%lld,"
-            "\"cpuUsagePct\":%s,\"memUsagePct\":%s,\"memUsedBytes\":%llu,\"memTotalBytes\":%llu,"
+            "\"cpuUsagePct\":%s,\"cpuTempC\":%s,\"cpuPowerW\":%s,"
+            "\"memUsagePct\":%s,\"memUsedBytes\":%llu,\"memTotalBytes\":%llu,"
             "\"gpuName\":\"%s\",\"gpuBackend\":\"%s\",\"gpuUtilPct\":%s,\"gpuTempC\":%s,\"gpuPowerW\":%s,"
+            "\"fps\":%s,\"onePctLow\":%s,\"frameTimeMs\":%s,"
             "\"batteryPresent\":%s,\"batteryPct\":%s,\"batteryWatts\":%s}\n",
             TI_ABI_VERSION,
             fromShm ? "shm_ring_v3" : "direct_probe",
             static_cast<long long>(snap.timestamp_utc_ms),
             NumOrNull(snap.sys.cpu_usage_pct).c_str(),
+            snap.cpu_temp_c > 0.0f ? NumOrNull(snap.cpu_temp_c).c_str() : "null",
+            snap.cpu_power_w > 0.0f ? NumOrNull(snap.cpu_power_w).c_str() : "null",
             NumOrNull(ramPct).c_str(),
             static_cast<unsigned long long>(snap.sys.mem_used_bytes),
             static_cast<unsigned long long>(snap.sys.mem_total_bytes),
@@ -123,9 +149,18 @@ int main(int argc, char** argv) {
             NumOrNull(snap.gpu.util_pct).c_str(),
             NumOrNull(snap.gpu.temp_c).c_str(),
             NumOrNull(snap.gpu.power_w).c_str(),
+            snap.fps > 0.0f ? NumOrNull(snap.fps).c_str() : "null",
+            snap.one_pct_low > 0.0f ? NumOrNull(snap.one_pct_low).c_str() : "null",
+            snap.frame_time_ms > 0.0f ? NumOrNull(snap.frame_time_ms).c_str() : "null",
             snap.battery.present ? "true" : "false",
             snap.battery.present ? NumOrNull(snap.battery.charge_pct).c_str() : "null",
             snap.battery.present ? NumOrNull(snap.battery.rate_watts).c_str() : "null");
+        dlclose(lib);
+        return 0;
+    }
+
+    const int lockFd = AcquireDaemonLock();
+    if (lockFd < 0) {
         dlclose(lib);
         return 0;
     }
@@ -135,34 +170,49 @@ int main(int argc, char** argv) {
 
     uint64_t seq = 0;
     while (g_running) {
-        ti_shm_snapshot_t snap{};
-        snap.magic = TI_SHM_MAGIC;
-        snap.version = TI_ABI_VERSION;
-        snap.sequence = ++seq;
-        snap.timestamp_utc_ms = NowUtcMs();
-        snap.hud_opacity_pct = 78u;
-        snap.hud_order[0] = TI_HUD_MOD_FRAME;
-        snap.hud_order[1] = TI_HUD_MOD_CPU;
-        snap.hud_order[2] = TI_HUD_MOD_GPU;
-        snap.hud_order[3] = TI_HUD_MOD_MEM;
-        std::strncpy(snap.hud_state, "DAEMON", sizeof(snap.hud_state) - 1);
+        const int64_t nowMs = NowUtcMs();
+        bool uiOwnsRing = false;
+        if (shmRead) {
+            ti_shm_snapshot_t existing{};
+            if (shmRead(&existing) == TI_OK &&
+                existing.magic == TI_SHM_MAGIC && existing.version == TI_ABI_VERSION &&
+                std::strcmp(existing.hud_state, "DAEMON") != 0 &&
+                existing.timestamp_utc_ms > 0 && nowMs >= existing.timestamp_utc_ms &&
+                (nowMs - existing.timestamp_utc_ms) < 5000) {
+                uiOwnsRing = true;
+            }
+        }
+        if (!uiOwnsRing) {
+            ti_shm_snapshot_t snap{};
+            snap.magic = TI_SHM_MAGIC;
+            snap.version = TI_ABI_VERSION;
+            snap.sequence = ++seq;
+            snap.timestamp_utc_ms = nowMs;
+            snap.hud_opacity_pct = 78u;
+            snap.hud_order[0] = TI_HUD_MOD_FRAME;
+            snap.hud_order[1] = TI_HUD_MOD_CPU;
+            snap.hud_order[2] = TI_HUD_MOD_GPU;
+            snap.hud_order[3] = TI_HUD_MOD_MEM;
+            std::strncpy(snap.hud_state, "DAEMON", sizeof(snap.hud_state) - 1);
 
-        (void)readSys(&snap.sys);
-        if (readBat) (void)readBat(&snap.battery);
-        if (readGpus) {
-            ti_gpu_sample_t gpus[4]{};
-            int32_t c = 0;
-            if (readGpus(gpus, 4, &c) == TI_OK && c > 0) snap.gpu = gpus[0];
+            (void)readSys(&snap.sys);
+            if (readBat) (void)readBat(&snap.battery);
+            if (readGpus) {
+                ti_gpu_sample_t gpus[4]{};
+                int32_t c = 0;
+                if (readGpus(gpus, 4, &c) == TI_OK && c > 0) snap.gpu = gpus[0];
+            }
+            if (readDisks && (seq % 10 == 1)) {
+                ti_disk_smart_t disks[8]{};
+                int32_t dc = 0;
+                if (readDisks(disks, 8, &dc) == TI_OK && dc > 0) snap.top_disk = disks[0];
+            }
+            (void)shmPub(&snap);
         }
-        if (readDisks && (seq % 10 == 1)) {
-            ti_disk_smart_t disks[8]{};
-            int32_t dc = 0;
-            if (readDisks(disks, 8, &dc) == TI_OK && dc > 0) snap.top_disk = disks[0];
-        }
-        (void)shmPub(&snap);
         usleep(1000000);
     }
 
+    close(lockFd);
     dlclose(lib);
     return 0;
 }

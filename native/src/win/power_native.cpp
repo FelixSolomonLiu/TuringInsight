@@ -32,6 +32,7 @@ std::mutex g_batMutex;
 double g_cachedBatteryHealthPct = std::numeric_limits<double>::quiet_NaN();
 std::chrono::steady_clock::time_point g_lastHealthQuery{};
 bool g_healthQueriedOnce = false;
+bool g_healthQuerySucceeded = false;
 
 uint64_t ParseJsonUintField(const char* json, const char* fieldName) {
     if (!json || !fieldName) return 0;
@@ -44,13 +45,19 @@ uint64_t ParseJsonUintField(const char* json, const char* fieldName) {
 }
 
 double QueryBatteryHealthPctCached() {
-    const auto now = std::chrono::steady_clock::now();
-    if (g_healthQueriedOnce && std::chrono::duration_cast<std::chrono::minutes>(now - g_lastHealthQuery).count() < 10) {
-        return g_cachedBatteryHealthPct;
+    {
+        std::lock_guard<std::mutex> lock(g_batMutex);
+        const auto now = std::chrono::steady_clock::now();
+        const auto cooldownSec = g_healthQuerySucceeded ? 600 : 30;
+        if (g_healthQueriedOnce && std::chrono::duration_cast<std::chrono::seconds>(now - g_lastHealthQuery).count() < cooldownSec) {
+            return g_cachedBatteryHealthPct;
+        }
+        g_healthQueriedOnce = true;
+        g_lastHealthQuery = now;
     }
-    g_healthQueriedOnce = true;
-    g_lastHealthQuery = now;
 
+    double result = std::numeric_limits<double>::quiet_NaN();
+    bool ok = false;
     char buf1[2048]{};
     char buf2[2048]{};
     int32_t len1 = 0, len2 = 0;
@@ -61,9 +68,17 @@ double QueryBatteryHealthPctCached() {
         if (designed > 0 && full > 0) {
             const double pct = (static_cast<double>(full) / static_cast<double>(designed)) * 100.0;
             if (std::isfinite(pct) && pct > 1.0 && pct <= 120.0) {
-                g_cachedBatteryHealthPct = pct > 100.0 ? 100.0 : pct;
+                result = pct > 100.0 ? 100.0 : pct;
+                ok = true;
             }
         }
+    }
+
+    std::lock_guard<std::mutex> lock(g_batMutex);
+    g_lastHealthQuery = std::chrono::steady_clock::now();
+    if (ok) {
+        g_cachedBatteryHealthPct = result;
+        g_healthQuerySucceeded = true;
     }
     return g_cachedBatteryHealthPct;
 }
@@ -151,7 +166,6 @@ int32_t ReadBattery(ti_battery_info_t* out_battery) {
         out_battery->remaining_minutes = static_cast<int32_t>(sps.BatteryLifeTime / 60u);
     }
 
-    std::lock_guard<std::mutex> lock(g_batMutex);
     out_battery->health_pct = QueryBatteryHealthPctCached();
     return TI_OK;
 }

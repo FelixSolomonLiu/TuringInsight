@@ -17,10 +17,8 @@ public partial class MainViewModel
 
     public void SyncFromNativeRing()
     {
-        if (_telemetryCore.TryReadLatestNativeSnapshot(out _))
-        {
-            _ = _telemetryCore.ReadNativeRing(120);
-        }
+        // Reserved hook for ring catch-up on restore; avoid allocating unused ring buffers.
+        _ = _telemetryCore.TryReadLatestNativeSnapshot(out _);
     }
 
     public bool IsHistoryRetention7Days => PersistentHistoryRetentionDays == 7;

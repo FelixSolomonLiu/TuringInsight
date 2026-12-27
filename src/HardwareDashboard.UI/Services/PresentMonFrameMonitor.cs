@@ -266,9 +266,26 @@ public sealed class PresentMonFrameMonitor : IDisposable
 
     public void Stop()
     {
-        var cancellation = Interlocked.Exchange(ref _captureCancellation, null);
+        CancellationTokenSource? cancellation;
+        Process? process;
+        Task? readerTask;
+        lock (_gate)
+        {
+            cancellation = _captureCancellation;
+            _captureCancellation = null;
+            process = _process;
+            _process = null;
+            readerTask = _readerTask;
+            _readerTask = null;
+            _targetProcessId = 0;
+            _samples.Clear();
+            if (_state is not "DEPENDENCY_MISSING")
+            {
+                _state = "IDLE";
+            }
+        }
+
         cancellation?.Cancel();
-        var process = Interlocked.Exchange(ref _process, null);
         if (process is not null)
         {
             try
@@ -285,21 +302,37 @@ public sealed class PresentMonFrameMonitor : IDisposable
             {
                 // The capture is already stopping; cleanup must not crash the dashboard.
             }
-            finally
+        }
+
+        var completed = true;
+        if (readerTask is not null)
+        {
+            try
             {
-                process.Dispose();
+                completed = readerTask.Wait(TimeSpan.FromMilliseconds(500));
+            }
+            catch
+            {
+                completed = true;
             }
         }
 
-        cancellation?.Dispose();
-        lock (_gate)
+        if (completed)
         {
-            _targetProcessId = 0;
-            _samples.Clear();
-            if (_state is not "DEPENDENCY_MISSING")
-            {
-                _state = "IDLE";
-            }
+            process?.Dispose();
+            cancellation?.Dispose();
+        }
+        else if (readerTask is not null)
+        {
+            _ = readerTask.ContinueWith(
+                _ =>
+                {
+                    process?.Dispose();
+                    cancellation?.Dispose();
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
         }
     }
 
@@ -359,9 +392,9 @@ public sealed class PresentMonFrameMonitor : IDisposable
             }
 
             await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            await errorTask.ConfigureAwait(false);
             if (!cancellationToken.IsCancellationRequested)
             {
+                await errorTask.ConfigureAwait(false);
                 var state = process.ExitCode == 0
                     ? "EXITED"
                     : process.ExitCode == 5 || _diagnostic.Contains("access denied", StringComparison.OrdinalIgnoreCase)
@@ -378,7 +411,7 @@ public sealed class PresentMonFrameMonitor : IDisposable
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
         }
-        catch (Exception exception) when (exception is IOException or InvalidOperationException)
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or ObjectDisposedException)
         {
             lock (_gate)
             {
@@ -387,6 +420,17 @@ public sealed class PresentMonFrameMonitor : IDisposable
                     _state = "ERROR";
                     _diagnostic = exception.Message;
                 }
+            }
+        }
+        finally
+        {
+            try
+            {
+                await errorTask.ConfigureAwait(false);
+            }
+            catch
+            {
+                // Observe stderr reader faults during teardown.
             }
         }
     }
@@ -412,6 +456,10 @@ public sealed class PresentMonFrameMonitor : IDisposable
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            // Stream may be closed/disposed concurrently during Stop().
         }
 
         if (diagnostic.Length > 0)

@@ -106,8 +106,11 @@ public sealed class ProcessDiskIoRankingService
                 }
             }
 
-            _previous = current;
-            _previousTimestampTicks = nowTicks;
+            if (nowTicks > _previousTimestampTicks)
+            {
+                _previous = current;
+                _previousTimestampTicks = nowTicks;
+            }
         }
 
         var ranked = RankDeltas(deltas, topCount, groupByName);

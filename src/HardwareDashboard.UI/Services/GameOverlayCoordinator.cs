@@ -28,6 +28,8 @@ public sealed class GameOverlayCoordinator : IDisposable
     private readonly CancellationTokenSource _cancellation = new();
     private readonly string _pipeName = $"TuringInsight.Overlay.v1.{Environment.ProcessId}";
     private readonly object _stateLock = new();
+    private readonly object _processSync = new();
+    private bool _disposed;
     private readonly Task _runtimeTask;
     private readonly Task _pipeTask;
     private volatile GameOverlaySnapshot? _latestSnapshot;
@@ -367,10 +369,14 @@ public sealed class GameOverlayCoordinator : IDisposable
 
     private void StopOverlayProcess()
     {
-        var process = _overlayProcess;
-        _overlayProcess = null;
-        _overlayBackoffSeconds = 0;
-        _nextOverlayLaunchAt = DateTimeOffset.MinValue;
+        Process? process;
+        lock (_processSync)
+        {
+            process = _overlayProcess;
+            _overlayProcess = null;
+            _overlayBackoffSeconds = 0;
+            _nextOverlayLaunchAt = DateTimeOffset.MinValue;
+        }
         if (process is null)
         {
             return;
@@ -628,17 +634,32 @@ public sealed class GameOverlayCoordinator : IDisposable
     }
 
     private static ulong _shmSequence;
+    private static readonly object GpuIdCacheLock = new();
     private static (string Name, string Backend)? _cachedNativeGpuId;
 
     private static (string Name, string Backend) ResolveNativeGpuIdentity()
     {
-        if (_cachedNativeGpuId is { } cached) return cached;
+        lock (GpuIdCacheLock)
+        {
+            if (_cachedNativeGpuId is { } cached && !string.IsNullOrEmpty(cached.Name))
+            {
+                return cached;
+            }
+        }
         var gpus = HardwareDashboard.Application.Native.TuringNativeInterop.TryReadGpus(1);
-        var resolved = gpus is { Length: > 0 }
-            ? (gpus[0].GetName(), gpus[0].GetBackend())
-            : (string.Empty, string.Empty);
-        _cachedNativeGpuId = resolved;
-        return resolved;
+        if (gpus is { Length: > 0 })
+        {
+            var resolved = (gpus[0].GetName(), gpus[0].GetBackend());
+            if (!string.IsNullOrEmpty(resolved.Item1))
+            {
+                lock (GpuIdCacheLock)
+                {
+                    _cachedNativeGpuId = resolved;
+                }
+            }
+            return resolved;
+        }
+        return (string.Empty, string.Empty);
     }
 
     private void PublishToNativeSharedMemory(GameOverlaySnapshot snapshot, bool visible)
@@ -712,7 +733,7 @@ public sealed class GameOverlayCoordinator : IDisposable
             GpuClockMhz = (float)(snapshot.GpuClockMegahertz ?? 0d),
             GpuFanRpm = (float)(snapshot.GpuFanRpm ?? 0d),
             MemDataRateMts = (float)(snapshot.MemoryConfiguredDataRateMegaTransfersPerSecond ?? 0d),
-            DiskPct = (float)(_viewModel.ReadoutStorageActive),
+            DiskPct = _viewModel.IsStorageActiveMeterAvailable ? (float)_viewModel.ReadoutStorageActive : float.NaN,
             TargetLeft = snapshot.TargetLeft,
             TargetTop = snapshot.TargetTop,
             TargetWidth = snapshot.TargetWidth,
@@ -781,24 +802,32 @@ public sealed class GameOverlayCoordinator : IDisposable
 
     private void EnsureOverlayProcess()
     {
-        if (_overlayProcess is { HasExited: false })
+        lock (_processSync)
         {
-            _overlayBackoffSeconds = 0;
-            return;
-        }
+            if (_disposed)
+            {
+                return;
+            }
 
-        var now = DateTimeOffset.UtcNow;
-        if (_overlayProcess is not null)
-        {
-            _overlayProcess.Dispose();
-            _overlayProcess = null;
-            _overlayBackoffSeconds = _overlayBackoffSeconds == 0 ? 1 : Math.Min(15, _overlayBackoffSeconds * 2);
-            _nextOverlayLaunchAt = now.AddSeconds(_overlayBackoffSeconds);
-        }
+            if (_overlayProcess is { HasExited: false })
+            {
+                _overlayBackoffSeconds = 0;
+                return;
+            }
 
-        if (now < _nextOverlayLaunchAt)
-        {
-            return;
+            var now = DateTimeOffset.UtcNow;
+            if (_overlayProcess is not null)
+            {
+                _overlayProcess.Dispose();
+                _overlayProcess = null;
+                _overlayBackoffSeconds = _overlayBackoffSeconds == 0 ? 1 : Math.Min(15, _overlayBackoffSeconds * 2);
+                _nextOverlayLaunchAt = now.AddSeconds(_overlayBackoffSeconds);
+            }
+
+            if (now < _nextOverlayLaunchAt)
+            {
+                return;
+            }
         }
 
         // Launch the ultra-lightweight native C++20 HUD (~55 KB EXE, ~6 MB SW Direct2D RAM on Windows;
@@ -825,14 +854,24 @@ public sealed class GameOverlayCoordinator : IDisposable
         };
         nativeStart.ArgumentList.Add("--owner");
         nativeStart.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        try
+        lock (_processSync)
         {
-            _overlayProcess = Process.Start(nativeStart);
-        }
-        catch (Exception exception) when (exception is InvalidOperationException
-            or System.ComponentModel.Win32Exception)
-        {
-            _overlayProcess = null;
+            if (_disposed)
+            {
+                return;
+            }
+
+            try
+            {
+                _overlayProcess = Process.Start(nativeStart);
+            }
+            catch (Exception exception) when (exception is InvalidOperationException
+                or System.ComponentModel.Win32Exception)
+            {
+                _overlayProcess = null;
+                _overlayBackoffSeconds = _overlayBackoffSeconds == 0 ? 1 : Math.Min(15, _overlayBackoffSeconds * 2);
+                _nextOverlayLaunchAt = DateTimeOffset.UtcNow.AddSeconds(_overlayBackoffSeconds);
+            }
         }
     }
 
@@ -849,14 +888,31 @@ public sealed class GameOverlayCoordinator : IDisposable
             return;
         }
 
+        lock (_processSync)
+        {
+            _disposed = true;
+        }
+
         _viewModel.GameHudPreviewRequested -= OnPreviewRequested;
         _viewModel.GameHudVisibilityRequested -= OnVisibilityRequested;
         _cancellation.Cancel();
-        try { Task.WaitAll([_runtimeTask, _pipeTask], TimeSpan.FromMilliseconds(500)); } catch { }
+        var completed = false;
+        try { completed = Task.WaitAll([_runtimeTask, _pipeTask], TimeSpan.FromMilliseconds(1500)); } catch { }
         _frameMonitor.Dispose();
         _rtssBridge.Dispose();
         StopOverlayProcess();
 
-        _cancellation.Dispose();
+        if (completed)
+        {
+            _cancellation.Dispose();
+        }
+        else
+        {
+            _ = Task.WhenAll(_runtimeTask, _pipeTask).ContinueWith(
+                _ => _cancellation.Dispose(),
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        }
     }
 }

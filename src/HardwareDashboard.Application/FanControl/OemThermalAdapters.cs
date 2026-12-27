@@ -138,6 +138,10 @@ public sealed class LenovoLegionWmiAdapter(MachineFingerprint machine) : IOemThe
             {
                 _originalMode = current;
             }
+            else if (probeRc == Native.TiNativeConstants.Ok && current == 255)
+            {
+                throw new InvalidOperationException("当前笔记本处于自定义（Custom 255）散热模式，为避免丢失自定义曲线，暂不自动切换。");
+            }
         }
 
         var rc = Native.TuringNativeInterop.LenovoSmartFanMode(code, out _, out _);
@@ -151,7 +155,11 @@ public sealed class LenovoLegionWmiAdapter(MachineFingerprint machine) : IOemThe
     public void Restore(string channelId)
     {
         if (channelId != ChannelId || _originalMode is not { } original) return;
-        _ = Native.TuringNativeInterop.LenovoSmartFanMode(original, out _, out _);
+        var rc = Native.TuringNativeInterop.LenovoSmartFanMode(original, out _, out _);
+        if (rc != Native.TiNativeConstants.Ok)
+        {
+            throw new IOException($"联想 GameZone 恢复原散热档位失败（native status={rc}）。");
+        }
         _originalMode = null;
         _owned = false;
     }

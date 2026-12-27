@@ -136,6 +136,7 @@ public partial class MainViewModel
     private ObservableCollection<QuickOverviewMemoryProcessItemViewModel>? _quickOverviewDiskTopProcesses;
     private int _cpuTopScanGate;
     private int _diskTopScanGate;
+    private readonly object _batterySync = new();
     private HardwareDashboard.Application.Native.TiBatteryInfo _latestBatteryInfo;
     private long _lastBatteryPollUtcTicks;
     private int _ipv4RefreshGate;
@@ -379,7 +380,10 @@ public partial class MainViewModel
 
     public bool TryGetLatestBatterySnapshot(out HardwareDashboard.Application.Native.TiBatteryInfo battery)
     {
-        battery = _latestBatteryInfo;
+        lock (_batterySync)
+        {
+            battery = _latestBatteryInfo;
+        }
         return battery.Present == 1u;
     }
 
@@ -414,12 +418,12 @@ public partial class MainViewModel
                 0u => IsEnglishLanguage ? "Discharging" : "电池供电",
                 _ => IsEnglishLanguage ? "AC Connected" : "已接通电源",
             };
-            var rateText = double.IsFinite(bat.RateWatts) && bat.RateWatts > 0.1d ? $" · {bat.RateWatts:0.1} W" : string.Empty;
+            var rateText = double.IsFinite(bat.RateWatts) && bat.RateWatts > 0.1d ? $" · {bat.RateWatts:0.0} W" : string.Empty;
             var remText = bat.RemainingMinutes > 0
                 ? (IsEnglishLanguage ? $" · {bat.RemainingMinutes / 60}h {bat.RemainingMinutes % 60}m left" : $" · 预计剩余 {bat.RemainingMinutes / 60}小时{bat.RemainingMinutes % 60}分")
                 : string.Empty;
             var healthText = double.IsFinite(bat.HealthPct) && bat.HealthPct > 0d
-                ? (IsEnglishLanguage ? $"\nBattery Health: {bat.HealthPct:0.1}%" : $"\n电池健康度：{bat.HealthPct:0.1}%")
+                ? (IsEnglishLanguage ? $"\nBattery Health: {bat.HealthPct:0.0}%" : $"\n电池健康度：{bat.HealthPct:0.0}%")
                 : string.Empty;
             return baseTip + (IsEnglishLanguage
                 ? $"\nBattery: {bat.ChargePct:0}% ({stateText}{rateText}{remText}){healthText}"
@@ -759,7 +763,7 @@ public partial class MainViewModel
         QuickOverviewMemoryTopProcessesExpanded = !QuickOverviewMemoryTopProcessesExpanded;
         if (QuickOverviewMemoryTopProcessesExpanded)
         {
-            RefreshQuickOverviewMemoryTopProcesses();
+            RefreshQuickOverviewActiveDetail();
         }
     }
 
@@ -771,7 +775,7 @@ public partial class MainViewModel
             QuickOverviewMemoryTopProcessCount = count;
             if (QuickOverviewMemoryTopProcessesExpanded)
             {
-                RefreshQuickOverviewMemoryTopProcesses();
+                RefreshQuickOverviewActiveDetail();
             }
         }
     }
@@ -1084,8 +1088,12 @@ public partial class MainViewModel
             _lastBatteryPollUtcTicks = capturedAt.UtcTicks;
             if (HardwareDashboard.Application.Native.TuringNativeInterop.TryReadBattery(out var bat))
             {
-                var prevPresent = _latestBatteryInfo.Present;
-                _latestBatteryInfo = bat;
+                uint prevPresent;
+                lock (_batterySync)
+                {
+                    prevPresent = _latestBatteryInfo.Present;
+                    _latestBatteryInfo = bat;
+                }
                 if (prevPresent != bat.Present)
                 {
                     OnPropertyChanged(nameof(IsBatteryPresent));
@@ -1120,7 +1128,7 @@ public partial class MainViewModel
     [RelayCommand]
     public void RefreshQuickOverviewMemoryTopProcesses()
     {
-        if (!QuickOverviewShowMemoryTopProcesses || !QuickOverviewMemoryTopProcessesExpanded)
+        if (!QuickOverviewShowMemoryTopProcesses || !QuickOverviewMemoryTopProcessesExpanded || !IsQuickOverviewDetailMemory)
         {
             return;
         }
@@ -1263,7 +1271,7 @@ public partial class MainViewModel
     {
         if (QuickOverviewMemoryTopProcessesExpanded)
         {
-            RefreshQuickOverviewMemoryTopProcesses();
+            RefreshQuickOverviewActiveDetail();
         }
 
         PersistQuickOverviewChange();

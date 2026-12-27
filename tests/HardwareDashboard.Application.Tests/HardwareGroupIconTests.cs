@@ -1,6 +1,5 @@
-using Avalonia;
+using Avalonia.Skia;
 using HardwareDashboard.Domain;
-using HardwareDashboard.UI;
 using HardwareDashboard.UI.ViewModels;
 
 namespace HardwareDashboard.Application.Tests;
@@ -10,7 +9,7 @@ public sealed class HardwareGroupIconTests
     [Fact]
     public void EveryHardwareCategoryHasAnIconIndependentOfItsLocalizedLabel()
     {
-        AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+        SkiaPlatform.Initialize();
         foreach (var category in Enum.GetValues<HardwareInventoryCategory>())
         {
             var chinese = new SystemHardwareGroupViewModel("中文", [], category);

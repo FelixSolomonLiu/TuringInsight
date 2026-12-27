@@ -9,8 +9,8 @@ internal static class FanControlHost
     public static async Task<int> RunAsync(string[] args)
     {
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux()) return 2;
-        if (args.Length == 3 && args[0] == "--fan-watchdog" && int.TryParse(args[1], out var owner))
-            return await Task.Run(() => Guard(owner, args[2]));
+        if (args.Length is 3 or 4 && args[0] == "--fan-watchdog" && int.TryParse(args[1], out var owner))
+            return await Task.Run(() => Guard(owner, args[2], args.Length == 4 ? args[3] : null));
         if (args.Length != 1 || args[0] is not ("--fan-control-session" or "--fan-probe")) return 2;
         try
         {
@@ -82,7 +82,7 @@ internal static class FanControlHost
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         { Console.Error.WriteLine("Fan audit log unavailable: " + error.Message); }
     }
-    private static int Guard(int owner, string channelId)
+    private static int Guard(int owner, string channelId, string? restoreArg)
     {
         var channelHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
             System.Text.Encoding.UTF8.GetBytes(channelId)))[..12];
@@ -109,16 +109,59 @@ internal static class FanControlHost
             {
                 try
                 {
+                    if (isProfile && TryRestoreProfileDirect(channelId, restoreArg))
+                    {
+                        return 0;
+                    }
                     backend.Read();
                     backend.Restore(channelId);
-                    if (isProfile || backend.Read().FirstOrDefault(c => c.Id == channelId)?.Mode == "Automatic") return 0;
+                    if (!isProfile && backend.Read().FirstOrDefault(c => c.Id == channelId)?.Mode == "Automatic")
+                    {
+                        return 0;
+                    }
                 }
-                catch (IOException) { }
+                catch (Exception error) when (error is IOException
+                    or UnauthorizedAccessException
+                    or InvalidOperationException
+                    or ArgumentException
+                    or System.ComponentModel.Win32Exception)
+                {
+                }
                 Thread.Sleep(500);
             }
             return 5;
         }
         finally { lease.ReleaseMutex(); }
+    }
+
+    private static bool TryRestoreProfileDirect(string channelId, string? restoreArg)
+    {
+        if (OperatingSystem.IsLinux() &&
+            (channelId.StartsWith("os-acpi/linux", StringComparison.Ordinal) ||
+             channelId.StartsWith("os-power/linux", StringComparison.Ordinal)))
+        {
+            var target = !string.IsNullOrWhiteSpace(restoreArg) ? restoreArg.Trim() : "balanced";
+            File.WriteAllText("/sys/firmware/acpi/platform_profile", target);
+            return true;
+        }
+        if (OperatingSystem.IsLinux() && channelId.StartsWith("oem/asus", StringComparison.Ordinal))
+        {
+            var target = restoreArg is "0" or "1" or "2" ? restoreArg : "0";
+            File.WriteAllText("/sys/devices/platform/asus-nb-wmi/throttle_thermal_policy", target);
+            return true;
+        }
+        if (OperatingSystem.IsWindows() &&
+            channelId.StartsWith("os-power/windows", StringComparison.Ordinal) &&
+            Guid.TryParse(restoreArg, out var guid))
+        {
+            using var proc = Process.Start(new ProcessStartInfo("powercfg.exe", $"/setactive {guid}")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            });
+            return proc is not null && proc.WaitForExit(3_000) && proc.ExitCode == 0;
+        }
+        return false;
     }
     private static bool HasConflictingFanController()
     {
@@ -190,7 +233,7 @@ internal static class FanControlHost
                 start = new ProcessStartInfo(nativePath)
                 {
                     UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
-                    RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                    RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = false,
                 };
                 start.ArgumentList.Add("--owner");
                 start.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -207,11 +250,15 @@ internal static class FanControlHost
                 start = new ProcessStartInfo(Environment.ProcessPath!)
                 {
                     UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
-                    RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                    RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = false,
                 };
                 start.ArgumentList.Add("--fan-watchdog");
                 start.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 start.ArgumentList.Add(id);
+                if (!string.IsNullOrWhiteSpace(restoreArg))
+                {
+                    start.ArgumentList.Add(restoreArg);
+                }
             }
             _process = Process.Start(start) ?? throw new IOException("无法启动独立风扇监护进程。");
             var ready = false;

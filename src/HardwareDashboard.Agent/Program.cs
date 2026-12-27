@@ -37,7 +37,7 @@ internal static class Program
         using var serviceLease = options.PipeName is null ? null : TryAcquirePipeServiceLease(options.PipeName);
         if (options.PipeName is not null && serviceLease is null)
         {
-            Console.Error.WriteLine($"{ProductBrand.AgentEnglishName} is already serving this Windows session.");
+            Console.Error.WriteLine($"{ProductBrand.AgentEnglishName} is already serving this session.");
             return 0;
         }
 
@@ -233,20 +233,37 @@ internal static class Program
             }
             shutdown.Cancel();
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or ObjectDisposedException or System.ComponentModel.Win32Exception)
         {
-            shutdown.Cancel();
+            try { shutdown.Cancel(); } catch (ObjectDisposedException) { }
         }
         catch (OperationCanceledException)
         {
         }
     }
 
-    private static Mutex? TryAcquirePipeServiceLease(string pipeName)
+    private static IDisposable? TryAcquirePipeServiceLease(string pipeName)
     {
         if (!OperatingSystem.IsWindows())
         {
-            return null;
+            try
+            {
+                var safeName = new string(pipeName.Select(static c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray());
+                var runtimeDir = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
+                var baseDir = !string.IsNullOrWhiteSpace(runtimeDir) && Directory.Exists(runtimeDir)
+                    ? runtimeDir
+                    : Path.GetTempPath();
+                var lockPath = Path.Combine(baseDir, $"{ProductBrand.AgentInstanceId}.{safeName}.lock");
+                return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException)
+            {
+                return null;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return null;
+            }
         }
 
         Mutex? lease = null;

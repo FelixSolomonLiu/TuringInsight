@@ -9,8 +9,9 @@ namespace HardwareDashboard.Application.FanControl;
 /// </summary>
 public sealed class CombinedFanControlBackend : IFanControlBackend
 {
+    private readonly object _diagSync = new();
     private readonly List<IFanControlBackend> _backends = [];
-    private readonly Dictionary<string, IFanControlBackend> _routes = [];
+    private Dictionary<string, IFanControlBackend> _routes = [];
     private readonly List<string> _diagnostics = [];
     private readonly MachineFingerprint _machine;
 
@@ -49,7 +50,7 @@ public sealed class CombinedFanControlBackend : IFanControlBackend
     public FanChannel[] Read()
     {
         var channels = new List<FanChannel>();
-        _routes.Clear();
+        var nextRoutes = new Dictionary<string, IFanControlBackend>(StringComparer.Ordinal);
         foreach (var backend in _backends)
         {
             try
@@ -57,15 +58,19 @@ public sealed class CombinedFanControlBackend : IFanControlBackend
                 foreach (var channel in backend.Read())
                 {
                     channels.Add(channel);
-                    _routes[channel.Id] = backend;
+                    nextRoutes[channel.Id] = backend;
                 }
             }
             catch (Exception error)
             {
-                if (_diagnostics.Count < 16)
-                    _diagnostics.Add($"{backend.GetType().Name}: {error.Message}");
+                lock (_diagSync)
+                {
+                    if (_diagnostics.Count < 16)
+                        _diagnostics.Add($"{backend.GetType().Name}: {error.Message}");
+                }
             }
         }
+        Volatile.Write(ref _routes, nextRoutes);
         return channels.ToArray();
     }
 
@@ -73,10 +78,10 @@ public sealed class CombinedFanControlBackend : IFanControlBackend
     public void SetThermalMode(string id, string mode) => Route(id).SetThermalMode(id, mode);
     public void Restore(string id) => Route(id).Restore(id);
     public string? GetGuardianRestoreArgument(string id) =>
-        _routes.TryGetValue(id, out var backend) ? backend.GetGuardianRestoreArgument(id) : null;
+        Volatile.Read(ref _routes).TryGetValue(id, out var backend) ? backend.GetGuardianRestoreArgument(id) : null;
 
     private IFanControlBackend Route(string id) =>
-        _routes.TryGetValue(id, out var backend) ? backend : throw new IOException("控制通道不可用。");
+        Volatile.Read(ref _routes).TryGetValue(id, out var backend) ? backend : throw new IOException("控制通道不可用。");
 
     private void TryAdd(string label, Func<IFanControlBackend> factory)
     {
@@ -86,13 +91,20 @@ public sealed class CombinedFanControlBackend : IFanControlBackend
         }
         catch (Exception error)
         {
-            _diagnostics.Add($"{label}: {error.Message}");
+            lock (_diagSync)
+            {
+                _diagnostics.Add($"{label}: {error.Message}");
+            }
         }
     }
 
     private string[] CollectDiagnostics()
     {
-        var list = new List<string>(_diagnostics);
+        List<string> list;
+        lock (_diagSync)
+        {
+            list = new List<string>(_diagnostics);
+        }
         foreach (var backend in _backends)
         {
             var note = backend switch

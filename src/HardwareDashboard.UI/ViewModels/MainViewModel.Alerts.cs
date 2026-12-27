@@ -14,6 +14,7 @@ namespace HardwareDashboard.UI.ViewModels;
 public partial class MainViewModel
 {
     private long _lastRootCauseSampleUtcTicks;
+    private int _rootCauseSampleGate;
     private string? _cachedRootCauseTopProcName;
     private double? _cachedRootCauseTopProcPct;
 
@@ -70,15 +71,36 @@ public partial class MainViewModel
 
     private string CaptureLiveThermalRootCauseSuffix(DateTimeOffset now)
     {
-        if (now.UtcTicks - _lastRootCauseSampleUtcTicks >= TimeSpan.TicksPerSecond * 3)
+        if (now.UtcTicks - Volatile.Read(ref _lastRootCauseSampleUtcTicks) >= TimeSpan.TicksPerSecond * 3 &&
+            Interlocked.Exchange(ref _rootCauseSampleGate, 1) == 0)
         {
-            _lastRootCauseSampleUtcTicks = now.UtcTicks;
-            var top = _processCpuRankingService.CaptureTop(1, groupByName: true);
-            if (top.Count > 0)
+            Volatile.Write(ref _lastRootCauseSampleUtcTicks, now.UtcTicks);
+            _ = Task.Run(() =>
             {
-                _cachedRootCauseTopProcName = top[0].ProcessName;
-                _cachedRootCauseTopProcPct = top[0].CpuPercent;
-            }
+                try
+                {
+                    var top = _processCpuRankingService.CaptureTop(1, groupByName: true);
+                    if (top.Count > 0)
+                    {
+                        Volatile.Write(ref _cachedRootCauseTopProcName, top[0].ProcessName);
+                        _cachedRootCauseTopProcPct = top[0].CpuPercent;
+                    }
+                    else
+                    {
+                        Volatile.Write(ref _cachedRootCauseTopProcName, null);
+                        _cachedRootCauseTopProcPct = null;
+                    }
+                }
+                catch
+                {
+                    Volatile.Write(ref _cachedRootCauseTopProcName, null);
+                    _cachedRootCauseTopProcPct = null;
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _rootCauseSampleGate, 0);
+                }
+            });
         }
 
         double? cpuU = IsCurrentReading(CpuUtilizationSensorId) ? CpuUsage : null;
@@ -97,7 +119,7 @@ public partial class MainViewModel
             cpuW,
             gpuW,
             fan,
-            _cachedRootCauseTopProcName,
+            Volatile.Read(ref _cachedRootCauseTopProcName),
             _cachedRootCauseTopProcPct);
     }
 
@@ -279,7 +301,10 @@ public partial class MainViewModel
             }
         }
 
-        var signature = $"{state}|{summary}|{builtInSignature}";
+        // Exclude fluctuating live numbers / root-cause metrics from the dedup signature so a sustained
+        // alert writes one event per state/condition transition instead of flooding SQLite every second.
+        var customSignature = string.Join("|", customEvaluation.ActiveAlerts.Select(static alert => $"{alert.Rule.SensorId}:{alert.Severity}"));
+        var signature = $"{state}|{builtInSignature}|{customSignature}";
         if (!string.Equals(signature, _lastAlertSignature, StringComparison.Ordinal))
         {
             _lastAlertSignature = signature;
@@ -398,8 +423,10 @@ public partial class MainViewModel
                 : message;
         }
 
-        if (message.Contains("unavailable", StringComparison.OrdinalIgnoreCase) ||
-            message.Contains("不可用", StringComparison.Ordinal))
+        if ((message.Contains("unavailable", StringComparison.OrdinalIgnoreCase) &&
+             message.Contains("provider", StringComparison.OrdinalIgnoreCase)) ||
+            string.Equals(message, "采样源不可用", StringComparison.Ordinal) ||
+            message.Contains("硬件采样源不可用", StringComparison.Ordinal))
         {
             return Text.Get("AlertProviderUnavailable");
         }
