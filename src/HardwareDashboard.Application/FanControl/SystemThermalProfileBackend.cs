@@ -254,6 +254,31 @@ public sealed class SystemThermalProfileBackend : IFanControlBackend
         }
     }
 
+    public string? GetGuardianRestoreArgument(string channelId)
+    {
+        if (channelId == LinuxChannelId)
+        {
+            if (_originalLinuxProfile is not null) return _originalLinuxProfile;
+            try
+            {
+                return File.Exists(_linuxProfilePath) ? File.ReadAllText(_linuxProfilePath).Trim() : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        if (channelId == WindowsChannelId)
+        {
+            if (_originalWindowsGuid is not null) return _originalWindowsGuid;
+            var (code, output) = _runCommand("/getactivescheme");
+            return code == 0 ? ExtractGuid(output) : null;
+        }
+
+        return null;
+    }
+
     public void Dispose()
     {
         try

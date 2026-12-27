@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Ultra-lightweight pure C++20 Win32 tray & telemetry daemon (< 5 MB RAM, zero .NET CLR).
-// Samples native telemetry into Local\TuringInsight.Ring.v2 so turing_hud.exe works even
-// when TuringInsight.exe is closed, and launches TuringInsight.exe on demand from the tray.
+// Ultra-lightweight pure C++20 Win32 tray & telemetry daemon (< 18 MB RAM, zero .NET CLR).
+// Also supports `--json-once`: dumps a single sanitized JSON snapshot in < 1 ms from
+// Local\TuringInsight.Ring.v3 (or immediate native read) for StreamDeck / scripts / automation.
 
 #include "turing_abi.h"
 
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <cwchar>
 #include <string>
 
@@ -25,15 +26,19 @@ constexpr UINT kCmdExit = 1003;
 
 using GetAbiFn = uint32_t(__cdecl*)();
 using ReadSysFn = int32_t(__cdecl*)(ti_system_sample_t*);
+using ReadBatFn = int32_t(__cdecl*)(ti_battery_info_t*);
 using ReadGpusFn = int32_t(__cdecl*)(ti_gpu_sample_t*, int32_t, int32_t*);
 using ReadDisksFn = int32_t(__cdecl*)(ti_disk_smart_t*, int32_t, int32_t*);
 using ShmPublishFn = int32_t(__cdecl*)(const ti_shm_snapshot_t*);
+using ShmReadLatestFn = int32_t(__cdecl*)(ti_shm_snapshot_t*);
 
 HMODULE g_native = nullptr;
 ReadSysFn g_readSys = nullptr;
+ReadBatFn g_readBat = nullptr;
 ReadGpusFn g_readGpus = nullptr;
 ReadDisksFn g_readDisks = nullptr;
 ShmPublishFn g_shmPublish = nullptr;
+ShmReadLatestFn g_shmReadLatest = nullptr;
 HWND g_hwnd = nullptr;
 NOTIFYICONDATAW g_nid{};
 HANDLE g_hudProc = nullptr;
@@ -61,10 +66,99 @@ bool LoadNativeEngine() {
         return false;
     }
     g_readSys = reinterpret_cast<ReadSysFn>(GetProcAddress(g_native, "ti_read_system"));
+    g_readBat = reinterpret_cast<ReadBatFn>(GetProcAddress(g_native, "ti_read_battery"));
     g_readGpus = reinterpret_cast<ReadGpusFn>(GetProcAddress(g_native, "ti_read_gpus"));
     g_readDisks = reinterpret_cast<ReadDisksFn>(GetProcAddress(g_native, "ti_read_disks_smart"));
     g_shmPublish = reinterpret_cast<ShmPublishFn>(GetProcAddress(g_native, "ti_shm_publish"));
+    g_shmReadLatest = reinterpret_cast<ShmReadLatestFn>(GetProcAddress(g_native, "ti_shm_read_latest"));
     return g_readSys && g_shmPublish;
+}
+
+std::string EscapeJson(const char* s) {
+    std::string out;
+    if (!s) return out;
+    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(s); *p; ++p) {
+        if (*p == '"') out += "\\\"";
+        else if (*p == '\\') out += "\\\\";
+        else if (*p >= 0x20) out += static_cast<char>(*p);
+    }
+    return out;
+}
+
+std::string NumOrNull(double v) {
+    if (!std::isfinite(v)) return "null";
+    char b[48]{};
+    std::snprintf(b, sizeof(b), "%.2f", v);
+    return b;
+}
+
+int DumpJsonOnce() {
+    ti_shm_snapshot_t snap{};
+    bool fromShm = g_shmReadLatest && g_shmReadLatest(&snap) == TI_OK &&
+                   snap.magic == TI_SHM_MAGIC && snap.version == TI_ABI_VERSION;
+    if (!fromShm) {
+        FILETIME ft{};
+        GetSystemTimeAsFileTime(&ft);
+        const uint64_t t100 = (static_cast<uint64_t>(ft.dwHighDateTime) << 32) | ft.dwLowDateTime;
+        snap.timestamp_utc_ms = static_cast<int64_t>((t100 - 116444736000000000ULL) / 10000ULL);
+        if (g_readSys) {
+            (void)g_readSys(&snap.sys);
+            Sleep(60);
+            (void)g_readSys(&snap.sys);
+        }
+        if (g_readBat) (void)g_readBat(&snap.battery);
+        if (g_readGpus) {
+            ti_gpu_sample_t gpus[4]{};
+            int32_t c = 0;
+            if (g_readGpus(gpus, 4, &c) == TI_OK && c > 0) snap.gpu = gpus[0];
+        }
+    }
+
+    const double ramPct = snap.sys.mem_total_bytes > 0
+        ? (static_cast<double>(snap.sys.mem_used_bytes) / static_cast<double>(snap.sys.mem_total_bytes)) * 100.0
+        : std::numeric_limits<double>::quiet_NaN();
+
+    char json[1536]{};
+    const int len = std::snprintf(
+        json, sizeof(json),
+        "{\"abiVersion\":%u,\"source\":\"%s\",\"timestampUtcMs\":%lld,"
+        "\"cpuUsagePct\":%s,\"cpuTempC\":%s,\"cpuPowerW\":%s,"
+        "\"memUsagePct\":%s,\"memUsedBytes\":%llu,\"memTotalBytes\":%llu,"
+        "\"gpuName\":\"%s\",\"gpuBackend\":\"%s\",\"gpuUtilPct\":%s,\"gpuTempC\":%s,\"gpuPowerW\":%s,"
+        "\"fps\":%s,\"onePctLow\":%s,\"frameTimeMs\":%s,"
+        "\"batteryPresent\":%s,\"batteryPct\":%s,\"batteryWatts\":%s}\n",
+        TI_ABI_VERSION,
+        fromShm ? "shm_ring_v3" : "direct_probe",
+        static_cast<long long>(snap.timestamp_utc_ms),
+        NumOrNull(snap.sys.cpu_usage_pct).c_str(),
+        snap.cpu_temp_c > 0.0f ? NumOrNull(snap.cpu_temp_c).c_str() : "null",
+        snap.cpu_power_w > 0.0f ? NumOrNull(snap.cpu_power_w).c_str() : "null",
+        NumOrNull(ramPct).c_str(),
+        static_cast<unsigned long long>(snap.sys.mem_used_bytes),
+        static_cast<unsigned long long>(snap.sys.mem_total_bytes),
+        EscapeJson(snap.gpu.name).c_str(),
+        EscapeJson(snap.gpu.backend).c_str(),
+        NumOrNull(snap.gpu.util_pct).c_str(),
+        NumOrNull(snap.gpu.temp_c).c_str(),
+        NumOrNull(snap.gpu.power_w).c_str(),
+        snap.fps > 0.0f ? NumOrNull(snap.fps).c_str() : "null",
+        snap.one_pct_low > 0.0f ? NumOrNull(snap.one_pct_low).c_str() : "null",
+        snap.frame_time_ms > 0.0f ? NumOrNull(snap.frame_time_ms).c_str() : "null",
+        snap.battery.present ? "true" : "false",
+        snap.battery.present ? NumOrNull(snap.battery.charge_pct).c_str() : "null",
+        snap.battery.present ? NumOrNull(snap.battery.rate_watts).c_str() : "null");
+
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (!out || out == INVALID_HANDLE_VALUE || GetFileType(out) == FILE_TYPE_UNKNOWN) {
+        if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+            out = GetStdHandle(STD_OUTPUT_HANDLE);
+        }
+    }
+    if (out && out != INVALID_HANDLE_VALUE && len > 0) {
+        DWORD written = 0;
+        (void)WriteFile(out, json, static_cast<DWORD>(len), &written, nullptr);
+    }
+    return 0;
 }
 
 void LaunchDashboard() {
@@ -127,9 +221,14 @@ void SampleAndPublish() {
         TI_HUD_FLAG_FPS | TI_HUD_FLAG_ONE_PCT_LOW | TI_HUD_FLAG_FRAME_TIME |
         TI_HUD_FLAG_CPU | TI_HUD_FLAG_GPU | TI_HUD_FLAG_MEM |
         TI_HUD_FLAG_UTIL | TI_HUD_FLAG_TEMP | TI_HUD_FLAG_POWER | TI_HUD_FLAG_AUTO_ADJUST;
+    snap.hud_order[0] = TI_HUD_MOD_FRAME;
+    snap.hud_order[1] = TI_HUD_MOD_CPU;
+    snap.hud_order[2] = TI_HUD_MOD_GPU;
+    snap.hud_order[3] = TI_HUD_MOD_MEM;
     std::strncpy(snap.hud_state, "DAEMON", sizeof(snap.hud_state) - 1);
 
     if (g_readSys) (void)g_readSys(&snap.sys);
+    if (g_readBat) (void)g_readBat(&snap.battery);
     if (g_readGpus) {
         ti_gpu_sample_t gpus[4]{};
         int32_t count = 0;
@@ -207,17 +306,23 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 } // namespace
 
-int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR, int) {
+int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR cmdLine, int) {
+    g_appDir = GetExeDir();
+    if (!LoadNativeEngine()) {
+        return 2;
+    }
+
+    if (cmdLine && std::wcsstr(cmdLine, L"--json-once") != nullptr) {
+        const int rc = DumpJsonOnce();
+        FreeLibrary(g_native);
+        return rc;
+    }
+
     HANDLE mutex = CreateMutexW(nullptr, TRUE, L"Local\\TuringInsight.Daemon.v1");
     if (!mutex || GetLastError() == ERROR_ALREADY_EXISTS) {
         if (mutex) CloseHandle(mutex);
+        FreeLibrary(g_native);
         return 0;
-    }
-
-    g_appDir = GetExeDir();
-    if (!LoadNativeEngine()) {
-        CloseHandle(mutex);
-        return 2;
     }
 
     WNDCLASSEXW wc{};

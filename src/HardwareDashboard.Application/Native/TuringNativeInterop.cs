@@ -7,7 +7,7 @@ namespace HardwareDashboard.Application.Native;
 
 public static class TiNativeConstants
 {
-    public const uint AbiVersion = 2u;
+    public const uint AbiVersion = 3u;
     public const uint ShmMagic = 0x54495247u;
     public const int RingCapacity = 3600;
 
@@ -51,6 +51,14 @@ public static class TiNativeConstants
     public const uint HudFlagMemDetails = 1u << 13;
     public const uint HudFlagMemRate = 1u << 14;
     public const uint HudFlagAutoAdjust = 1u << 15;
+    public const uint HudFlagFrameTimeGraph = 1u << 16;
+    public const uint HudFlagExcludeCapture = 1u << 17;
+    public const uint HudFlagPresentMode = 1u << 18;
+
+    public const byte HudModFrame = 0;
+    public const byte HudModCpu = 1;
+    public const byte HudModGpu = 2;
+    public const byte HudModMem = 3;
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 8)]
@@ -83,6 +91,8 @@ public unsafe struct TiProcessEntry
     public ulong WorkingSetBytes;
     public ulong PrivateBytes;
     public ulong CpuTime100Ns;
+    public ulong IoReadBytes;
+    public ulong IoWriteBytes;
     public fixed byte Name[64];
 
     public string GetName()
@@ -92,6 +102,18 @@ public unsafe struct TiProcessEntry
             return TiUtf8.ReadFixed(p, 64);
         }
     }
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+public struct TiBatteryInfo
+{
+    public uint Present;
+    public uint Charging;
+    public double ChargePct;
+    public double RateWatts;
+    public double HealthPct;
+    public int RemainingMinutes;
+    public uint Reserved0;
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 8)]
@@ -171,6 +193,8 @@ public unsafe struct TiGpuSample
 
     public string GetName() { fixed (byte* p = Name) return TiUtf8.ReadFixed(p, 64); }
     public string GetBackend() { fixed (byte* p = Backend) return TiUtf8.ReadFixed(p, 24); }
+    public void SetName(string? value) { fixed (byte* p = Name) TiUtf8.WriteFixed(p, 64, value); }
+    public void SetBackend(string? value) { fixed (byte* p = Backend) TiUtf8.WriteFixed(p, 24, value); }
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 8)]
@@ -224,6 +248,12 @@ public unsafe struct TiShmSnapshot
     public fixed byte CpuTempLabel[32];
     public fixed byte HudGameName[64];
     public fixed byte HudState[24];
+    public fixed float FrameTimeRing[60];
+    public float GpuBusyMs;
+    public uint FrameTimeCount;
+    public fixed byte HudOrder[8];
+    public fixed byte PresentMode[32];
+    public TiBatteryInfo Battery;
 
     public void SetCpuTempLabel(string? value)
     {
@@ -246,6 +276,42 @@ public unsafe struct TiShmSnapshot
         fixed (byte* p = HudState)
         {
             TiUtf8.WriteFixed(p, 24, value);
+        }
+    }
+
+    public void SetPresentMode(string? value)
+    {
+        fixed (byte* p = PresentMode)
+        {
+            TiUtf8.WriteFixed(p, 32, value);
+        }
+    }
+
+    public void SetHudOrder(ReadOnlySpan<byte> order)
+    {
+        fixed (byte* p = HudOrder)
+        {
+            for (var i = 0; i < 8; i++)
+            {
+                p[i] = i < order.Length ? order[i] : (byte)0;
+            }
+        }
+    }
+
+    public void SetFrameTimes(ReadOnlySpan<float> samples)
+    {
+        var count = Math.Min(60, samples.Length);
+        FrameTimeCount = (uint)count;
+        fixed (float* p = FrameTimeRing)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                p[i] = samples[i];
+            }
+            for (var i = count; i < 60; i++)
+            {
+                p[i] = 0f;
+            }
         }
     }
 }
@@ -283,11 +349,16 @@ public static unsafe class TuringNativeInterop
     private delegate uint GetAbiVersionFn();
     private delegate int ReadSystemFn(TiSystemSample* outSample);
     private delegate int ReadTopProcessesFn(TiProcessEntry* outList, int capacity, int* outCount);
+    private delegate int ReadBatteryFn(TiBatteryInfo* outBattery);
     private delegate int ReadSmbiosFn(TiSmbiosInfo* outInfo, TiDimmInfo* outDimms, int dimmCap, int* outDimmCount);
     private delegate int ReadDisksSmartFn(TiDiskSmart* outDisks, int capacity, int* outCount);
     private delegate int ReadGpusFn(TiGpuSample* outGpus, int capacity, int* outCount);
     private delegate int SetNvidiaFanDutyFn(uint bus, uint cooler, uint duty);
     private delegate int SetNvidiaFanAutoFn(uint bus, uint cooler);
+    private delegate int SetAmdFanDutyFn(uint uniqueId, uint duty);
+    private delegate int SetAmdFanAutoFn(uint uniqueId);
+    private delegate int SetIntelFanDutyFn(uint bus, uint fanIndex, uint duty);
+    private delegate int SetIntelFanAutoFn(uint bus, uint fanIndex);
     private delegate int GetPowerModeFn(int* outMode);
     private delegate int SetPowerModeFn(int mode);
     private delegate int ShmPublishFn(TiShmSnapshot* snapshot);
@@ -304,11 +375,16 @@ public static unsafe class TuringNativeInterop
     private static nint _lib;
     private static ReadSystemFn? _readSystem;
     private static ReadTopProcessesFn? _readTopProcesses;
+    private static ReadBatteryFn? _readBattery;
     private static ReadSmbiosFn? _readSmbios;
     private static ReadDisksSmartFn? _readDisksSmart;
     private static ReadGpusFn? _readGpus;
     private static SetNvidiaFanDutyFn? _setNvidiaFanDuty;
     private static SetNvidiaFanAutoFn? _setNvidiaFanAuto;
+    private static SetAmdFanDutyFn? _setAmdFanDuty;
+    private static SetAmdFanAutoFn? _setAmdFanAuto;
+    private static SetIntelFanDutyFn? _setIntelFanDuty;
+    private static SetIntelFanAutoFn? _setIntelFanAuto;
     private static GetPowerModeFn? _getPowerMode;
     private static SetPowerModeFn? _setPowerMode;
     private static ShmPublishFn? _shmPublish;
@@ -361,11 +437,16 @@ public static unsafe class TuringNativeInterop
                     LoadedLibraryPath = candidate;
                     _readSystem = Bind<ReadSystemFn>(handle, "ti_read_system");
                     _readTopProcesses = Bind<ReadTopProcessesFn>(handle, "ti_read_top_processes");
+                    _readBattery = Bind<ReadBatteryFn>(handle, "ti_read_battery");
                     _readSmbios = Bind<ReadSmbiosFn>(handle, "ti_read_smbios");
                     _readDisksSmart = Bind<ReadDisksSmartFn>(handle, "ti_read_disks_smart");
                     _readGpus = Bind<ReadGpusFn>(handle, "ti_read_gpus");
                     _setNvidiaFanDuty = Bind<SetNvidiaFanDutyFn>(handle, "ti_set_nvidia_fan_duty");
                     _setNvidiaFanAuto = Bind<SetNvidiaFanAutoFn>(handle, "ti_set_nvidia_fan_auto");
+                    _setAmdFanDuty = Bind<SetAmdFanDutyFn>(handle, "ti_set_amd_fan_duty");
+                    _setAmdFanAuto = Bind<SetAmdFanAutoFn>(handle, "ti_set_amd_fan_auto");
+                    _setIntelFanDuty = Bind<SetIntelFanDutyFn>(handle, "ti_set_intel_fan_duty");
+                    _setIntelFanAuto = Bind<SetIntelFanAutoFn>(handle, "ti_set_intel_fan_auto");
                     _getPowerMode = Bind<GetPowerModeFn>(handle, "ti_get_power_scheme_mode");
                     _setPowerMode = Bind<SetPowerModeFn>(handle, "ti_set_power_scheme_mode");
                     _shmPublish = Bind<ShmPublishFn>(handle, "ti_shm_publish");
@@ -435,7 +516,7 @@ public static unsafe class TuringNativeInterop
     public static TiProcessEntry[]? TryReadTopProcesses(int maxCount = 10)
     {
         if (!IsAvailable || _readTopProcesses is null || maxCount <= 0) return null;
-        var buf = new TiProcessEntry[Math.Clamp(maxCount, 1, 128)];
+        var buf = new TiProcessEntry[Math.Clamp(maxCount, 1, 512)];
         int count = 0;
         fixed (TiProcessEntry* p = buf)
         {
@@ -443,6 +524,14 @@ public static unsafe class TuringNativeInterop
                 return null;
         }
         return buf.Length == count ? buf : buf[..count];
+    }
+
+    public static bool TryReadBattery(out TiBatteryInfo battery)
+    {
+        battery = default;
+        if (!IsAvailable || _readBattery is null) return false;
+        fixed (TiBatteryInfo* p = &battery)
+            return _readBattery(p) == TiNativeConstants.Ok;
     }
 
     public static bool TryReadSmbios(out TiSmbiosInfo info, out TiDimmInfo[] dimms)
@@ -494,6 +583,18 @@ public static unsafe class TuringNativeInterop
 
     public static bool TrySetNvidiaFanAuto(uint bus, uint cooler) =>
         IsAvailable && _setNvidiaFanAuto is not null && _setNvidiaFanAuto(bus, cooler) == TiNativeConstants.Ok;
+
+    public static bool TrySetAmdFanDuty(uint uniqueId, uint dutyPct) =>
+        IsAvailable && _setAmdFanDuty is not null && _setAmdFanDuty(uniqueId, dutyPct) == TiNativeConstants.Ok;
+
+    public static bool TrySetAmdFanAuto(uint uniqueId) =>
+        IsAvailable && _setAmdFanAuto is not null && _setAmdFanAuto(uniqueId) == TiNativeConstants.Ok;
+
+    public static bool TrySetIntelFanDuty(uint bus, uint fanIndex, uint dutyPct) =>
+        IsAvailable && _setIntelFanDuty is not null && _setIntelFanDuty(bus, fanIndex, dutyPct) == TiNativeConstants.Ok;
+
+    public static bool TrySetIntelFanAuto(uint bus, uint fanIndex) =>
+        IsAvailable && _setIntelFanAuto is not null && _setIntelFanAuto(bus, fanIndex) == TiNativeConstants.Ok;
 
     public static bool TryGetPowerSchemeMode(out int mode)
     {

@@ -59,6 +59,12 @@
           <Border Classes="segment" IsVisible="{Binding ShowGameHudFrameTime}">
             <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="FT" Classes="label" /><TextBlock Text="{Binding HudFrameTimeText}" Classes="value" /></StackPanel>
           </Border>
+          <Border Width="88" Height="18" CornerRadius="3" BorderBrush="{StaticResource HudLine}" BorderThickness="1" VerticalAlignment="Center" IsVisible="{Binding ShowGameHudFrameTimeGraph}">
+            <Canvas Width="86" Height="16" ClipToBounds="True">
+              <Line StartPoint="2,8" EndPoint="84,8" Stroke="{StaticResource HudLine}" StrokeThickness="0.8" />
+              <Polyline Points="{Binding HudFrameTimeSparklinePoints}" Stroke="{StaticResource HudCpu}" StrokeThickness="1.2" />
+            </Canvas>
+          </Border>
           <Border Classes="segment" IsVisible="{Binding ShowGameHudCpu}">
             <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="CPU" Classes="label" Foreground="{StaticResource HudCpu}" /><TextBlock Classes="value"><Run Text="{Binding HudCpuUtilizationPartText}" /><Run Text="{Binding HudCpuTemperaturePartText}" Foreground="{Binding HudCpuTemperatureBrush}" /><Run Text="{Binding HudCpuFrequencyPartText}" /><Run Text="{Binding HudCpuPowerPartText}" Foreground="{StaticResource HudPower}" /><Run Text="{Binding HudCpuFanPartText}" Foreground="{StaticResource HudFan}" /></TextBlock></StackPanel>
           </Border>

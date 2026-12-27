@@ -137,10 +137,13 @@ public sealed partial class MainViewModel
                 string.Equals(provider.ProviderId, LibreHardwareMonitorLoopbackProvider.ProviderId, StringComparison.Ordinal) &&
                 provider.Health == ProviderHealth.Unavailable &&
                 hasActiveDirectLhm;
+            var isOptionalLiquidctl =
+                string.Equals(provider.ProviderId, LiquidctlExternalProvider.ProviderId, StringComparison.Ordinal) &&
+                provider.Health == ProviderHealth.Unavailable;
 
             if (provider.Health == ProviderHealth.Healthy) healthy++;
             else if (provider.Health == ProviderHealth.Degraded) degraded++;
-            else if (!isNotApplicable && !isOptionalLoopback) unavailable++;
+            else if (!isNotApplicable && !isOptionalLoopback && !isOptionalLiquidctl) unavailable++;
         }
 
         _healthyProviderCount = healthy;
@@ -301,10 +304,14 @@ public sealed partial class MainViewModel
                 string.Equals(provider.ProviderId, LibreHardwareMonitorLoopbackProvider.ProviderId, StringComparison.Ordinal) &&
                 provider.Health == ProviderHealth.Unavailable &&
                 hasActiveDirectLhm;
+            var isOptionalLiquidctl =
+                string.Equals(provider.ProviderId, LiquidctlExternalProvider.ProviderId, StringComparison.Ordinal) &&
+                provider.Health == ProviderHealth.Unavailable;
+            var isOptionalSupplemental = isOptionalLoopback || isOptionalLiquidctl;
 
             if (provider.Health == ProviderHealth.Healthy) healthy++;
             else if (provider.Health == ProviderHealth.Degraded) degraded++;
-            else if (!isNotApplicable && !isOptionalLoopback) unavailable++;
+            else if (!isNotApplicable && !isOptionalSupplemental) unavailable++;
 
             var providerDeviceIds = devicesByProvider.GetValueOrDefault(provider.ProviderId);
             var providerSensors = providerDeviceIds is null
@@ -332,10 +339,17 @@ public sealed partial class MainViewModel
                     ? "Optional external LibreHardwareMonitor web endpoint is off; built-in direct sensor read is active."
                     : "可选外部 LHM Web 回环未开启（内置直采已正常工作）。";
             }
+            else if (isOptionalLiquidctl)
+            {
+                healthText = IsEnglishLanguage ? "OPTIONAL" : "可选增强";
+                diagnostic = IsEnglishLanguage
+                    ? "Optional external liquidctl AIO liquid-cooling bridge (install liquidctl for USB AIO pump/liquid sensors)."
+                    : "可选外部 liquidctl 水冷桥接（安装 liquidctl 后自动识别 USB 水冷液温与水泵转速）。";
+            }
 
             var isHealthy = provider.Health == ProviderHealth.Healthy;
             var isDegraded = provider.Health == ProviderHealth.Degraded;
-            var isUnavailable = provider.Health == ProviderHealth.Unavailable && !isNotApplicable && !isOptionalLoopback;
+            var isUnavailable = provider.Health == ProviderHealth.Unavailable && !isNotApplicable && !isOptionalSupplemental;
 
             rows.Add(new ProviderHealthItemViewModel(
                 provider.ProviderId,
@@ -347,7 +361,7 @@ public sealed partial class MainViewModel
                 $"{good} / {providerSensors.Length}",
                 diagnostic,
                 IsNeutral: isNotApplicable,
-                IsOptional: isOptionalLoopback));
+                IsOptional: isOptionalSupplemental));
         }
 
         _healthyProviderCount = healthy;
@@ -373,6 +387,7 @@ public sealed partial class MainViewModel
             RuntimeStorageHealthTelemetryProvider.ProviderId => "Windows 存储可靠性与 SMART 遥测",
             RuntimeMemoryModuleTelemetryProvider.ProviderId => "SMBIOS 物理内存模组规格探针",
             LibreHardwareMonitorLoopbackProvider.ProviderId => "LibreHardwareMonitor 外部回环（可选）",
+            LiquidctlExternalProvider.ProviderId => "liquidctl 一体式水冷与控制器桥接（可选）",
             RuntimeLenovoLegionTelemetryProvider.ProviderId => "联想拯救者专属固件遥测",
             SimulatedHardwareProvider.ProviderId => "演示模拟传感器源 (SIM)",
             _ => provider.DisplayName,

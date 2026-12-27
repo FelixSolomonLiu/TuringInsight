@@ -567,6 +567,7 @@ public partial class QuickOverviewWindow : Window
             or nameof(MainViewModel.QuickOverviewTrendHeight)
             or nameof(MainViewModel.HasQuickOverviewMemoryTopProcesses)
             or nameof(MainViewModel.HasQuickOverviewCpuTopProcesses)
+            or nameof(MainViewModel.HasQuickOverviewDiskTopProcesses)
             or nameof(MainViewModel.QuickOverviewDetailMode)
             or nameof(MainViewModel.QuickOverviewMemoryTopSummaryText))
         {

@@ -17,7 +17,7 @@
 extern "C" {
 #endif
 
-#define TI_ABI_VERSION   2u
+#define TI_ABI_VERSION   3u
 #define TI_SHM_MAGIC     0x54495247u /* "TIRG" */
 #define TI_RING_CAPACITY 3600u       /* 30 minutes at 0.5s cadence */
 
@@ -45,22 +45,30 @@ extern "C" {
 #define TI_HUD_ANCHOR_TOP_CENTER 1u
 #define TI_HUD_ANCHOR_TOP_RIGHT  2u
 
-#define TI_HUD_FLAG_FPS          (1u << 0)
-#define TI_HUD_FLAG_ONE_PCT_LOW  (1u << 1)
-#define TI_HUD_FLAG_FRAME_TIME   (1u << 2)
-#define TI_HUD_FLAG_CLOCK        (1u << 3)
-#define TI_HUD_FLAG_CPU          (1u << 4)
-#define TI_HUD_FLAG_GPU          (1u << 5)
-#define TI_HUD_FLAG_MEM          (1u << 6)
-#define TI_HUD_FLAG_POWER        (1u << 7)
-#define TI_HUD_FLAG_FANS         (1u << 8)
-#define TI_HUD_FLAG_VRAM         (1u << 9)
-#define TI_HUD_FLAG_UTIL         (1u << 10)
-#define TI_HUD_FLAG_TEMP         (1u << 11)
-#define TI_HUD_FLAG_FREQ         (1u << 12)
-#define TI_HUD_FLAG_MEM_DETAILS  (1u << 13)
-#define TI_HUD_FLAG_MEM_RATE     (1u << 14)
-#define TI_HUD_FLAG_AUTO_ADJUST  (1u << 15)
+#define TI_HUD_FLAG_FPS              (1u << 0)
+#define TI_HUD_FLAG_ONE_PCT_LOW      (1u << 1)
+#define TI_HUD_FLAG_FRAME_TIME       (1u << 2)
+#define TI_HUD_FLAG_CLOCK            (1u << 3)
+#define TI_HUD_FLAG_CPU              (1u << 4)
+#define TI_HUD_FLAG_GPU              (1u << 5)
+#define TI_HUD_FLAG_MEM              (1u << 6)
+#define TI_HUD_FLAG_POWER            (1u << 7)
+#define TI_HUD_FLAG_FANS             (1u << 8)
+#define TI_HUD_FLAG_VRAM             (1u << 9)
+#define TI_HUD_FLAG_UTIL             (1u << 10)
+#define TI_HUD_FLAG_TEMP             (1u << 11)
+#define TI_HUD_FLAG_FREQ             (1u << 12)
+#define TI_HUD_FLAG_MEM_DETAILS      (1u << 13)
+#define TI_HUD_FLAG_MEM_RATE         (1u << 14)
+#define TI_HUD_FLAG_AUTO_ADJUST      (1u << 15)
+#define TI_HUD_FLAG_FRAMETIME_GRAPH  (1u << 16)
+#define TI_HUD_FLAG_EXCLUDE_CAPTURE  (1u << 17)
+#define TI_HUD_FLAG_PRESENT_MODE     (1u << 18)
+
+#define TI_HUD_MOD_FRAME 0u
+#define TI_HUD_MOD_CPU   1u
+#define TI_HUD_MOD_GPU   2u
+#define TI_HUD_MOD_MEM   3u
 
 #pragma pack(push, 8)
 
@@ -90,8 +98,20 @@ typedef struct ti_process_entry_t {
     uint64_t working_set_bytes;
     uint64_t private_bytes;
     uint64_t cpu_time_100ns;
+    uint64_t io_read_bytes;
+    uint64_t io_write_bytes;
     char name[64];
 } ti_process_entry_t;
+
+typedef struct ti_battery_info_t {
+    uint32_t present;          /* 0 = desktop/no battery, 1 = battery present */
+    uint32_t charging;         /* 0 = discharging, 1 = charging, 2 = AC/full */
+    double charge_pct;         /* 0..100, NaN if unavailable */
+    double rate_watts;         /* positive W (charge or discharge), NaN if unavailable */
+    double health_pct;         /* full_charge / design_capacity * 100, NaN if unavailable */
+    int32_t remaining_minutes; /* -1 if unavailable or on AC */
+    uint32_t reserved0;
+} ti_battery_info_t;
 
 typedef struct ti_smbios_info_t {
     char manufacturer[64];
@@ -194,6 +214,12 @@ typedef struct ti_shm_snapshot_t {
     char cpu_temp_label[32];
     char hud_game_name[64];
     char hud_state[24];
+    float frame_time_ring[60]; /* 60-point frame-time sparkline in ms */
+    float gpu_busy_ms;
+    uint32_t frame_time_count; /* valid entries in frame_time_ring (0..60) */
+    uint8_t hud_order[8];      /* module display order: TI_HUD_MOD_* */
+    char present_mode[32];     /* e.g. "HW: Independent Flip" */
+    ti_battery_info_t battery;
 } ti_shm_snapshot_t;
 
 typedef struct ti_shm_ring_t {
@@ -210,23 +236,29 @@ typedef struct ti_shm_ring_t {
 
 #ifdef __cplusplus
 static_assert(sizeof(ti_system_sample_t) == 104, "ti_system_sample_t ABI size mismatch");
-static_assert(sizeof(ti_process_entry_t) == 104, "ti_process_entry_t ABI size mismatch");
+static_assert(sizeof(ti_process_entry_t) == 120, "ti_process_entry_t ABI size mismatch");
+static_assert(sizeof(ti_battery_info_t) == 40, "ti_battery_info_t ABI size mismatch");
 static_assert(sizeof(ti_smbios_info_t) == 456, "ti_smbios_info_t ABI size mismatch");
 static_assert(sizeof(ti_dimm_info_t) == 144, "ti_dimm_info_t ABI size mismatch");
 static_assert(sizeof(ti_disk_smart_t) == 104, "ti_disk_smart_t ABI size mismatch");
 static_assert(sizeof(ti_gpu_sample_t) == 200, "ti_gpu_sample_t ABI size mismatch");
 static_assert(sizeof(ti_ring_point_t) == 32, "ti_ring_point_t ABI size mismatch");
-static_assert(sizeof(ti_shm_snapshot_t) == 656, "ti_shm_snapshot_t ABI size mismatch");
+static_assert(sizeof(ti_shm_snapshot_t) == 984, "ti_shm_snapshot_t ABI size mismatch");
 #endif
 
 TI_API uint32_t ti_get_abi_version(void);
 TI_API int32_t ti_read_system(ti_system_sample_t* out_sample);
 TI_API int32_t ti_read_top_processes(ti_process_entry_t* out_list, int32_t capacity, int32_t* out_count);
+TI_API int32_t ti_read_battery(ti_battery_info_t* out_battery);
 TI_API int32_t ti_read_smbios(ti_smbios_info_t* out_info, ti_dimm_info_t* out_dimms, int32_t dimm_cap, int32_t* out_dimm_count);
 TI_API int32_t ti_read_disks_smart(ti_disk_smart_t* out_disks, int32_t capacity, int32_t* out_count);
 TI_API int32_t ti_read_gpus(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out_count);
 TI_API int32_t ti_set_nvidia_fan_duty(uint32_t bus_number, uint32_t cooler_id, uint32_t duty_pct);
 TI_API int32_t ti_set_nvidia_fan_auto(uint32_t bus_number, uint32_t cooler_id);
+TI_API int32_t ti_set_amd_fan_duty(uint32_t unique_id, uint32_t duty_pct);
+TI_API int32_t ti_set_amd_fan_auto(uint32_t unique_id);
+TI_API int32_t ti_set_intel_fan_duty(uint32_t bus_number, uint32_t fan_index, uint32_t duty_pct);
+TI_API int32_t ti_set_intel_fan_auto(uint32_t bus_number, uint32_t fan_index);
 TI_API int32_t ti_get_power_scheme_mode(int32_t* out_mode);
 TI_API int32_t ti_set_power_scheme_mode(int32_t mode);
 TI_API int32_t ti_shm_publish(const ti_shm_snapshot_t* snapshot);

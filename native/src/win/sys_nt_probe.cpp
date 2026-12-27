@@ -215,6 +215,8 @@ int32_t ReadTopProcesses(ti_process_entry_t* out_list, int32_t capacity, int32_t
             std::memcpy(&userTime, spi->Reserved1 + 32, sizeof(userTime));
             std::memcpy(&kernelTime, spi->Reserved1 + 40, sizeof(kernelTime));
             e.cpu_time_100ns = static_cast<uint64_t>(kernelTime.QuadPart + userTime.QuadPart);
+            e.io_read_bytes = spi->Reserved7[3].QuadPart >= 0 ? static_cast<uint64_t>(spi->Reserved7[3].QuadPart) : 0ull;
+            e.io_write_bytes = spi->Reserved7[4].QuadPart >= 0 ? static_cast<uint64_t>(spi->Reserved7[4].QuadPart) : 0ull;
             if (spi->ImageName.Buffer && spi->ImageName.Length > 0) {
                 CopyUtf8Truncated(e.name, sizeof(e.name), spi->ImageName.Buffer, spi->ImageName.Length / sizeof(wchar_t));
             } else {

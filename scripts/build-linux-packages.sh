@@ -45,6 +45,10 @@ if [[ ( "${HOST_ARCH}" == "x86_64" && "${RID}" == "linux-x64" ) || ( "${HOST_ARC
       cp "${NATIVE_BUILD}/turing_hud" "${STAGE_DIR}/turing_hud"
       chmod +x "${STAGE_DIR}/turing_hud"
     fi
+    if [[ -f "${NATIVE_BUILD}/turing_daemon" ]]; then
+      cp "${NATIVE_BUILD}/turing_daemon" "${STAGE_DIR}/turing_daemon"
+      chmod +x "${STAGE_DIR}/turing_daemon"
+    fi
   else
     echo "Warning: cmake or g++ not found; skipping native C++20 build (managed fallback remains active)."
   fi

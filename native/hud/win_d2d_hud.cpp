@@ -35,6 +35,8 @@ struct RunSegment {
     std::wstring text;
     ID2D1SolidColorBrush* brush = nullptr;
     float gapAfter = 0.0f;
+    bool isSparkline = false;
+    float customWidth = 0.0f;
 };
 
 struct Brushes {
@@ -65,6 +67,7 @@ DWORD g_ownerPid = 0;
 HANDLE g_ownerHandle = nullptr;
 bool g_previewMode = false;
 int g_lastVisible = -1;
+int g_lastExcludeCapture = -1;
 int g_winW = 620;
 int g_winH = 42;
 int g_lastX = -99999;
@@ -166,6 +169,81 @@ std::wstring Utf8ToWide(const char* src) {
 }
 
 bool ValidPos(double v) { return std::isfinite(v) && v >= 0.0; }
+
+void ApplyExcludeCapture(HWND hwnd, bool exclude) {
+    const int flag = exclude ? 1 : 0;
+    if (flag == g_lastExcludeCapture) return;
+    g_lastExcludeCapture = flag;
+    if (exclude) {
+        // WDA_EXCLUDEFROMCAPTURE (0x11, Win10 2004+) hides HUD from OBS/recording while keeping it visible on screen.
+        if (!SetWindowDisplayAffinity(hwnd, 0x00000011u)) {
+            SetWindowDisplayAffinity(hwnd, 0x00000001u);
+        }
+    } else {
+        SetWindowDisplayAffinity(hwnd, 0x00000000u);
+    }
+}
+
+void ResolveModuleOrder(const ti_shm_snapshot_t& snap, uint8_t outOrder[4]) {
+    bool seen[4]{};
+    int idx = 0;
+    for (int i = 0; i < 4; ++i) {
+        const uint8_t m = snap.hud_order[i];
+        if (m < 4u && !seen[m]) {
+            seen[m] = true;
+            outOrder[idx++] = m;
+        }
+    }
+    for (uint8_t m = 0; m < 4u; ++m) {
+        if (!seen[m]) {
+            outOrder[idx++] = m;
+        }
+    }
+}
+
+void DrawFrameTimeSparkline(float x, float y, float w, float h, float scale) {
+    if (!g_rt || w <= 4.0f || h <= 4.0f) return;
+    const D2D1_ROUNDED_RECT box = D2D1::RoundedRect(D2D1::RectF(x, y, x + w, y + h), 3.0f * scale, 3.0f * scale);
+    if (g_br.line) g_rt->DrawRoundedRectangle(box, g_br.line, 0.85f);
+
+    const uint32_t count = g_hasData ? (std::min)(g_last.frame_time_count, 60u) : 0u;
+    float maxMs = 36.0f;
+    for (uint32_t i = 0; i < count; ++i) {
+        const float ft = g_last.frame_time_ring[i];
+        if (std::isfinite(ft) && ft > maxMs) {
+            maxMs = (std::min)(100.0f, ft);
+        }
+    }
+
+    const float pad = 2.0f * scale;
+    const float plotW = (std::max)(2.0f, w - pad * 2.0f);
+    const float plotH = (std::max)(2.0f, h - pad * 2.0f);
+    auto mapY = [&](float ms) -> float {
+        const float norm = std::clamp(ms / maxMs, 0.0f, 1.0f);
+        return y + h - pad - norm * plotH;
+    };
+
+    // 16.7ms (60 FPS) subtle reference line
+    if (g_br.line) {
+        const float y60 = mapY(16.67f);
+        g_rt->DrawLine(D2D1::Point2F(x + pad, y60), D2D1::Point2F(x + w - pad, y60), g_br.line, 0.65f);
+    }
+
+    if (count < 2u) return;
+
+    const float stepX = plotW / static_cast<float>(count - 1u);
+    const float stroke = (std::max)(1.0f, 1.15f * scale);
+    for (uint32_t i = 1u; i < count; ++i) {
+        const float ft0 = std::isfinite(g_last.frame_time_ring[i - 1u]) ? g_last.frame_time_ring[i - 1u] : 0.0f;
+        const float ft1 = std::isfinite(g_last.frame_time_ring[i]) ? g_last.frame_time_ring[i] : 0.0f;
+        const float peak = (std::max)(ft0, ft1);
+        ID2D1SolidColorBrush* br = peak >= 34.0f ? g_br.hot : (peak >= 22.0f ? g_br.warn : g_br.cpu);
+        if (!br) continue;
+        const float px0 = x + pad + static_cast<float>(i - 1u) * stepX;
+        const float px1 = x + pad + static_cast<float>(i) * stepX;
+        g_rt->DrawLine(D2D1::Point2F(px0, mapY(ft0)), D2D1::Point2F(px1, mapY(ft1)), br, stroke);
+    }
+}
 
 void BuildCpuRuns(std::vector<RunSegment>& out, uint32_t flags, bool includeLabel) {
     if (includeLabel) out.push_back({ L"CPU ", g_br.cpu, 2.0f });
@@ -279,14 +357,24 @@ float MeasureText(const std::wstring& text, IDWriteTextFormat* fmt) {
 float MeasureRuns(const std::vector<RunSegment>& runs, IDWriteTextFormat* fmt) {
     float w = 0.0f;
     for (const auto& r : runs) {
-        w += MeasureText(r.text, fmt) + r.gapAfter;
+        if (r.isSparkline) {
+            w += r.customWidth + r.gapAfter;
+        } else {
+            w += MeasureText(r.text, fmt) + r.gapAfter;
+        }
     }
     return w;
 }
 
-void DrawRuns(const std::vector<RunSegment>& runs, float startX, float topY, float rowH, IDWriteTextFormat* fmt) {
+void DrawRuns(const std::vector<RunSegment>& runs, float startX, float topY, float rowH, IDWriteTextFormat* fmt, float scale) {
     float x = startX;
     for (const auto& r : runs) {
+        if (r.isSparkline) {
+            const float sparkH = (std::max)(10.0f, (std::min)(rowH - 6.0f * scale, 18.0f * scale));
+            DrawFrameTimeSparkline(x, topY + (rowH - sparkH) * 0.5f, r.customWidth, sparkH, scale);
+            x += r.customWidth + r.gapAfter;
+            continue;
+        }
         if (r.text.empty() || !r.brush) continue;
         IDWriteTextLayout* layout = nullptr;
         if (SUCCEEDED(g_dwFactory->CreateTextLayout(r.text.c_str(), static_cast<UINT32>(r.text.size()), fmt, 1600.0f, rowH, &layout)) && layout) {
@@ -426,6 +514,16 @@ void DrawHud(HWND hwnd) {
 
     std::vector<RunSegment> hRuns;
     std::vector<RunSegment> frameRuns, cpuRuns, gpuRuns, ramRuns;
+    uint8_t modOrder[4]{ TI_HUD_MOD_FRAME, TI_HUD_MOD_CPU, TI_HUD_MOD_GPU, TI_HUD_MOD_MEM };
+    if (g_hasData) ResolveModuleOrder(g_last, modOrder);
+
+    struct HudRow {
+        const wchar_t* label;
+        UINT32 labelLen;
+        ID2D1SolidColorBrush* labelBrush;
+        std::vector<RunSegment>* runs;
+    };
+    std::vector<HudRow> orderedRows;
 
     if (!g_hasData) {
         hRuns.push_back({ L"TuringInsight Native HUD · waiting for telemetry", g_br.muted, 0.0f });
@@ -434,28 +532,47 @@ void DrawHud(HWND hwnd) {
         if (flags & TI_HUD_FLAG_CLOCK) {
             hRuns.push_back({ clockStr, g_br.text, segGap });
         }
-        if (flags & TI_HUD_FLAG_FPS) {
-            hRuns.push_back({ L"FPS ", g_br.muted, 2.0f });
-            hRuns.push_back({ fpsStr, g_br.text, segGap });
-        }
-        if (flags & TI_HUD_FLAG_ONE_PCT_LOW) {
-            hRuns.push_back({ L"1%L ", g_br.muted, 2.0f });
-            hRuns.push_back({ lowStr, g_br.text, segGap });
-        }
-        if (flags & TI_HUD_FLAG_FRAME_TIME) {
-            hRuns.push_back({ L"FT ", g_br.muted, 2.0f });
-            hRuns.push_back({ ftStr, g_br.text, segGap });
-        }
-        if (flags & TI_HUD_FLAG_CPU) {
-            BuildCpuRuns(hRuns, flags, true);
-            hRuns.back().gapAfter = segGap;
-        }
-        if (flags & TI_HUD_FLAG_GPU) {
-            BuildGpuRuns(hRuns, flags, true);
-            hRuns.back().gapAfter = segGap;
-        }
-        if (flags & TI_HUD_FLAG_MEM) {
-            BuildRamRuns(hRuns, flags, true);
+        for (int mi = 0; mi < 4; ++mi) {
+            const size_t before = hRuns.size();
+            switch (modOrder[mi]) {
+                case TI_HUD_MOD_FRAME:
+                    if (flags & TI_HUD_FLAG_FPS) {
+                        hRuns.push_back({ L"FPS ", g_br.muted, 2.0f });
+                        hRuns.push_back({ fpsStr, g_br.text, segGap });
+                    }
+                    if (flags & TI_HUD_FLAG_ONE_PCT_LOW) {
+                        hRuns.push_back({ L"1%L ", g_br.muted, 2.0f });
+                        hRuns.push_back({ lowStr, g_br.text, segGap });
+                    }
+                    if (flags & TI_HUD_FLAG_FRAME_TIME) {
+                        hRuns.push_back({ L"FT ", g_br.muted, 2.0f });
+                        hRuns.push_back({ ftStr, g_br.text, (flags & TI_HUD_FLAG_FRAMETIME_GRAPH) ? (8.0f * rawScale) : segGap });
+                    }
+                    if (flags & TI_HUD_FLAG_FRAMETIME_GRAPH) {
+                        hRuns.push_back({ L"", nullptr, segGap, true, 92.0f * rawScale });
+                    }
+                    break;
+                case TI_HUD_MOD_CPU:
+                    if (flags & TI_HUD_FLAG_CPU) {
+                        BuildCpuRuns(hRuns, flags, true);
+                        if (hRuns.size() > before) hRuns.back().gapAfter = segGap;
+                    }
+                    break;
+                case TI_HUD_MOD_GPU:
+                    if (flags & TI_HUD_FLAG_GPU) {
+                        BuildGpuRuns(hRuns, flags, true);
+                        if (hRuns.size() > before) hRuns.back().gapAfter = segGap;
+                    }
+                    break;
+                case TI_HUD_MOD_MEM:
+                    if (flags & TI_HUD_FLAG_MEM) {
+                        BuildRamRuns(hRuns, flags, true);
+                        if (hRuns.size() > before) hRuns.back().gapAfter = segGap;
+                    }
+                    break;
+                default:
+                    break;
+            }
         }
         if (!hRuns.empty()) hRuns.back().gapAfter = 0.0f;
         desiredW = static_cast<int>(std::ceil((std::max)(260.0f * rawScale, MeasureRuns(hRuns, g_fontValue) + padX * 2.0f)));
@@ -465,21 +582,49 @@ void DrawHud(HWND hwnd) {
         frameRuns.push_back({ fpsStr, g_br.text, 10.0f * rawScale });
         frameRuns.push_back({ L"1%L ", g_br.muted, 1.0f });
         frameRuns.push_back({ lowStr, g_br.text, 10.0f * rawScale });
-        frameRuns.push_back({ ftStr, g_br.text, 0.0f });
+        frameRuns.push_back({ ftStr, g_br.text, (flags & TI_HUD_FLAG_FRAMETIME_GRAPH) ? (8.0f * rawScale) : 0.0f });
+        if (flags & TI_HUD_FLAG_FRAMETIME_GRAPH) {
+            frameRuns.push_back({ L"", nullptr, 0.0f, true, 86.0f * rawScale });
+        }
         BuildCpuRuns(cpuRuns, flags, layout == TI_HUD_LAYOUT_DIAGNOSTIC);
         BuildGpuRuns(gpuRuns, flags, layout == TI_HUD_LAYOUT_DIAGNOSTIC);
         BuildRamRuns(ramRuns, flags, layout == TI_HUD_LAYOUT_DIAGNOSTIC);
 
+        const bool hasFrameMod = (flags & (TI_HUD_FLAG_FPS | TI_HUD_FLAG_ONE_PCT_LOW | TI_HUD_FLAG_FRAME_TIME | TI_HUD_FLAG_FRAMETIME_GRAPH)) != 0u;
+        for (int mi = 0; mi < 4; ++mi) {
+            switch (modOrder[mi]) {
+                case TI_HUD_MOD_FRAME:
+                    if (hasFrameMod) orderedRows.push_back({ L"FPS / FRAME", 11u, g_br.muted, &frameRuns });
+                    break;
+                case TI_HUD_MOD_CPU:
+                    if ((flags & TI_HUD_FLAG_CPU) && !cpuRuns.empty()) orderedRows.push_back({ L"CPU", 3u, g_br.cpu, &cpuRuns });
+                    break;
+                case TI_HUD_MOD_GPU:
+                    if ((flags & TI_HUD_FLAG_GPU) && !gpuRuns.empty()) orderedRows.push_back({ L"GPU", 3u, g_br.gpu, &gpuRuns });
+                    break;
+                case TI_HUD_MOD_MEM:
+                    if ((flags & TI_HUD_FLAG_MEM) && !ramRuns.empty()) orderedRows.push_back({ L"RAM", 3u, g_br.mem, &ramRuns });
+                    break;
+                default:
+                    break;
+            }
+        }
+        if (orderedRows.empty()) {
+            orderedRows.push_back({ L"FPS / FRAME", 11u, g_br.muted, &frameRuns });
+        }
+
         const float labelColW = layout == TI_HUD_LAYOUT_VERTICAL ? (MeasureText(L"FPS / FRAME", g_fontLabel) + 16.0f * rawScale) : 0.0f;
-        const float maxRowW = (std::max)({
-            MeasureRuns(frameRuns, g_fontValue),
-            MeasureRuns(cpuRuns, g_fontValue),
-            MeasureRuns(gpuRuns, g_fontValue),
-            MeasureRuns(ramRuns, g_fontValue),
-            layout == TI_HUD_LAYOUT_DIAGNOSTIC ? 340.0f * rawScale : 240.0f * rawScale
-        });
+        float maxRowW = layout == TI_HUD_LAYOUT_DIAGNOSTIC ? 350.0f * rawScale : 240.0f * rawScale;
+        for (const auto& row : orderedRows) {
+            maxRowW = (std::max)(maxRowW, MeasureRuns(*row.runs, g_fontValue));
+        }
+        const float rowCount = static_cast<float>(orderedRows.size());
         desiredW = static_cast<int>(std::ceil(labelColW + maxRowW + padX * 2.0f + 8.0f * rawScale));
-        desiredH = static_cast<int>(std::ceil((layout == TI_HUD_LAYOUT_DIAGNOSTIC ? 174.0f : 124.0f) * rawScale));
+        if (layout == TI_HUD_LAYOUT_VERTICAL) {
+            desiredH = static_cast<int>(std::ceil((padY * 2.0f) + rowCount * 22.0f * rawScale + (rowCount - 1.0f) * 4.0f * rawScale + 4.0f * rawScale));
+        } else {
+            desiredH = static_cast<int>(std::ceil((76.0f + rowCount * 25.0f) * rawScale));
+        }
     }
 
     UpdateBounds(hwnd, desiredW, desiredH);
@@ -495,24 +640,24 @@ void DrawHud(HWND hwnd) {
     if (g_br.border) g_rt->DrawRoundedRectangle(pill, g_br.border, 1.0f);
 
     if (!g_hasData || layout == TI_HUD_LAYOUT_HORIZONTAL) {
-        DrawRuns(hRuns, padX, 0.0f, h, g_fontValue);
+        DrawRuns(hRuns, padX, 0.0f, h, g_fontValue, rawScale);
     } else if (layout == TI_HUD_LAYOUT_VERTICAL) {
         const float rowH = 22.0f * rawScale;
         const float labelW = MeasureText(L"FPS / FRAME", g_fontLabel) + 16.0f * rawScale;
         const float valX = padX + labelW;
         float y = padY;
-        g_rt->DrawText(L"FPS / FRAME", 11, g_fontLabel, D2D1::RectF(padX, y, valX, y + rowH), g_br.muted);
-        DrawRuns(frameRuns, valX, y, rowH, g_fontValue); y += rowH + 4.0f * rawScale;
-        g_rt->DrawText(L"CPU", 3, g_fontLabel, D2D1::RectF(padX, y, valX, y + rowH), g_br.cpu);
-        DrawRuns(cpuRuns, valX, y, rowH, g_fontValue); y += rowH + 4.0f * rawScale;
-        g_rt->DrawText(L"GPU", 3, g_fontLabel, D2D1::RectF(padX, y, valX, y + rowH), g_br.gpu);
-        DrawRuns(gpuRuns, valX, y, rowH, g_fontValue); y += rowH + 4.0f * rawScale;
-        g_rt->DrawText(L"RAM", 3, g_fontLabel, D2D1::RectF(padX, y, valX, y + rowH), g_br.mem);
-        DrawRuns(ramRuns, valX, y, rowH, g_fontValue);
+        for (const auto& row : orderedRows) {
+            g_rt->DrawText(row.label, row.labelLen, g_fontLabel, D2D1::RectF(padX, y, valX, y + rowH), row.labelBrush);
+            DrawRuns(*row.runs, valX, y, rowH, g_fontValue, rawScale);
+            y += rowH + 4.0f * rawScale;
+        }
     } else {
         const float rowH = 22.0f * rawScale;
         float y = padY;
-        const std::wstring proc = g_last.hud_game_name[0] ? Utf8ToWide(g_last.hud_game_name) : L"TuringInsight";
+        std::wstring proc = g_last.hud_game_name[0] ? Utf8ToWide(g_last.hud_game_name) : L"TuringInsight";
+        if ((flags & TI_HUD_FLAG_PRESENT_MODE) && g_last.present_mode[0] != '\0') {
+            proc += L" · " + Utf8ToWide(g_last.present_mode);
+        }
         const std::wstring state = g_last.hud_state[0] ? Utf8ToWide(g_last.hud_state) : L"LIVE";
         g_rt->DrawText(proc.c_str(), static_cast<UINT32>(proc.size()), g_fontLabel, D2D1::RectF(padX, y, w - 120.0f * rawScale, y + rowH), g_br.muted);
         if (g_fontLabel) {
@@ -524,15 +669,18 @@ void DrawHud(HWND hwnd) {
         y += rowH + 4.0f * rawScale;
         g_rt->DrawLine(D2D1::Point2F(padX, y), D2D1::Point2F(w - padX, y), g_br.line, 1.0f);
         y += 6.0f * rawScale;
-        DrawRuns(frameRuns, padX, y, rowH, g_fontValue); y += rowH + 3.0f * rawScale;
-        DrawRuns(cpuRuns, padX, y, rowH, g_fontValue); y += rowH + 3.0f * rawScale;
-        DrawRuns(gpuRuns, padX, y, rowH, g_fontValue); y += rowH + 3.0f * rawScale;
-        DrawRuns(ramRuns, padX, y, rowH, g_fontValue); y += rowH + 6.0f * rawScale;
+        for (size_t ri = 0; ri < orderedRows.size(); ++ri) {
+            DrawRuns(*orderedRows[ri].runs, padX, y, rowH, g_fontValue, rawScale);
+            y += rowH + (ri + 1 < orderedRows.size() ? 3.0f * rawScale : 6.0f * rawScale);
+        }
         g_rt->DrawLine(D2D1::Point2F(padX, y), D2D1::Point2F(w - padX, y), g_br.line, 1.0f);
         y += 5.0f * rawScale;
         const std::wstring p01 = g_last.point_one_pct_low > 0.0f ? Fmt(L"%.0f", g_last.point_one_pct_low) : L"--";
         const std::wstring p99 = g_last.p99_frame_time_ms > 0.0f ? Fmt(L"%.1fms", g_last.p99_frame_time_ms) : L"--ms";
-        const std::wstring extra = Fmt(L"0.1%%L %s   P99 FT %s   DISK %.0f%%", p01.c_str(), p99.c_str(), g_last.disk_pct);
+        std::wstring extra = Fmt(L"0.1%%L %s   P99 FT %s   DISK %.0f%%", p01.c_str(), p99.c_str(), g_last.disk_pct);
+        if (g_last.gpu_busy_ms > 0.0f && std::isfinite(g_last.gpu_busy_ms)) {
+            extra += Fmt(L"   GPU Busy %.1fms", g_last.gpu_busy_ms);
+        }
         g_rt->DrawText(extra.c_str(), static_cast<UINT32>(extra.size()), g_fontLabel, D2D1::RectF(padX, y, w - padX, y + rowH), g_br.text);
     }
 
@@ -555,9 +703,11 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 const bool changed = !g_hasData || snap.sequence != g_last.sequence ||
                     snap.hud_layout != g_last.hud_layout || snap.hud_flags != g_last.hud_flags ||
                     snap.hud_size != g_last.hud_size || snap.hud_anchor != g_last.hud_anchor ||
-                    snap.hud_opacity_pct != g_last.hud_opacity_pct;
+                    snap.hud_opacity_pct != g_last.hud_opacity_pct ||
+                    std::memcmp(snap.hud_order, g_last.hud_order, 4) != 0;
                 g_last = snap;
                 g_hasData = true;
+                ApplyExcludeCapture(hwnd, (snap.hud_flags & TI_HUD_FLAG_EXCLUDE_CAPTURE) != 0u);
                 if (!g_previewMode) {
                     const int vis = snap.hud_visible ? 1 : 0;
                     if (vis != g_lastVisible) {

@@ -20,6 +20,15 @@ public static class OemThermalAdapterCatalog
 {
     public static IOemThermalAdapter[] CreateMatching(MachineFingerprint machine)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            IOemThermalAdapter[] linuxAdapters =
+            [
+                new AsusLinuxThermalAdapter(machine),
+            ];
+            return linuxAdapters.Where(a => a.Matches(machine)).ToArray();
+        }
+
         if (!OperatingSystem.IsWindows())
         {
             return [];
@@ -30,6 +39,7 @@ public static class OemThermalAdapterCatalog
             new LenovoLegionWmiAdapter(machine),
             new AsusWmiAdapter(machine),
             new DellHpVendorAdapter(machine),
+            new MsiVendorWmiAdapter(machine),
         ];
         return all.Where(a => a.Matches(machine)).ToArray();
     }
@@ -144,6 +154,16 @@ public sealed class LenovoLegionWmiAdapter(MachineFingerprint machine) : IOemThe
         _ = Native.TuringNativeInterop.LenovoSmartFanMode(original, out _, out _);
         _originalMode = null;
         _owned = false;
+    }
+
+    public string? GetGuardianRestoreArgument(string channelId)
+    {
+        if (channelId != ChannelId) return null;
+        if (_originalMode is { } orig) return orig.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var rc = Native.TuringNativeInterop.LenovoSmartFanMode(-1, out var current, out _);
+        return rc == Native.TiNativeConstants.Ok && current is >= 1 and <= 3
+            ? current.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : "2";
     }
 
     private FanChannel[] BuildAccessDeniedChannel(string product)
@@ -298,4 +318,173 @@ public sealed class DellHpVendorAdapter(MachineFingerprint machine) : IOemTherma
 
     public void Restore(string channelId) { }
     public void Dispose() { }
+}
+
+/// <summary>
+/// Read-only discovery adapter for MSI Gaming / Creator laptops on Windows.
+/// Detects MSI WMI classes without performing unverified embedded-controller port writes.
+/// </summary>
+[SupportedOSPlatform("windows")]
+public sealed class MsiVendorWmiAdapter(MachineFingerprint machine) : IOemThermalAdapter
+{
+    public string VendorName => "MSI WMI Probe";
+    public string Diagnostic { get; private set; } = string.Empty;
+
+    public bool Matches(MachineFingerprint info) =>
+        info.Manufacturer.Contains("Micro-Star", StringComparison.OrdinalIgnoreCase) ||
+        info.Manufacturer.Contains("MSI", StringComparison.OrdinalIgnoreCase);
+
+    public FanChannel[] Read()
+    {
+        var foundClass = AsusWmiAdapter.WmiClassExists(@"root\WMI", "MSI_System") ? "MSI_System"
+            : AsusWmiAdapter.WmiClassExists(@"root\WMI", "MSIAcoustic") ? "MSIAcoustic"
+            : null;
+        Diagnostic = foundClass is not null
+            ? $"Detected MSI WMI class {foundClass} (read-only)."
+            : "MSI laptop WMI class not found (desktop boards use SuperIO backend).";
+        if (foundClass is null) return [];
+        return
+        [
+            new(
+                Id: "oem/msi/wmi",
+                Name: "MSI Thermal Firmware",
+                Device: machine.Product,
+                Backend: "MSI WMI Probe",
+                Temperature: null,
+                Rpm: null,
+                Duty: null,
+                Minimum: 0,
+                Maximum: 100,
+                HasWriteInterface: false,
+                Verified: false,
+                Reason: $"已检测到微星 {foundClass} 固件接口；为防止裸 EC 偏移误写，当前保持只读并建议切换下方系统散热/电源档位。",
+                Mode: "Automatic",
+                Tier: FanControlTier.ReadOnly,
+                BlockedReasonCode: "READ_ONLY_FIRMWARE",
+                ValidationProfile: "ThermalProfile"),
+        ];
+    }
+
+    public void SetDuty(string channelId, double duty) =>
+        throw new NotSupportedException("MSI WMI 探测适配器仅做只读识别。");
+
+    public void Restore(string channelId) { }
+    public void Dispose() { }
+}
+
+/// <summary>
+/// Safe Linux ASUS ROG / TUF / Zephyrus kernel WMI thermal-policy adapter (`asus-nb-wmi` `throttle_thermal_policy`:
+/// 0 = Balanced/Normal, 1 = Performance/Turbo, 2 = Quiet/Silent).
+/// </summary>
+public sealed class AsusLinuxThermalAdapter(MachineFingerprint machine, string? policyFilePath = null) : IOemThermalAdapter
+{
+    public const string ChannelId = "oem/asus/throttle-policy";
+    private readonly string _policyPath = policyFilePath ?? "/sys/devices/platform/asus-nb-wmi/throttle_thermal_policy";
+    private string? _originalRaw;
+    private bool _owned;
+
+    public string VendorName => "ASUS Linux WMI";
+    public string Diagnostic { get; private set; } = string.Empty;
+
+    public bool Matches(MachineFingerprint info) =>
+        info.Manufacturer.Contains("ASUSTeK", StringComparison.OrdinalIgnoreCase) ||
+        info.Manufacturer.Contains("ASUS", StringComparison.OrdinalIgnoreCase);
+
+    public FanChannel[] Read()
+    {
+        if (!File.Exists(_policyPath))
+        {
+            Diagnostic = "asus-nb-wmi throttle_thermal_policy not present.";
+            return [];
+        }
+
+        try
+        {
+            var raw = File.ReadAllText(_policyPath).Trim();
+            var mode = raw switch
+            {
+                "1" => "Performance",
+                "2" => "Quiet",
+                _ => "Balanced",
+            };
+            var writable = CanWrite(_policyPath);
+            Diagnostic = $"asus-nb-wmi throttle_thermal_policy={raw} ({mode}) writable={writable}";
+            return
+            [
+                new(
+                    Id: ChannelId,
+                    Name: "ASUS Thermal Policy",
+                    Device: machine.Product,
+                    Backend: "ASUS asus-nb-wmi",
+                    Temperature: null,
+                    Rpm: null,
+                    Duty: null,
+                    Minimum: 0,
+                    Maximum: 100,
+                    HasWriteInterface: writable,
+                    Verified: writable,
+                    Reason: writable
+                        ? $"已匹配华硕 Linux 官方内核散热策略（当前：{mode}）；支持安静 / 均衡 / 性能切换与退出还原。"
+                        : $"检测到华硕 asus-nb-wmi 散热策略（当前：{mode}），需 Polkit 授权写入。",
+                    Mode: mode,
+                    Owned: _owned,
+                    Tier: writable ? FanControlTier.ThermalProfile : FanControlTier.ReadOnly,
+                    SupportedModes: ["Quiet", "Balanced", "Performance"],
+                    BlockedReasonCode: writable ? "PROFILE_MODE_ONLY" : "WMI_ACCESS_DENIED",
+                    ValidationProfile: "ThermalProfile"),
+            ];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Diagnostic = "asus-nb-wmi read failed: " + ex.Message;
+            return [];
+        }
+    }
+
+    public void SetDuty(string channelId, double duty) =>
+        throw new NotSupportedException("华硕 asus-nb-wmi 通道使用官方散热档位切换，不支持裸占空比。");
+
+    public void SetThermalMode(string channelId, string mode)
+    {
+        if (channelId != ChannelId) throw new IOException($"未知华硕通道：{channelId}");
+        var code = mode switch
+        {
+            "Balanced" => "0",
+            "Performance" => "1",
+            "Quiet" => "2",
+            _ => throw new ArgumentException($"不支持的华硕档位：{mode}"),
+        };
+        _originalRaw ??= File.ReadAllText(_policyPath).Trim();
+        File.WriteAllText(_policyPath, code);
+        _owned = true;
+    }
+
+    public void Restore(string channelId)
+    {
+        if (channelId != ChannelId || _originalRaw is null) return;
+        File.WriteAllText(_policyPath, _originalRaw);
+        _originalRaw = null;
+        _owned = false;
+    }
+
+    public string? GetGuardianRestoreArgument(string channelId) =>
+        channelId == ChannelId ? (_originalRaw ?? "0") : null;
+
+    public void Dispose()
+    {
+        try { if (_owned) Restore(ChannelId); } catch { }
+    }
+
+    private static bool CanWrite(string path)
+    {
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 }

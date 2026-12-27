@@ -61,6 +61,11 @@ public partial class MainViewModel
     [ObservableProperty] private bool _showGameHudMemoryDetails = true;
     [ObservableProperty] private bool _showGameHudMemoryDataRate = true;
     [ObservableProperty] private bool _showGameHudVram;
+    [ObservableProperty] private bool _showGameHudFrameTimeGraph;
+    [ObservableProperty] private bool _gameHudExcludeFromCapture;
+    [ObservableProperty] private bool _showGameHudPresentMode = true;
+    [ObservableProperty] private string _gameHudModuleOrder = "Frame,Cpu,Gpu,Memory";
+    [ObservableProperty] private bool _gameHudEnableRtssBridge;
     [ObservableProperty] private string _gameHudIncludedProcesses = string.Empty;
     [ObservableProperty] private string _gameHudExcludedProcesses = string.Empty;
     [ObservableProperty] private string _gameHudRuntimeState = "OFF";
@@ -70,6 +75,9 @@ public partial class MainViewModel
     [ObservableProperty] private double? _gameHudFrameTimeMilliseconds;
     [ObservableProperty] private double? _gameHudP99FrameTimeMilliseconds;
     [ObservableProperty] private double? _gameHudPointOnePercentLowFps;
+    [ObservableProperty] private string? _gameHudPresentMode;
+    [ObservableProperty] private double? _gameHudGpuBusyMilliseconds;
+    [ObservableProperty] private IReadOnlyList<Avalonia.Point> _hudFrameTimeSparklinePoints = Array.Empty<Avalonia.Point>();
 
     public event EventHandler? GameHudPreviewRequested;
     public event EventHandler<GameHudVisibilityRequestEventArgs>? GameHudVisibilityRequested;
@@ -143,7 +151,8 @@ public partial class MainViewModel
             ShowGameHudFans,
             ShowGameHudMemoryDetails,
             ShowGameHudMemoryDataRate,
-            ShowGameHudVram),
+            ShowGameHudVram,
+            ShowGameHudFrameTimeGraph),
     };
     public double HudPreviewDesignHeight => SelectedGameHudLayout switch
     {
@@ -252,9 +261,35 @@ public partial class MainViewModel
     public string HudGpuDiagnosticText => $"GPU {HudGpuText}";
     public string HudMemoryDiagnosticText =>
         $"RAM {HudMemoryText}   {FormatHudBytes(ReadoutMemoryUsedBytes, MemoryUsedBytesSensorId)} / {FormatHudBytes(MemoryTotalBytes, MemoryTotalBytesSensorId)}";
-    public string HudProcessText => string.IsNullOrWhiteSpace(GameHudProcessName)
-        ? Text.Get("GameHudWaitingForGame")
-        : GameHudProcessName.ToUpperInvariant();
+    public string HudProcessText
+    {
+        get
+        {
+            var baseName = string.IsNullOrWhiteSpace(GameHudProcessName)
+                ? Text.Get("GameHudWaitingForGame")
+                : GameHudProcessName.ToUpperInvariant();
+            return ShowGameHudPresentMode && !string.IsNullOrWhiteSpace(GameHudPresentMode)
+                ? $"{baseName} · {GameHudPresentMode}"
+                : baseName;
+        }
+    }
+
+    public string GameHudModuleOrderDisplayText
+    {
+        get
+        {
+            var norm = GameOverlayPreferences.NormalizeModuleOrder(GameHudModuleOrder);
+            var parts = norm.Split(',').Select(p => p switch
+            {
+                "Frame" => IsEnglishLanguage ? "FPS" : "帧率",
+                "Cpu" => "CPU",
+                "Gpu" => "GPU",
+                "Memory" => IsEnglishLanguage ? "RAM" : "内存",
+                _ => p,
+            });
+            return string.Join(" → ", parts);
+        }
+    }
     public string HudRuntimeStateText => GameHudRuntimeState;
     public string GameHudRuntimeStatusText => GameHudRuntimeState switch
     {
@@ -331,6 +366,11 @@ public partial class MainViewModel
             ShowGameHudMemoryDetails = preferences.ShowMemoryDetails;
             ShowGameHudMemoryDataRate = preferences.ShowMemoryDataRate;
             ShowGameHudVram = preferences.ShowVram;
+            ShowGameHudFrameTimeGraph = preferences.ShowFrameTimeGraph;
+            GameHudExcludeFromCapture = preferences.ExcludeFromCapture;
+            ShowGameHudPresentMode = preferences.ShowPresentMode;
+            GameHudModuleOrder = preferences.ModuleOrder;
+            GameHudEnableRtssBridge = preferences.EnableRtssBridge;
             GameHudIncludedProcesses = preferences.IncludedProcesses;
             GameHudExcludedProcesses = preferences.ExcludedProcesses;
         }
@@ -366,7 +406,12 @@ public partial class MainViewModel
         ShowGameHudMemoryDataRate,
         GameHudIncludedProcesses,
         GameHudExcludedProcesses,
-        ShowGameHudVram).Normalize();
+        ShowGameHudVram,
+        ShowGameHudFrameTimeGraph,
+        GameHudExcludeFromCapture,
+        ShowGameHudPresentMode,
+        GameHudModuleOrder,
+        GameHudEnableRtssBridge).Normalize();
 
     public bool IsGameHudProcessEligible(string processName) =>
         CaptureGameHudPreferences().IsProcessEligible(processName);
@@ -396,7 +441,10 @@ public partial class MainViewModel
         double? onePercentLowFps,
         double? frameTimeMilliseconds,
         double? p99FrameTimeMilliseconds = null,
-        double? pointOnePercentLowFps = null)
+        double? pointOnePercentLowFps = null,
+        float[]? recentFrameTimesMilliseconds = null,
+        string? presentMode = null,
+        double? gpuBusyMilliseconds = null)
     {
         GameHudRuntimeState = state;
         GameHudProcessName = processName;
@@ -405,7 +453,38 @@ public partial class MainViewModel
         GameHudFrameTimeMilliseconds = frameTimeMilliseconds;
         GameHudP99FrameTimeMilliseconds = p99FrameTimeMilliseconds;
         GameHudPointOnePercentLowFps = pointOnePercentLowFps;
+        GameHudPresentMode = presentMode;
+        GameHudGpuBusyMilliseconds = gpuBusyMilliseconds;
+        HudFrameTimeSparklinePoints = BuildSparklinePreviewPoints(recentFrameTimesMilliseconds);
         NotifyGameHudPresentation();
+    }
+
+    private static IReadOnlyList<Avalonia.Point> BuildSparklinePreviewPoints(float[]? samples)
+    {
+        if (samples is not { Length: >= 2 })
+        {
+            return Array.Empty<Avalonia.Point>();
+        }
+
+        var count = Math.Min(60, samples.Length);
+        var maxMs = 36f;
+        for (var i = 0; i < count; i++)
+        {
+            if (float.IsFinite(samples[i]) && samples[i] > maxMs)
+            {
+                maxMs = Math.Min(100f, samples[i]);
+            }
+        }
+
+        var pts = new Avalonia.Point[count];
+        var stepX = 82d / (count - 1);
+        for (var i = 0; i < count; i++)
+        {
+            var ft = float.IsFinite(samples[i]) ? Math.Clamp(samples[i], 0f, maxMs) : 0f;
+            var y = 14d - (ft / maxMs) * 12d;
+            pts[i] = new Avalonia.Point(2d + i * stepX, y);
+        }
+        return pts;
     }
 
     [RelayCommand]
@@ -486,6 +565,28 @@ public partial class MainViewModel
         SelectedGameHudPosition = position is "TopCenter" or "TopRight"
             ? position
             : "TopLeft";
+
+    [RelayCommand]
+    public void CycleGameHudPosition() =>
+        SelectedGameHudPosition = SelectedGameHudPosition switch
+        {
+            "TopLeft" => "TopCenter",
+            "TopCenter" => "TopRight",
+            _ => "TopLeft",
+        };
+
+    [RelayCommand]
+    public void CycleGameHudModuleOrder()
+    {
+        var current = GameOverlayPreferences.NormalizeModuleOrder(GameHudModuleOrder);
+        GameHudModuleOrder = current switch
+        {
+            "Frame,Cpu,Gpu,Memory" => "Gpu,Cpu,Frame,Memory",
+            "Gpu,Cpu,Frame,Memory" => "Cpu,Gpu,Memory,Frame",
+            "Cpu,Gpu,Memory,Frame" => "Frame,Gpu,Cpu,Memory",
+            _ => "Frame,Cpu,Gpu,Memory",
+        };
+    }
 
     public bool IsGameHudOpacity55 => GameHudOpacityPercent == 55;
     public bool IsGameHudOpacity78 => GameHudOpacityPercent == 78;
@@ -729,6 +830,20 @@ public partial class MainViewModel
         NotifyGameHudHardwareValues();
         PersistGameHudSizingChange();
     }
+
+    partial void OnShowGameHudFrameTimeGraphChanged(bool value) => PersistGameHudSizingChange();
+    partial void OnGameHudExcludeFromCaptureChanged(bool value) => PersistGameHudChange();
+    partial void OnShowGameHudPresentModeChanged(bool value)
+    {
+        OnPropertyChanged(nameof(HudProcessText));
+        PersistGameHudChange();
+    }
+    partial void OnGameHudModuleOrderChanged(string value)
+    {
+        OnPropertyChanged(nameof(GameHudModuleOrderDisplayText));
+        PersistGameHudChange();
+    }
+    partial void OnGameHudEnableRtssBridgeChanged(bool value) => PersistGameHudChange();
 
     private void NotifyGameHudFrameValues()
     {

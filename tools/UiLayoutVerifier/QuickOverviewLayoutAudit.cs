@@ -114,6 +114,7 @@ internal static class QuickOverviewLayoutAudit
                 ["GpuMemoryCompactText"] = "10.5 / 12.0 GiB",
                 ["QuickOverviewTotalPowerText"] = "208 W",
                 ["QuickOverviewEnergyText"] = "0.084 Wh",
+                ["QuickOverviewBatteryBadgeText"] = "⚡86%",
                 ["QuickOverviewTrendChevronText"] = "▾",
                 ["QuickOverviewTrendSummaryCpuText"] = "CPU 98%",
                 ["QuickOverviewTrendSummaryGpuText"] = "GPU 87%",

@@ -17,11 +17,11 @@
 namespace {
 
 #ifdef _WIN32
-constexpr const wchar_t* kShmName = L"Local\\TuringInsight.Ring.v2";
+constexpr const wchar_t* kShmName = L"Local\\TuringInsight.Ring.v3";
 HANDLE g_mapHandle = nullptr;
 bool g_writable = false;
 #else
-constexpr const char* kShmName = "/turing_insight_ring_v2";
+constexpr const char* kShmName = "/turing_insight_ring_v3";
 int g_shmFd = -1;
 bool g_writable = false;
 #endif

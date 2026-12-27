@@ -207,6 +207,7 @@ internal static class Program
             providers.Add(new RuntimeLenovoLegionTelemetryProvider());
             providers.Add(new RuntimeLibreHardwareMonitorProvider());
             providers.Add(new LibreHardwareMonitorLoopbackProvider());
+            providers.Add(new LiquidctlExternalProvider());
         }
         else if (OperatingSystem.IsLinux())
         {
@@ -215,6 +216,7 @@ internal static class Program
             providers.Add(new RuntimeStorageTelemetryProvider());
             providers.Add(new HardwareDashboard.Application.Linux.LinuxStorageHealthProvider());
             providers.Add(new HardwareDashboard.Application.Linux.LinuxHwmonTelemetryProvider());
+            providers.Add(new LiquidctlExternalProvider());
         }
 
         return [.. providers];

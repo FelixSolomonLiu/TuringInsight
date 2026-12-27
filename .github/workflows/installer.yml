@@ -34,9 +34,45 @@ jobs:
             throw "Tag '$env:GITHUB_REF_NAME' does not match the source version. Expected '$expectedTag'."
           }
 
-      - name: Build Windows portable ZIP and guided EXE installer
+      - name: Import optional Authenticode signing certificate
+        id: signing_cert
         shell: pwsh
-        run: ./scripts/build-installer.ps1
+        env:
+          CERT_B64: ${{ secrets.WINDOWS_SIGNING_CERT_BASE64 }}
+          CERT_PWD: ${{ secrets.WINDOWS_SIGNING_CERT_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CERT_B64)) {
+            "THUMBPRINT=" >> $env:GITHUB_OUTPUT
+            exit 0
+          }
+          $pfxBytes = [Convert]::FromBase64String($env:CERT_B64)
+          $tempPfx = Join-Path $env:RUNNER_TEMP "turing-signing.pfx"
+          [IO.File]::WriteAllBytes($tempPfx, $pfxBytes)
+          try {
+            $secure = ConvertTo-SecureString -String ($env:CERT_PWD ?? '') -AsPlainText -Force
+            $cert = Import-PfxCertificate -FilePath $tempPfx -CertStoreLocation Cert:\CurrentUser\My -Password $secure
+            "THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_OUTPUT
+          } finally {
+            Remove-Item -LiteralPath $tempPfx -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Build Windows x64 portable ZIP, guided EXE installer, and ARM64 portable ZIP
+        shell: pwsh
+        run: |
+          $thumb = "${{ steps.signing_cert.outputs.THUMBPRINT }}"
+          if ([string]::IsNullOrWhiteSpace($thumb)) {
+            ./scripts/build-installer.ps1
+            ./scripts/build-portable.ps1 -RuntimeIdentifier win-arm64
+          } else {
+            ./scripts/build-installer.ps1 -SigningCertificateThumbprint $thumb
+            ./scripts/build-portable.ps1 -RuntimeIdentifier win-arm64 -SigningCertificateThumbprint $thumb
+          }
+
+      - name: Remove temporary signing certificate
+        if: always() && steps.signing_cert.outputs.THUMBPRINT != ''
+        shell: pwsh
+        run: |
+          Remove-Item -LiteralPath "Cert:\CurrentUser\My\${{ steps.signing_cert.outputs.THUMBPRINT }}" -Force -ErrorAction SilentlyContinue
 
       - name: Set Windows artifact paths
         shell: pwsh
@@ -44,20 +80,25 @@ jobs:
           $release = ./scripts/read-release-version.ps1
           $setup = "TuringInsight-$($release.Version)-win-x64-setup-$($release.Revision)"
           $portable = "TuringInsight-$($release.Version)-win-x64-portable-$($release.Revision)"
+          $arm64Portable = "TuringInsight-$($release.Version)-win-arm64-portable-$($release.Revision)"
           "SETUP_EXE=outputs/$setup.exe" >> $env:GITHUB_ENV
           "SETUP_SUM=outputs/$setup-SHA256SUMS.txt" >> $env:GITHUB_ENV
           "PORTABLE_ZIP=outputs/$portable.zip" >> $env:GITHUB_ENV
           "PORTABLE_SUM=outputs/$portable-SHA256SUMS.txt" >> $env:GITHUB_ENV
+          "ARM64_ZIP=outputs/$arm64Portable.zip" >> $env:GITHUB_ENV
+          "ARM64_SUM=outputs/$arm64Portable-SHA256SUMS.txt" >> $env:GITHUB_ENV
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: TuringInsight-windows-x64-assets
+          name: TuringInsight-windows-assets
           path: |
             ${{ env.SETUP_EXE }}
             ${{ env.SETUP_SUM }}
             ${{ env.PORTABLE_ZIP }}
             ${{ env.PORTABLE_SUM }}
+            ${{ env.ARM64_ZIP }}
+            ${{ env.ARM64_SUM }}
           if-no-files-found: error
           retention-days: 30
 

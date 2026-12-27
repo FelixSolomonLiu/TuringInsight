@@ -23,6 +23,7 @@ public sealed class GameOverlayCoordinator : IDisposable
     private static readonly TimeSpan IdleHiddenStopGrace = TimeSpan.FromSeconds(10);
     private readonly MainViewModel _viewModel;
     private readonly PresentMonFrameMonitor _frameMonitor = new();
+    private readonly RtssSharedMemoryBridge _rtssBridge = new();
     private readonly GameSessionTracker _gameSessions = new();
     private readonly CancellationTokenSource _cancellation = new();
     private readonly string _pipeName = $"TuringInsight.Overlay.v1.{Environment.ProcessId}";
@@ -46,6 +47,8 @@ public sealed class GameOverlayCoordinator : IDisposable
     private int _autoSuppressedProcessId;
     private int _lastConfirmedProcessId;
     private bool _hotkeyDown;
+    private bool _posHotkeyDown;
+    private int _layoutHotkeyDown;
     private int _disposeState;
 
     public GameOverlayCoordinator(MainViewModel viewModel)
@@ -109,11 +112,13 @@ public sealed class GameOverlayCoordinator : IDisposable
                 }
 
                 HandleManualModeTransition(manualEnabled);
-                PollHotkey(monitoringEnabled);
+                var hotkeyContextActive = preview || manualEnabled || _lastConnectedApplication is not null;
+                PollHotkey(monitoringEnabled, hotkeyContextActive);
                 if (!monitoringEnabled && !preview)
                 {
                     PublishCompletedSession(_gameSessions.Finish());
                     _frameMonitor.Stop();
+                    _rtssBridge.ClearSlot();
                     _foreground = null;
                     _lastConnectedApplication = null;
                     _lastConnectedAt = DateTimeOffset.MinValue;
@@ -156,6 +161,7 @@ public sealed class GameOverlayCoordinator : IDisposable
                         target: null);
                     SetLatestSnapshot(previewSnapshot);
                     PublishToNativeSharedMemory(previewSnapshot, visible: true);
+                    _ = _rtssBridge.TryPublish(previewSnapshot, _viewModel.GameHudEnableRtssBridge);
                     EnsureOverlayProcess();
                     PublishRuntime("PREVIEW", previewSnapshot.ProcessName, null, visible: true, now);
                     await Task.Delay(LoopInterval, cancellationToken).ConfigureAwait(false);
@@ -277,6 +283,7 @@ public sealed class GameOverlayCoordinator : IDisposable
                     profile?.Appearance);
                 SetLatestSnapshot(snapshot);
                 PublishToNativeSharedMemory(snapshot, visible);
+                _ = _rtssBridge.TryPublish(snapshot, visible && _viewModel.GameHudEnableRtssBridge);
                 if (visible)
                 {
                     _hiddenSince = DateTimeOffset.MinValue;
@@ -514,7 +521,15 @@ public sealed class GameOverlayCoordinator : IDisposable
             hardware.GpuMemoryUsedBytes,
             hardware.GpuMemoryCapacityBytes,
             metrics?.P99FrameTimeMilliseconds,
-            metrics?.PointOnePercentLowFps);
+            metrics?.PointOnePercentLowFps,
+            SessionDurationSeconds: null,
+            options.ShowFrameTimeGraph,
+            options.ExcludeFromCapture,
+            options.ShowPresentMode,
+            options.ModuleOrder,
+            metrics?.RecentFrameTimesMilliseconds,
+            metrics?.PresentMode,
+            metrics?.GpuBusyMilliseconds);
     }
 
     private void PublishRuntime(
@@ -525,12 +540,15 @@ public sealed class GameOverlayCoordinator : IDisposable
         DateTimeOffset now)
     {
         var displayedState = !visible && state == "CONNECTED" ? "DETECTING" : state;
-        var key = $"{displayedState}|{visible}|{processName}|{(metrics?.Fps is double f ? Math.Round(f, 0) : -1)}|{(metrics?.OnePercentLowFps is double l ? Math.Round(l, 0) : -1)}|{(metrics?.FrameTimeMilliseconds is double ft ? Math.Round(ft, 1) : -1)}";
+        var key = $"{displayedState}|{visible}|{processName}|{(metrics?.Fps is double f ? Math.Round(f, 0) : -1)}|{(metrics?.OnePercentLowFps is double l ? Math.Round(l, 0) : -1)}|{(metrics?.FrameTimeMilliseconds is double ft ? Math.Round(ft, 1) : -1)}|{metrics?.PresentMode}";
         if (string.Equals(key, _lastPublishedKey, StringComparison.Ordinal))
         {
             return;
         }
         _lastPublishedKey = key;
+        var recentRing = metrics?.RecentFrameTimesMilliseconds;
+        var presentMode = metrics?.PresentMode;
+        var gpuBusy = metrics?.GpuBusyMilliseconds;
         Dispatcher.UIThread.Post(() => _viewModel.UpdateGameHudRuntime(
             displayedState,
             processName,
@@ -538,7 +556,10 @@ public sealed class GameOverlayCoordinator : IDisposable
             metrics?.OnePercentLowFps,
             metrics?.FrameTimeMilliseconds,
             metrics?.P99FrameTimeMilliseconds,
-            metrics?.PointOnePercentLowFps));
+            metrics?.PointOnePercentLowFps,
+            recentRing,
+            presentMode,
+            gpuBusy));
     }
 
     private void PublishCompletedSession(GameSessionSummary? report)
@@ -549,17 +570,20 @@ public sealed class GameOverlayCoordinator : IDisposable
         }
     }
 
-    private void PollHotkey(bool enabled)
+    private void PollHotkey(bool enabled, bool gameOrPreviewActive)
     {
         if (!enabled)
         {
             _hotkeyDown = false;
+            _posHotkeyDown = false;
+            _layoutHotkeyDown = 0;
             _manualHidden = false;
             return;
         }
 
-        var pressed = IsKeyDown(0x11) && IsKeyDown(0x10) && IsKeyDown(0x4F);
-        if (pressed && !_hotkeyDown)
+        var ctrlShift = IsKeyDown(0x11) && IsKeyDown(0x10);
+        var togglePressed = ctrlShift && IsKeyDown(0x4F); // Ctrl+Shift+O
+        if (togglePressed && !_hotkeyDown)
         {
             _manualHidden = !_manualHidden;
             if (_manualHidden)
@@ -571,11 +595,51 @@ public sealed class GameOverlayCoordinator : IDisposable
                 _autoSuppressedProcessId = 0;
             }
         }
+        _hotkeyDown = togglePressed;
 
-        _hotkeyDown = pressed;
+        if (!gameOrPreviewActive || _manualHidden)
+        {
+            _posHotkeyDown = false;
+            _layoutHotkeyDown = 0;
+            return;
+        }
+
+        var posPressed = ctrlShift && IsKeyDown(0x50); // Ctrl+Shift+P (only while HUD active/in-game)
+        if (posPressed && !_posHotkeyDown)
+        {
+            Dispatcher.UIThread.Post(() => _viewModel.CycleGameHudPosition());
+        }
+        _posHotkeyDown = posPressed;
+
+        var layoutKey = ctrlShift
+            ? (IsKeyDown(0x31) ? 1 : IsKeyDown(0x32) ? 2 : IsKeyDown(0x33) ? 3 : 0)
+            : 0;
+        if (layoutKey != 0 && _layoutHotkeyDown == 0)
+        {
+            var nextLayout = layoutKey switch
+            {
+                2 => "Vertical",
+                3 => "Diagnostic",
+                _ => "Horizontal",
+            };
+            Dispatcher.UIThread.Post(() => _viewModel.SelectGameHudLayoutCommand.Execute(nextLayout));
+        }
+        _layoutHotkeyDown = layoutKey;
     }
 
     private static ulong _shmSequence;
+    private static (string Name, string Backend)? _cachedNativeGpuId;
+
+    private static (string Name, string Backend) ResolveNativeGpuIdentity()
+    {
+        if (_cachedNativeGpuId is { } cached) return cached;
+        var gpus = HardwareDashboard.Application.Native.TuringNativeInterop.TryReadGpus(1);
+        var resolved = gpus is { Length: > 0 }
+            ? (gpus[0].GetName(), gpus[0].GetBackend())
+            : (string.Empty, string.Empty);
+        _cachedNativeGpuId = resolved;
+        return resolved;
+    }
 
     private void PublishToNativeSharedMemory(GameOverlaySnapshot snapshot, bool visible)
     {
@@ -601,6 +665,9 @@ public sealed class GameOverlayCoordinator : IDisposable
         if (snapshot.ShowMemoryDetails) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagMemDetails;
         if (snapshot.ShowMemoryDataRate) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagMemRate;
         if (snapshot.AutoAdjust) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagAutoAdjust;
+        if (snapshot.ShowFrameTimeGraph) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagFrameTimeGraph;
+        if (snapshot.ExcludeFromCapture) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagExcludeCapture;
+        if (snapshot.ShowPresentMode) flags |= HardwareDashboard.Application.Native.TiNativeConstants.HudFlagPresentMode;
 
         var layout = snapshot.Layout switch
         {
@@ -659,9 +726,57 @@ public sealed class GameOverlayCoordinator : IDisposable
         shm.Gpu.PowerW = snapshot.GpuPowerWatts ?? double.NaN;
         shm.Gpu.VramUsedMib = snapshot.GpuMemoryUsedBytes is double vUsed ? vUsed / (1024d * 1024d) : double.NaN;
         shm.Gpu.VramTotalMib = snapshot.GpuMemoryCapacityBytes is double vCap ? vCap / (1024d * 1024d) : double.NaN;
+        var (gpuName, gpuBackend) = ResolveNativeGpuIdentity();
+        shm.Gpu.SetName(gpuName);
+        shm.Gpu.SetBackend(gpuBackend);
+        shm.GpuBusyMs = (float)(snapshot.GpuBusyMilliseconds ?? 0d);
         shm.SetGameName(snapshot.ProcessName);
         shm.SetHudState(snapshot.RuntimeState);
+        shm.SetPresentMode(snapshot.PresentMode);
+        shm.SetHudOrder(ParseNativeHudOrder(snapshot.ModuleOrder));
+        if (snapshot.FrameTimeHistoryMs is { Length: > 0 } ring)
+        {
+            shm.SetFrameTimes(ring);
+        }
+        if (_viewModel.TryGetLatestBatterySnapshot(out var bat))
+        {
+            shm.Battery = bat;
+        }
         _ = HardwareDashboard.Application.Native.TuringNativeInterop.TryPublishSnapshot(ref shm);
+    }
+
+    private static ReadOnlySpan<byte> ParseNativeHudOrder(string? moduleOrder)
+    {
+        var order = new byte[4];
+        Span<bool> seen = stackalloc bool[4];
+        var idx = 0;
+        if (!string.IsNullOrWhiteSpace(moduleOrder))
+        {
+            foreach (var token in moduleOrder.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                byte code = token.ToUpperInvariant() switch
+                {
+                    "FRAME" or "FPS" => HardwareDashboard.Application.Native.TiNativeConstants.HudModFrame,
+                    "CPU" => HardwareDashboard.Application.Native.TiNativeConstants.HudModCpu,
+                    "GPU" => HardwareDashboard.Application.Native.TiNativeConstants.HudModGpu,
+                    "MEMORY" or "RAM" => HardwareDashboard.Application.Native.TiNativeConstants.HudModMem,
+                    _ => 255,
+                };
+                if (code < 4 && !seen[code] && idx < 4)
+                {
+                    seen[code] = true;
+                    order[idx++] = code;
+                }
+            }
+        }
+        for (byte m = 0; m < 4; m++)
+        {
+            if (!seen[m] && idx < 4)
+            {
+                order[idx++] = m;
+            }
+        }
+        return order;
     }
 
     private void EnsureOverlayProcess()
@@ -739,6 +854,7 @@ public sealed class GameOverlayCoordinator : IDisposable
         _cancellation.Cancel();
         try { Task.WaitAll([_runtimeTask, _pipeTask], TimeSpan.FromMilliseconds(500)); } catch { }
         _frameMonitor.Dispose();
+        _rtssBridge.Dispose();
         StopOverlayProcess();
 
         _cancellation.Dispose();

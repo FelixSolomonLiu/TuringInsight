@@ -1,13 +1,15 @@
 [CmdletBinding()]
 param(
     [string]$Configuration = 'Release',
+    [ValidateSet('x64', 'ARM64')]
+    [string]$Architecture = 'x64',
     [switch]$RunTests = $true
 )
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $nativeDir = Join-Path $repo 'native'
-$buildDir = Join-Path $nativeDir 'build'
+$buildDir = if ($Architecture -eq 'x64') { Join-Path $nativeDir 'build' } else { Join-Path $nativeDir "build-$($Architecture.ToLowerInvariant())" }
 
 $cmake = Get-Command cmake.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
 if (-not $cmake) {
@@ -34,13 +36,13 @@ if (Test-Path -LiteralPath $vswhere -PathType Leaf) {
     }
 }
 if ($generator) {
-    $configureArgs += @('-G', $generator, '-A', 'x64')
+    $configureArgs += @('-G', $generator, '-A', $Architecture)
 } elseif ($cmake -match '2026') {
-    $configureArgs += @('-G', 'Visual Studio 18 2026', '-A', 'x64')
+    $configureArgs += @('-G', 'Visual Studio 18 2026', '-A', $Architecture)
 } elseif ($cmake -match '2022') {
-    $configureArgs += @('-G', 'Visual Studio 17 2022', '-A', 'x64')
+    $configureArgs += @('-G', 'Visual Studio 17 2022', '-A', $Architecture)
 } else {
-    $configureArgs += @('-A', 'x64')
+    $configureArgs += @('-A', $Architecture)
 }
 
 Write-Host "Configuring native C++20 with: $cmake $($configureArgs -join ' ')"

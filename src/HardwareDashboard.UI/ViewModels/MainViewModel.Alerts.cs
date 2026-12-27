@@ -13,6 +13,94 @@ namespace HardwareDashboard.UI.ViewModels;
 
 public partial class MainViewModel
 {
+    private long _lastRootCauseSampleUtcTicks;
+    private string? _cachedRootCauseTopProcName;
+    private double? _cachedRootCauseTopProcPct;
+
+    internal static string BuildThermalRootCauseSuffix(
+        bool english,
+        double? cpuUsage,
+        double? gpuUsage,
+        double? cpuPowerW,
+        double? gpuPowerW,
+        double? fanRpm,
+        string? topProcessName,
+        double? topProcessCpuPct)
+    {
+        var tokens = new List<string>(4);
+        if (cpuUsage is >= 1d && double.IsFinite(cpuUsage.Value))
+        {
+            var pwr = cpuPowerW is > 0.5d && double.IsFinite(cpuPowerW.Value)
+                ? $"/{cpuPowerW.Value.ToString("0", CultureInfo.InvariantCulture)}W"
+                : string.Empty;
+            tokens.Add($"CPU {cpuUsage.Value.ToString("0", CultureInfo.InvariantCulture)}%{pwr}");
+        }
+
+        if (gpuUsage is >= 5d && double.IsFinite(gpuUsage.Value))
+        {
+            var pwr = gpuPowerW is > 0.5d && double.IsFinite(gpuPowerW.Value)
+                ? $"/{gpuPowerW.Value.ToString("0", CultureInfo.InvariantCulture)}W"
+                : string.Empty;
+            tokens.Add($"GPU {gpuUsage.Value.ToString("0", CultureInfo.InvariantCulture)}%{pwr}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(topProcessName) && topProcessCpuPct is >= 1.0d && double.IsFinite(topProcessCpuPct.Value))
+        {
+            tokens.Add(english
+                ? $"Top {topProcessName} ({topProcessCpuPct.Value.ToString("0.0", CultureInfo.InvariantCulture)}%)"
+                : $"Top进程 {topProcessName} ({topProcessCpuPct.Value.ToString("0.0", CultureInfo.InvariantCulture)}%)");
+        }
+
+        if (fanRpm is >= 0d && double.IsFinite(fanRpm.Value))
+        {
+            tokens.Add(english
+                ? $"Fan {fanRpm.Value.ToString("0", CultureInfo.InvariantCulture)} RPM"
+                : $"风扇 {fanRpm.Value.ToString("0", CultureInfo.InvariantCulture)} RPM");
+        }
+
+        if (tokens.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        return english
+            ? $" [Cause: {string.Join(" · ", tokens)}]"
+            : $"（归因：{string.Join(" · ", tokens)}）";
+    }
+
+    private string CaptureLiveThermalRootCauseSuffix(DateTimeOffset now)
+    {
+        if (now.UtcTicks - _lastRootCauseSampleUtcTicks >= TimeSpan.TicksPerSecond * 3)
+        {
+            _lastRootCauseSampleUtcTicks = now.UtcTicks;
+            var top = _processCpuRankingService.CaptureTop(1, groupByName: true);
+            if (top.Count > 0)
+            {
+                _cachedRootCauseTopProcName = top[0].ProcessName;
+                _cachedRootCauseTopProcPct = top[0].CpuPercent;
+            }
+        }
+
+        double? cpuU = IsCurrentReading(CpuUtilizationSensorId) ? CpuUsage : null;
+        double? gpuU = IsCurrentReading(GpuUtilizationSensorId) ? GpuUsage : null;
+        double? cpuW = IsCurrentReading(_activeCpuPowerSensorId) ? CpuPower : null;
+        double? gpuW = IsCurrentReading(_activeGpuPowerSensorId) ? GpuPower : null;
+        double? fan = IsCurrentReading(_activeCpuFanSensorId) ? CpuFanRpm
+            : IsCurrentReading(_activeChassisFanSensorId) ? FrontIntakeFanRpm
+            : IsCurrentReading(_activeGpuFanRpmSensorId) ? GpuFanRpm
+            : null;
+
+        return BuildThermalRootCauseSuffix(
+            IsEnglishLanguage,
+            cpuU,
+            gpuU,
+            cpuW,
+            gpuW,
+            fan,
+            _cachedRootCauseTopProcName,
+            _cachedRootCauseTopProcPct);
+    }
+
     private void EvaluateAlerts(HardwareSnapshot snapshot)
     {
         var isCounterWarmUp = snapshot.Readings.Any(static reading =>
@@ -60,7 +148,10 @@ public partial class MainViewModel
         if (IsCurrentReading(_activeCpuTemperatureSensorId) && CpuTemperature >= 90 ||
             IsCurrentReading(_activeGpuTemperatureSensorId) && GpuTemperature >= 90)
         {
-            builtInAlerts.Add(new BuiltInAlert("temperature-critical", "CRITICAL", Text.Get("AlertCriticalTemperature")));
+            builtInAlerts.Add(new BuiltInAlert(
+                "temperature-critical",
+                "CRITICAL",
+                Text.Get("AlertCriticalTemperature") + CaptureLiveThermalRootCauseSuffix(snapshot.CapturedAt)));
         }
 
         if (IsCurrentReading(SystemDriveFreeSpaceSensorId) && SystemDriveFreeSpacePercent <= 2)
@@ -74,13 +165,19 @@ public partial class MainViewModel
         if (IsCurrentReading(_activeChassisFanSensorId) && FrontIntakeFanRpm <= 0 &&
             IsCurrentReading(_activeCpuTemperatureSensorId) && CpuTemperature >= 50)
         {
-            builtInAlerts.Add(new BuiltInAlert("chassis-fan-stopped", "CRITICAL", Text.Get("AlertCriticalFanStopped")));
+            builtInAlerts.Add(new BuiltInAlert(
+                "chassis-fan-stopped",
+                "CRITICAL",
+                Text.Get("AlertCriticalFanStopped") + CaptureLiveThermalRootCauseSuffix(snapshot.CapturedAt)));
         }
 
         if (IsCurrentReading(_activeCpuTemperatureSensorId) && CpuTemperature is >= 80 and < 90 ||
             IsCurrentReading(_activeGpuTemperatureSensorId) && GpuTemperature is >= 80 and < 90)
         {
-            builtInAlerts.Add(new BuiltInAlert("temperature-warning", "WARNING", Text.Get("AlertWarningTemperature")));
+            builtInAlerts.Add(new BuiltInAlert(
+                "temperature-warning",
+                "WARNING",
+                Text.Get("AlertWarningTemperature") + CaptureLiveThermalRootCauseSuffix(snapshot.CapturedAt)));
         }
 
         if (IsCurrentReading(SystemDriveFreeSpaceSensorId) && SystemDriveFreeSpacePercent is > 2 and <= 5)
@@ -345,9 +442,13 @@ public partial class MainViewModel
         var value = double.IsFinite(transition.Value)
             ? transition.Value.ToString("0.###", CultureInfo.InvariantCulture)
             : "--";
+        var cause = _alertRules.TryGetValue(transition.SensorId, out var r) &&
+                    r.Unit is SensorUnit.Celsius or SensorUnit.Watt or SensorUnit.Percent
+            ? CaptureLiveThermalRootCauseSuffix(transition.CapturedAt)
+            : string.Empty;
         return IsEnglishLanguage
-            ? $"{transition.DisplayName} entered {transition.CurrentSeverity.ToString().ToUpperInvariant()} at {value}."
-            : $"{transition.DisplayName} 在 {value} 时进入{(transition.CurrentSeverity == SensorAlertSeverity.Critical ? "严重" : "警告")}状态。";
+            ? $"{transition.DisplayName} entered {transition.CurrentSeverity.ToString().ToUpperInvariant()} at {value}.{cause}"
+            : $"{transition.DisplayName} 在 {value} 时进入{(transition.CurrentSeverity == SensorAlertSeverity.Critical ? "严重" : "警告")}状态。{cause}";
     }
 
     private static string UnitText(SensorUnit unit) => unit switch

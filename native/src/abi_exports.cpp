@@ -4,11 +4,16 @@
 namespace ti_internal {
 int32_t ReadSystem(ti_system_sample_t* out_sample);
 int32_t ReadTopProcesses(ti_process_entry_t* out_list, int32_t capacity, int32_t* out_count);
+int32_t ReadBattery(ti_battery_info_t* out_battery);
 int32_t ReadSmbios(ti_smbios_info_t* out_info, ti_dimm_info_t* out_dimms, int32_t dimm_cap, int32_t* out_dimm_count);
 int32_t ReadDisksSmart(ti_disk_smart_t* out_disks, int32_t capacity, int32_t* out_count);
 int32_t ReadGpus(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out_count);
 int32_t SetNvidiaFanDuty(uint32_t bus_number, uint32_t cooler_id, uint32_t duty_pct);
 int32_t SetNvidiaFanAuto(uint32_t bus_number, uint32_t cooler_id);
+int32_t SetAmdFanDuty(uint32_t unique_id, uint32_t duty_pct);
+int32_t SetAmdFanAuto(uint32_t unique_id);
+int32_t SetIntelFanDuty(uint32_t bus_number, uint32_t fan_index, uint32_t duty_pct);
+int32_t SetIntelFanAuto(uint32_t bus_number, uint32_t fan_index);
 int32_t GetPowerSchemeMode(int32_t* out_mode);
 int32_t SetPowerSchemeMode(int32_t mode);
 int32_t ShmPublish(const ti_shm_snapshot_t* snapshot);
@@ -36,6 +41,11 @@ TI_API int32_t ti_read_top_processes(ti_process_entry_t* out_list, int32_t capac
     catch (...) { return TI_ERR_INTERNAL; }
 }
 
+TI_API int32_t ti_read_battery(ti_battery_info_t* out_battery) {
+    try { return ti_internal::ReadBattery(out_battery); }
+    catch (...) { return TI_ERR_INTERNAL; }
+}
+
 TI_API int32_t ti_read_smbios(ti_smbios_info_t* out_info, ti_dimm_info_t* out_dimms, int32_t dimm_cap, int32_t* out_dimm_count) {
     try { return ti_internal::ReadSmbios(out_info, out_dimms, dimm_cap, out_dimm_count); }
     catch (...) { return TI_ERR_INTERNAL; }
@@ -58,6 +68,26 @@ TI_API int32_t ti_set_nvidia_fan_duty(uint32_t bus_number, uint32_t cooler_id, u
 
 TI_API int32_t ti_set_nvidia_fan_auto(uint32_t bus_number, uint32_t cooler_id) {
     try { return ti_internal::SetNvidiaFanAuto(bus_number, cooler_id); }
+    catch (...) { return TI_ERR_INTERNAL; }
+}
+
+TI_API int32_t ti_set_amd_fan_duty(uint32_t unique_id, uint32_t duty_pct) {
+    try { return ti_internal::SetAmdFanDuty(unique_id, duty_pct); }
+    catch (...) { return TI_ERR_INTERNAL; }
+}
+
+TI_API int32_t ti_set_amd_fan_auto(uint32_t unique_id) {
+    try { return ti_internal::SetAmdFanAuto(unique_id); }
+    catch (...) { return TI_ERR_INTERNAL; }
+}
+
+TI_API int32_t ti_set_intel_fan_duty(uint32_t bus_number, uint32_t fan_index, uint32_t duty_pct) {
+    try { return ti_internal::SetIntelFanDuty(bus_number, fan_index, duty_pct); }
+    catch (...) { return TI_ERR_INTERNAL; }
+}
+
+TI_API int32_t ti_set_intel_fan_auto(uint32_t bus_number, uint32_t fan_index) {
+    try { return ti_internal::SetIntelFanAuto(bus_number, fan_index); }
     catch (...) { return TI_ERR_INTERNAL; }
 }
 

@@ -16,7 +16,10 @@ public sealed record PresentMonMetrics(
     string State,
     string Diagnostic,
     double? PointOnePercentLowFps = null,
-    double? P99FrameTimeMilliseconds = null);
+    double? P99FrameTimeMilliseconds = null,
+    float[]? RecentFrameTimesMilliseconds = null,
+    string? PresentMode = null,
+    double? GpuBusyMilliseconds = null);
 
 /// <summary>
 /// Runs the audited standalone PresentMon console binary for one process and
@@ -36,6 +39,7 @@ public sealed class PresentMonFrameMonitor : IDisposable
     private Task? _readerTask;
     private string _state = "IDLE";
     private string _diagnostic = string.Empty;
+    private string? _lastPresentMode;
     private int _targetProcessId;
     private int _legacyCleanupAttempted;
     private DateTimeOffset _lastStartAttempt = DateTimeOffset.MinValue;
@@ -83,6 +87,7 @@ public sealed class PresentMonFrameMonitor : IDisposable
         lock (_gate)
         {
             _samples.Clear();
+            _lastPresentMode = null;
             _targetProcessId = processId;
             _state = IsAvailable ? "STARTING" : "DEPENDENCY_MISSING";
             _diagnostic = IsAvailable ? string.Empty : "PresentMon executable was not found.";
@@ -153,6 +158,8 @@ public sealed class PresentMonFrameMonitor : IDisposable
 
     private readonly List<double> _recentScratch = [];
     private readonly List<double> _allScratch = [];
+    private readonly List<float> _ringScratch = new(64);
+    private readonly List<double> _gpuBusyScratch = [];
 
     public PresentMonMetrics GetMetrics(DateTimeOffset now)
     {
@@ -161,11 +168,14 @@ public sealed class PresentMonFrameMonitor : IDisposable
             TrimUnsafe(now);
             _recentScratch.Clear();
             _allScratch.Clear();
+            _ringScratch.Clear();
+            _gpuBusyScratch.Clear();
             double recentSum = 0d;
             DateTimeOffset? firstAt = null;
             DateTimeOffset? lastAt = null;
             var count = _samples.Count;
             var oneSecAgo = now - TimeSpan.FromSeconds(1);
+            var fiveSecAgo = now - TimeSpan.FromSeconds(5);
             foreach (var sample in _samples)
             {
                 firstAt ??= sample.CapturedAt;
@@ -174,13 +184,31 @@ public sealed class PresentMonFrameMonitor : IDisposable
                 if (ft is > 0.05 and < 1000)
                 {
                     _allScratch.Add(ft);
+                    if (sample.CapturedAt <= now && sample.CapturedAt >= fiveSecAgo)
+                    {
+                        _ringScratch.Add((float)ft);
+                    }
                     if (sample.CapturedAt <= now && sample.CapturedAt >= oneSecAgo)
                     {
                         _recentScratch.Add(ft);
                         recentSum += ft;
+                        if (sample.GpuBusyMilliseconds is > 0.01 and < 1000)
+                        {
+                            _gpuBusyScratch.Add(sample.GpuBusyMilliseconds.Value);
+                        }
                     }
                 }
             }
+
+            float[]? recentRing = null;
+            if (_ringScratch.Count >= 2)
+            {
+                var start = Math.Max(0, _ringScratch.Count - 60);
+                var len = _ringScratch.Count - start;
+                recentRing = new float[len];
+                for (var i = 0; i < len; i++) recentRing[i] = _ringScratch[start + i];
+            }
+            double? gpuBusyAvg = _gpuBusyScratch.Count > 0 ? _gpuBusyScratch.Average() : null;
 
             var recentCount = _recentScratch.Count;
             var allCount = _allScratch.Count;
@@ -221,7 +249,10 @@ public sealed class PresentMonFrameMonitor : IDisposable
                 DescribeCaptureState(_state, count, recentCount),
                 _diagnostic,
                 pointOnePercentLow,
-                p99FrameTime);
+                p99FrameTime,
+                recentRing,
+                _lastPresentMode,
+                gpuBusyAvg);
         }
     }
 
@@ -311,11 +342,17 @@ public sealed class PresentMonFrameMonitor : IDisposable
                     continue;
                 }
 
+                var presentMode = TryReadOptionalString(columns, values, PresentModeColumns);
+                var gpuBusy = TryReadOptionalDouble(columns, values, GpuBusyColumns);
                 var now = DateTimeOffset.UtcNow;
                 lock (_gate)
                 {
                     if (cancellationToken.IsCancellationRequested) return;
-                    _samples.Enqueue(new FrameSample(now, frameTime));
+                    if (!string.IsNullOrWhiteSpace(presentMode))
+                    {
+                        _lastPresentMode = presentMode;
+                    }
+                    _samples.Enqueue(new FrameSample(now, frameTime, gpuBusy));
                     TrimUnsafe(now);
                     _state = "CAPTURING";
                 }
@@ -511,6 +548,44 @@ public sealed class PresentMonFrameMonitor : IDisposable
     }
 
     private static readonly string[] FrameTimeColumns = ["MsBetweenDisplayChange", "MsBetweenPresents", "msBetweenPresents"];
+    private static readonly string[] PresentModeColumns = ["PresentMode", "presentMode"];
+    private static readonly string[] GpuBusyColumns = ["GPUBusy", "MsGPUActive", "msGPUActive"];
+
+    internal static string? TryReadOptionalString(
+        IReadOnlyDictionary<string, int> columns,
+        IReadOnlyList<string> values,
+        IReadOnlyList<string> candidates)
+    {
+        foreach (var name in candidates)
+        {
+            if (columns.TryGetValue(name, out var index) && index < values.Count)
+            {
+                var raw = values[index].Trim();
+                if (raw.Length > 0 && !string.Equals(raw, "NA", StringComparison.OrdinalIgnoreCase))
+                {
+                    return raw.Length > 31 ? raw[..31] : raw;
+                }
+            }
+        }
+        return null;
+    }
+
+    internal static double? TryReadOptionalDouble(
+        IReadOnlyDictionary<string, int> columns,
+        IReadOnlyList<string> values,
+        IReadOnlyList<string> candidates)
+    {
+        foreach (var name in candidates)
+        {
+            if (columns.TryGetValue(name, out var index) && index < values.Count &&
+                double.TryParse(values[index], NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) &&
+                double.IsFinite(parsed) && parsed > 0)
+            {
+                return parsed;
+            }
+        }
+        return null;
+    }
 
     internal static bool TryReadFrameTime(
         IReadOnlyDictionary<string, int> columns,
@@ -583,5 +658,8 @@ public sealed class PresentMonFrameMonitor : IDisposable
         _readerTask = null;
     }
 
-    private readonly record struct FrameSample(DateTimeOffset CapturedAt, double FrameTimeMilliseconds);
+    private readonly record struct FrameSample(
+        DateTimeOffset CapturedAt,
+        double FrameTimeMilliseconds,
+        double? GpuBusyMilliseconds = null);
 }

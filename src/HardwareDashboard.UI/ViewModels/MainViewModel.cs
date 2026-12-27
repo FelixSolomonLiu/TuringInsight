@@ -891,6 +891,8 @@ public partial class MainViewModel : ViewModelBase, IDisposable
             providers.Add(_lhmProvider);
         }
 
+        providers.Add(new LiquidctlExternalProvider());
+
         _samplingCoordinator = new SamplingCoordinator(
             providers,
             samplingInterval: TimeSpan.FromSeconds(1));

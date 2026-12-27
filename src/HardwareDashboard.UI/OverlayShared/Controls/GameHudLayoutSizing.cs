@@ -45,7 +45,8 @@ public static class GameHudLayoutSizing
             snapshot.ShowFans,
             snapshot.ShowMemoryDetails,
             snapshot.ShowMemoryDataRate,
-            snapshot.ShowVram), 40),
+            snapshot.ShowVram,
+            snapshot.ShowFrameTimeGraph), 40),
     };
 
     public static double CalculateHorizontalWidth(
@@ -63,7 +64,8 @@ public static class GameHudLayoutSizing
         bool showFans,
         bool showMemoryDetails,
         bool showMemoryDataRate,
-        bool showVram = false)
+        bool showVram = false,
+        bool showFrameTimeGraph = false)
     {
         const double outerPadding = 20d;
         const double segmentGap = 18d;
@@ -73,6 +75,7 @@ public static class GameHudLayoutSizing
         AddSegment(showFps, 58d, ref width, ref segments);
         AddSegment(showOnePercentLow, 58d, ref width, ref segments);
         AddSegment(showFrameTime, 74d, ref width, ref segments);
+        AddSegment(showFrameTimeGraph, 96d, ref width, ref segments);
         AddSegment(showCpu, CalculateProcessorSegmentWidth(
             showUtilization,
             showTemperature,

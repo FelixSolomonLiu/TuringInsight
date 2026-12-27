@@ -501,6 +501,16 @@
                             <Button Content="90%" Classes="profile" Classes.active="{Binding IsGameHudOpacity90}" Command="{Binding SetGameHudOpacityCommand}" CommandParameter="90" Margin="0,0,7,4" />
                         </WrapPanel>
                     </controls:SettingsRowPanel></Border>
+                    <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1"><controls:SettingsRowPanel StackDescription="True" Classes="preference-row">
+                        <TextBlock Text="{Binding Text[GameHudAdvancedTitle]}" FontSize="{StaticResource TypeBodySize}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                        <TextBlock Grid.Column="1" Text="{Binding Text[GameHudAdvancedDescription]}" Classes="muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                        <WrapPanel Grid.Column="2" VerticalAlignment="Center">
+                            <Button Content="{Binding GameHudModuleOrderDisplayText}" ToolTip.Tip="{Binding Text[GameHudModuleOrderTip]}" Classes="profile" Command="{Binding CycleGameHudModuleOrderCommand}" Margin="0,0,10,4" />
+                            <CheckBox Classes="settings-check" Content="{Binding Text[GameHudExcludeCapture]}" IsChecked="{Binding GameHudExcludeFromCapture}" Margin="0,0,12,4" />
+                            <CheckBox Classes="settings-check" Content="{Binding Text[GameHudPresentMode]}" IsChecked="{Binding ShowGameHudPresentMode}" Margin="0,0,12,4" />
+                            <CheckBox Classes="settings-check" Content="{Binding Text[GameHudRtssBridge]}" ToolTip.Tip="{Binding Text[GameHudRtssBridgeTip]}" IsChecked="{Binding GameHudEnableRtssBridge}" Margin="0,0,0,4" />
+                        </WrapPanel>
+                    </controls:SettingsRowPanel></Border>
                     <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" CornerRadius="7" Padding="14" Background="{DynamicResource InputBrush}">
                         <StackPanel Spacing="10">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
@@ -519,6 +529,7 @@
                                         <CheckBox Classes="settings-check" Content="FPS" IsChecked="{Binding ShowGameHudFps}" Margin="0,0,16,6" />
                                         <CheckBox Classes="settings-check" Content="{Binding Text[GameHudOnePercentLow]}" IsChecked="{Binding ShowGameHudOnePercentLow}" Margin="0,0,16,6" />
                                         <CheckBox Classes="settings-check" Content="{Binding Text[GameHudFrameTime]}" IsChecked="{Binding ShowGameHudFrameTime}" Margin="0,0,16,6" />
+                                        <CheckBox Classes="settings-check" Content="{Binding Text[GameHudFrameTimeGraph]}" IsChecked="{Binding ShowGameHudFrameTimeGraph}" Margin="0,0,16,6" />
                                         <CheckBox Classes="settings-check" Content="{Binding Text[GameHudClock]}" IsChecked="{Binding ShowGameHudClock}" Margin="0,0,16,6" />
                                     </WrapPanel>
                                     <TextBlock Text="{Binding Text[GameHudDevicesGroup]}" Classes="kicker" FontSize="{StaticResource TypeBodySize}" Margin="0,4,0,0" />

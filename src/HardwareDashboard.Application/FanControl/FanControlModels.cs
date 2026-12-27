@@ -73,6 +73,12 @@ public interface IFanControlBackend : IDisposable
     /// </summary>
     void SetThermalMode(string channelId, string mode) =>
         throw new NotSupportedException($"通道 {channelId} 不支持散热档位切换（{mode}）。");
+
+    /// <summary>
+    /// Optional baseline restore token (e.g. original Windows power scheme GUID, Lenovo SmartFan code,
+    /// or Linux platform_profile) passed to turing_fan_guard for zero-CLR emergency crash rollback.
+    /// </summary>
+    string? GetGuardianRestoreArgument(string channelId) => null;
 }
 
 public static class FanControlPolicy

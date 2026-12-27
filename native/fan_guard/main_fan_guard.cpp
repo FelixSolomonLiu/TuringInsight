@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Ultra-lightweight standalone C++20 hardware fan watchdog (< 250 KB, < 2 MB RAM).
-// Holds a per-channel mutex, monitors parent PID exit or stdin EOF, and restores
-// firmware automatic control cleanly even if the managed UI/Agent crashes hard.
+// Monitors parent PID exit or stdin EOF, and restores firmware automatic control cleanly
+// across NVIDIA NVAPI, AMD ADLX/ADL2, Intel IGCL, Windows power schemes, Lenovo/ASUS OEM,
+// and Linux hwmon / ACPI platform_profile even if the managed UI/Agent crashes hard.
+
+#include "turing_abi.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -10,6 +13,7 @@
 
 #ifdef _WIN32
   #include <windows.h>
+  #include <powrprof.h>
 #else
   #include <cerrno>
   #include <csignal>
@@ -32,6 +36,38 @@ bool IsDigitsSuffix(const std::string& value, const char* prefix) {
 #endif
 
 #ifdef _WIN32
+HMODULE LoadSiblingNativeDll() {
+    wchar_t exePath[MAX_PATH]{};
+    const DWORD n = GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return nullptr;
+    std::wstring dir(exePath, n);
+    const size_t slash = dir.find_last_of(L"\\/");
+    const std::wstring dll = (slash == std::wstring::npos ? L"turing_native.dll" : dir.substr(0, slash + 1) + L"turing_native.dll");
+    return LoadLibraryExW(dll.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+}
+
+bool ParseGuidString(const std::string& s, GUID& outGuid) {
+    unsigned int d1 = 0, d2 = 0, d3 = 0, b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, b7 = 0;
+    const char* p = s.c_str();
+    if (*p == '{') ++p;
+    if (std::sscanf(p, "%8x-%4x-%4x-%2x%2x-%2x%2x%2x%2x%2x%2x",
+                    &d1, &d2, &d3, &b0, &b1, &b2, &b3, &b4, &b5, &b6, &b7) != 11) {
+        return false;
+    }
+    outGuid.Data1 = d1;
+    outGuid.Data2 = static_cast<unsigned short>(d2);
+    outGuid.Data3 = static_cast<unsigned short>(d3);
+    outGuid.Data4[0] = static_cast<unsigned char>(b0);
+    outGuid.Data4[1] = static_cast<unsigned char>(b1);
+    outGuid.Data4[2] = static_cast<unsigned char>(b2);
+    outGuid.Data4[3] = static_cast<unsigned char>(b3);
+    outGuid.Data4[4] = static_cast<unsigned char>(b4);
+    outGuid.Data4[5] = static_cast<unsigned char>(b5);
+    outGuid.Data4[6] = static_cast<unsigned char>(b6);
+    outGuid.Data4[7] = static_cast<unsigned char>(b7);
+    return true;
+}
+
 bool RestoreNvapiOnce(unsigned int busTarget, unsigned int coolerTarget) {
     HMODULE lib = LoadLibraryExW(L"nvapi64.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!lib) return false;
@@ -84,40 +120,125 @@ bool RestoreNvapiOnce(unsigned int busTarget, unsigned int coolerTarget) {
     FreeLibrary(lib);
     return ok;
 }
-#endif
 
-bool RestoreNvapiIfApplicable(const std::string& channel) {
-#ifdef _WIN32
-    if (channel.rfind("nvapi/", 0) != 0) return false;
-    unsigned int busTarget = 0, coolerTarget = 0;
-    if (std::sscanf(channel.c_str(), "nvapi/%u/%u", &busTarget, &coolerTarget) != 2) return false;
-    for (int attempt = 0; attempt < 3; ++attempt) {
-        if (RestoreNvapiOnce(busTarget, coolerTarget)) return true;
-        Sleep(500);
+bool RestoreWindowsChannel(const std::string& channel, const std::string& restoreArg) {
+    // 1. NVIDIA NVAPI: nvapi/<bus>/<cooler>
+    if (channel.rfind("nvapi/", 0) == 0) {
+        unsigned int busTarget = 0, coolerTarget = 0;
+        if (std::sscanf(channel.c_str(), "nvapi/%u/%u", &busTarget, &coolerTarget) != 2) return false;
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            if (RestoreNvapiOnce(busTarget, coolerTarget)) return true;
+            Sleep(350);
+        }
+        return false;
     }
-    return false;
-#else
-    (void)channel;
-    return false;
-#endif
-}
 
-bool RestoreLinuxHwmonIfApplicable(const std::string& channel) {
+    // 2. AMD ADLX / ADL2: adlx/<uid>, adl2/<bus>, or amd-adl/<bus>/0
+    if (channel.rfind("adlx/", 0) == 0 || channel.rfind("adl2/", 0) == 0 || channel.rfind("amd-adl/", 0) == 0) {
+        unsigned int uid = 0;
+        const size_t prefixLen = channel.rfind("amd-adl/", 0) == 0 ? 8u : 5u;
+        if (std::sscanf(channel.c_str() + prefixLen, "%u", &uid) != 1) return false;
+        HMODULE nat = LoadSiblingNativeDll();
+        if (!nat) return false;
+        using SetAmdAutoFn = int32_t(__cdecl*)(uint32_t);
+        auto fn = reinterpret_cast<SetAmdAutoFn>(GetProcAddress(nat, "ti_set_amd_fan_auto"));
+        bool ok = false;
+        if (fn) {
+            for (int attempt = 0; attempt < 3 && !ok; ++attempt) {
+                ok = (fn(uid) == TI_OK);
+                if (!ok) Sleep(350);
+            }
+        }
+        FreeLibrary(nat);
+        return ok;
+    }
+
+    // 3. Intel Arc IGCL: igcl/<bus>/<fan>
+    if (channel.rfind("igcl/", 0) == 0) {
+        unsigned int bus = 0, fan = 0;
+        if (std::sscanf(channel.c_str(), "igcl/%u/%u", &bus, &fan) != 2) return false;
+        HMODULE nat = LoadSiblingNativeDll();
+        if (!nat) return false;
+        using SetIntelAutoFn = int32_t(__cdecl*)(uint32_t, uint32_t);
+        auto fn = reinterpret_cast<SetIntelAutoFn>(GetProcAddress(nat, "ti_set_intel_fan_auto"));
+        bool ok = false;
+        if (fn) {
+            for (int attempt = 0; attempt < 3 && !ok; ++attempt) {
+                ok = (fn(bus, fan) == TI_OK);
+                if (!ok) Sleep(350);
+            }
+        }
+        FreeLibrary(nat);
+        return ok;
+    }
+
+    // 4. Windows OS Power & Thermal Mode: os-power/windows/scheme
+    if (channel.rfind("os-power/windows", 0) == 0) {
+        GUID targetGuid = { 0x381b4222, 0xf694, 0x41f0, { 0x96, 0x85, 0xff, 0x5b, 0xb2, 0x60, 0xdf, 0x2e } }; // Balanced
+        if (!restoreArg.empty()) {
+            (void)ParseGuidString(restoreArg, targetGuid);
+        }
+        return PowerSetActiveScheme(nullptr, &targetGuid) == ERROR_SUCCESS;
+    }
+
+    // 5. Lenovo OEM Thermal Mode: oem/lenovo*
+    if (channel.rfind("oem/lenovo", 0) == 0) {
+        int32_t targetMode = 2; // Lenovo Balanced = 2
+        if (!restoreArg.empty()) {
+            const long parsed = std::strtol(restoreArg.c_str(), nullptr, 10);
+            if (parsed >= 1 && parsed <= 3) targetMode = static_cast<int32_t>(parsed);
+        }
+        HMODULE nat = LoadSiblingNativeDll();
+        if (!nat) return false;
+        using LenovoFn = int32_t(__cdecl*)(int32_t, int32_t*, int32_t*);
+        auto fn = reinterpret_cast<LenovoFn>(GetProcAddress(nat, "ti_lenovo_smart_fan_mode"));
+        int32_t cur = 0, sup = 0;
+        const bool ok = fn && fn(targetMode, &cur, &sup) == TI_OK;
+        FreeLibrary(nat);
+        return ok;
+    }
+
+    return false;
+}
+#endif
+
+bool RestoreLinuxChannel(const std::string& channel, const std::string& restoreArg) {
 #ifndef _WIN32
-    // Strict format validation prevents path traversal: linux-hwmon/hwmon<N>/pwm<M>
-    if (channel.rfind("linux-hwmon/", 0) != 0) return false;
-    const auto slash = channel.find('/', 12);
-    if (slash == std::string::npos) return false;
-    const std::string chip = channel.substr(12, slash - 12);
-    const std::string pwm = channel.substr(slash + 1);
-    if (!IsDigitsSuffix(chip, "hwmon") || !IsDigitsSuffix(pwm, "pwm")) return false;
-    const std::string path = "/sys/class/hwmon/" + chip + "/" + pwm + "_enable";
-    std::ofstream out(path);
-    if (!out.is_open()) return false;
-    out << "2"; // Firmware automatic
-    return out.good();
+    // 1. Linux hwmon PWM: linux-hwmon/hwmon<N>/pwm<M>
+    if (channel.rfind("linux-hwmon/", 0) == 0) {
+        const auto slash = channel.find('/', 12);
+        if (slash == std::string::npos) return false;
+        const std::string chip = channel.substr(12, slash - 12);
+        const std::string pwm = channel.substr(slash + 1);
+        if (!IsDigitsSuffix(chip, "hwmon") || !IsDigitsSuffix(pwm, "pwm")) return false;
+        std::ofstream out("/sys/class/hwmon/" + chip + "/" + pwm + "_enable");
+        if (!out.is_open()) return false;
+        out << "2"; // Firmware automatic
+        return out.good();
+    }
+
+    // 2. Linux ACPI platform_profile: os-acpi/linux*, os-power/linux*, or linux-acpi/*
+    if (channel.rfind("os-acpi/linux", 0) == 0 || channel.rfind("os-power/linux", 0) == 0 || channel.rfind("linux-acpi/", 0) == 0) {
+        const std::string target = (!restoreArg.empty() && (restoreArg == "quiet" || restoreArg == "low-power" || restoreArg == "balanced" || restoreArg == "performance"))
+            ? restoreArg : "balanced";
+        std::ofstream out("/sys/firmware/acpi/platform_profile");
+        if (!out.is_open()) return false;
+        out << target;
+        return out.good();
+    }
+
+    // 3. Linux ASUS ROG/TUF throttle_thermal_policy: oem/asus*
+    if (channel.rfind("oem/asus", 0) == 0) {
+        std::ofstream out("/sys/devices/platform/asus-nb-wmi/throttle_thermal_policy");
+        if (!out.is_open()) return false;
+        out << "0"; // Balanced / Normal
+        return out.good();
+    }
+
+    return false;
 #else
     (void)channel;
+    (void)restoreArg;
     return false;
 #endif
 }
@@ -127,9 +248,11 @@ bool RestoreLinuxHwmonIfApplicable(const std::string& channel) {
 int main(int argc, char** argv) {
     unsigned long ownerPid = 0;
     std::string channel;
+    std::string restoreArg;
     for (int i = 1; i + 1 < argc; ++i) {
         if (std::strcmp(argv[i], "--owner") == 0) ownerPid = std::strtoul(argv[++i], nullptr, 10);
         else if (std::strcmp(argv[i], "--channel") == 0) channel = argv[++i];
+        else if (std::strcmp(argv[i], "--restore-arg") == 0) restoreArg = argv[++i];
     }
     if (ownerPid == 0 || channel.empty()) {
         std::puts("USAGE");
@@ -150,7 +273,6 @@ int main(int argc, char** argv) {
     char line[128]{};
     bool cleanlyRestored = false;
 
-    // Poll stdin EOF / "RESTORED" while simultaneously watching owner PID liveness.
     while (true) {
 #ifdef _WIN32
         DWORD wait = WaitForSingleObject(owner, 250);
@@ -171,7 +293,7 @@ int main(int argc, char** argv) {
                     }
                 }
             } else {
-                break; // Pipe closed / EOF
+                break;
             }
         }
 #else
@@ -204,7 +326,10 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-    // Emergency recovery on unexpected owner exit.
-    bool recovered = RestoreNvapiIfApplicable(channel) || RestoreLinuxHwmonIfApplicable(channel);
+#ifdef _WIN32
+    bool recovered = RestoreWindowsChannel(channel, restoreArg);
+#else
+    bool recovered = RestoreLinuxChannel(channel, restoreArg);
+#endif
     return recovered ? 0 : 5;
 }

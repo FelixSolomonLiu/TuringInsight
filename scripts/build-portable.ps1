@@ -2,6 +2,8 @@
 param(
     [string]$ReleaseVersion,
     [string]$Revision,
+    [ValidateSet('win-x64', 'win-arm64')]
+    [string]$RuntimeIdentifier = 'win-x64',
     [string]$SigningCertificateThumbprint,
     [switch]$RequireSignature,
     [switch]$IncludeReviewEvidence,
@@ -30,7 +32,7 @@ $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $outputDirectory = Join-Path $repositoryRoot 'outputs'
 $bundledDotnet = Join-Path $repositoryRoot '.tooling\dotnet\dotnet.exe'
 $dotnet = if (Test-Path -LiteralPath $bundledDotnet -PathType Leaf) { $bundledDotnet } else { 'dotnet' }
-$artifactName = "TuringInsight-$ReleaseVersion-win-x64-portable-$Revision"
+$artifactName = "TuringInsight-$ReleaseVersion-$RuntimeIdentifier-portable-$Revision"
 $payload = Join-Path $outputDirectory $artifactName
 $portableZip = Join-Path $outputDirectory "$artifactName.zip"
 $checksumFile = Join-Path $outputDirectory "$artifactName-SHA256SUMS.txt"
@@ -43,8 +45,17 @@ foreach ($target in @($payload, $portableZip, $checksumFile)) {
     }
 }
 
-& (Join-Path $PSScriptRoot 'verify-ui-layout.ps1') -Revision $Revision
-& (Join-Path $PSScriptRoot 'build-native.ps1') -Configuration Release -RunTests:$true
+$isArm64 = $RuntimeIdentifier -eq 'win-arm64'
+if (-not $isArm64) {
+    & (Join-Path $PSScriptRoot 'verify-ui-layout.ps1') -Revision $Revision
+    & (Join-Path $PSScriptRoot 'build-native.ps1') -Configuration Release -Architecture x64 -RunTests:$true
+} else {
+    try {
+        & (Join-Path $PSScriptRoot 'build-native.ps1') -Configuration Release -Architecture ARM64 -RunTests:$false
+    } catch {
+        Write-Warning "ARM64 C++20 cross-compilation toolchain unavailable ($($_.Exception.Message)); continuing with managed fallback."
+    }
+}
 New-Item -ItemType Directory -Path $payload | Out-Null
 
 # A self-contained publish has a different dependency graph from the solution
@@ -52,9 +63,9 @@ New-Item -ItemType Directory -Path $payload | Out-Null
 # the source lock files used by CI and the AI handoff.
 # Use PublishSingleFile=false so UI, Overlay, and Agent share a single .NET 10
 # runtime directory instead of duplicating the runtime three times.
-$publishLock = '-p:NuGetLockFilePath=obj/packages.win-x64-publish.lock.json'
+$publishLock = "-p:NuGetLockFilePath=obj/packages.$RuntimeIdentifier-publish.lock.json"
 
-& $dotnet publish $uiProject -c Release -f net10.0-windows -r win-x64 --self-contained true `
+& $dotnet publish $uiProject -c Release -f net10.0-windows -r $RuntimeIdentifier --self-contained true `
     -p:PublishSingleFile=false -p:DebugType=embedded `
     $publishLock `
     "-p:Version=$ReleaseVersion" "-p:FileVersion=$fileVersion" "-p:InformationalVersion=$informationalVersion" -o $payload
@@ -62,7 +73,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "UI publish failed with exit code $LASTEXITCODE."
 }
 
-& $dotnet publish $agentProject -c Release -r win-x64 --self-contained true `
+& $dotnet publish $agentProject -c Release -r $RuntimeIdentifier --self-contained true `
     -p:PublishSingleFile=false -p:DebugType=embedded `
     $publishLock `
     "-p:Version=$ReleaseVersion" "-p:FileVersion=$fileVersion" "-p:InformationalVersion=$informationalVersion" -o $payload
@@ -70,10 +81,11 @@ if ($LASTEXITCODE -ne 0) {
     throw "Agent publish failed with exit code $LASTEXITCODE."
 }
 
-$nativeOutDir = Join-Path $repositoryRoot 'native\build\Release'
+$nativeOutDir = if ($isArm64) { Join-Path $repositoryRoot 'native\build-arm64\Release' } else { Join-Path $repositoryRoot 'native\build\Release' }
 foreach ($nativeBinary in @('turing_native.dll', 'turing_fan_guard.exe', 'turing_hud.exe', 'turing_daemon.exe')) {
     $nativePath = Join-Path $nativeOutDir $nativeBinary
     if (-not (Test-Path -LiteralPath $nativePath -PathType Leaf)) {
+        if ($isArm64) { continue }
         throw "Required native binary was not produced: $nativePath"
     }
     Copy-Item -LiteralPath $nativePath -Destination (Join-Path $payload $nativeBinary) -Force
@@ -82,8 +94,8 @@ foreach ($nativeBinary in @('turing_native.dll', 'turing_fan_guard.exe', 'turing
 # The verifier host and the packaged runtime can differ. Check each self-contained
 # payload's generated runtime configuration, rather than assuming the SDK pin won.
 $runtimeManifest = foreach ($runtime in @(
-    @{ Executable = 'TuringInsight.exe'; Config = 'src\HardwareDashboard.UI\bin\Release\net10.0-windows\win-x64\TuringInsight.runtimeconfig.json' },
-    @{ Executable = 'TuringInsight.Agent.exe'; Config = 'src\HardwareDashboard.Agent\bin\Release\net10.0\win-x64\TuringInsight.Agent.runtimeconfig.json' }
+    @{ Executable = 'TuringInsight.exe'; Config = "src\HardwareDashboard.UI\bin\Release\net10.0-windows\$RuntimeIdentifier\TuringInsight.runtimeconfig.json" },
+    @{ Executable = 'TuringInsight.Agent.exe'; Config = "src\HardwareDashboard.Agent\bin\Release\net10.0\$RuntimeIdentifier\TuringInsight.Agent.runtimeconfig.json" }
 )) {
     $runtimeOptions = (Get-Content -Raw -LiteralPath (Join-Path $repositoryRoot $runtime.Config) | ConvertFrom-Json).runtimeOptions
     $frameworks = @($runtimeOptions.includedFrameworks)
@@ -149,7 +161,11 @@ if (Test-Path -LiteralPath $executionStatus -PathType Leaf) {
     Copy-Item -LiteralPath $executionStatus -Destination (Join-Path $payload 'EXECUTION_STATUS.md')
 }
 
-foreach ($requiredFile in @('TuringInsight.exe', 'TuringInsight.Agent.exe', 'turing_native.dll', 'turing_fan_guard.exe', 'turing_hud.exe', 'turing_daemon.exe', 'Tools\PresentMon\PresentMon-2.6.0-x64.exe', 'LICENSES\PresentMon-MIT.txt', 'LICENSES\Lucide-ISC.txt', 'LICENSES\IBM-Plex-OFL-1.1.txt', 'LICENSES\Noto-CJK-OFL-1.1.txt', 'FONT_ASSETS.md', '打开说明.txt')) {
+$requiredPayloadFiles = @('TuringInsight.exe', 'TuringInsight.Agent.exe', 'Tools\PresentMon\PresentMon-2.6.0-x64.exe', 'LICENSES\PresentMon-MIT.txt', 'LICENSES\Lucide-ISC.txt', 'LICENSES\IBM-Plex-OFL-1.1.txt', 'LICENSES\Noto-CJK-OFL-1.1.txt', 'FONT_ASSETS.md', '打开说明.txt')
+if (-not $isArm64) {
+    $requiredPayloadFiles += @('turing_native.dll', 'turing_fan_guard.exe', 'turing_hud.exe', 'turing_daemon.exe')
+}
+foreach ($requiredFile in $requiredPayloadFiles) {
     if (-not (Test-Path -LiteralPath (Join-Path $payload $requiredFile) -PathType Leaf)) {
         throw "Required portable payload file was not produced: $requiredFile"
     }

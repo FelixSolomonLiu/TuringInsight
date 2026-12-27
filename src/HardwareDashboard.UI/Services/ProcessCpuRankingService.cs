@@ -64,9 +64,12 @@ public sealed class ProcessCpuRankingService
         }
 
         var isLinux = OperatingSystem.IsLinux();
-        var current = isLinux
-            ? LinuxProcessSnapshotHelper.EnumerateCpuTimes()
-            : EnumerateProcessCpuTimes();
+        var usedNative = false;
+        var current = TryEnumerateNativeProcessCpuTimes(out var nativeMap)
+            ? (usedNative = true, nativeMap).nativeMap
+            : isLinux
+                ? LinuxProcessSnapshotHelper.EnumerateCpuTimes()
+                : EnumerateProcessCpuTimes();
 
         lock (_gate)
         {
@@ -77,8 +80,10 @@ public sealed class ProcessCpuRankingService
             if (elapsedSeconds is >= 0.15d and <= 15d && _previous.Count > 0)
             {
                 var logicalCores = Math.Max(1, Environment.ProcessorCount);
-                // Windows FILETIME tick = 100 ns (1e7/s); Linux /proc/stat uses CLK_TCK (typically 100/s).
-                var ticksPerSecond = isLinux ? (double)LinuxProcessSnapshotHelper.ClockTicksPerSecond : 10_000_000d;
+                // Native C++20 ABI v3 normalizes cpu_time_100ns to 100-ns ticks (1e7/s) on both Windows and Linux.
+                var ticksPerSecond = (!usedNative && isLinux)
+                    ? (double)LinuxProcessSnapshotHelper.ClockTicksPerSecond
+                    : 10_000_000d;
                 var totalCapacityTicks = elapsedSeconds * ticksPerSecond * logicalCores;
                 foreach (var (pid, info) in current)
                 {
@@ -259,6 +264,33 @@ public sealed class ProcessCpuRankingService
         {
             // Ignore shell launch failures.
         }
+    }
+
+    private static bool TryEnumerateNativeProcessCpuTimes(out Dictionary<int, (ulong TotalTicks, string Name)> map)
+    {
+        map = new Dictionary<int, (ulong, string)>();
+        var entries = HardwareDashboard.Application.Native.TuringNativeInterop.TryReadTopProcesses(512);
+        if (entries is not { Length: > 0 })
+        {
+            return false;
+        }
+
+        map = new Dictionary<int, (ulong, string)>(entries.Length);
+        foreach (var entry in entries)
+        {
+            var pid = (int)entry.Pid;
+            if (pid <= 0) continue;
+            var rawName = entry.GetName();
+            var name = OperatingSystem.IsWindows()
+                ? Win32ProcessSnapshotHelper.NormalizeExecutableName(rawName)
+                : rawName.Trim();
+            if (name.Length > 0)
+            {
+                map[pid] = (entry.CpuTime100Ns, name);
+            }
+        }
+
+        return map.Count > 0;
     }
 
     private static Dictionary<int, (ulong TotalTicks, string Name)> EnumerateProcessCpuTimes()

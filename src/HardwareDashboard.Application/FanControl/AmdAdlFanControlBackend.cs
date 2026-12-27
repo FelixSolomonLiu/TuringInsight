@@ -63,18 +63,29 @@ public sealed class AmdAdlFanControlBackend : IFanControlBackend
     private readonly Adl2SetFan? _setFan;
     private readonly List<(int Index, int Bus, string Name)> _adapters = [];
     private readonly Dictionary<string, (int AdapterIndex, AdlOdNFanControl Original)> _channels = [];
+    private readonly Dictionary<string, uint> _nativeAdlxChannels = [];
     private readonly HashSet<string> _manual = [];
+    private readonly bool _hasNativeAdlx;
 
     public AmdAdlFanControlBackend()
     {
         if (!OperatingSystem.IsWindows())
-            throw new PlatformNotSupportedException("AMD ADL2 仅支持 Windows。");
+            throw new PlatformNotSupportedException("AMD ADLX/ADL2 仅支持 Windows。");
+
+        _malloc = static size => Marshal.AllocHGlobal(size);
+        var nativeGpus = Native.TuringNativeInterop.TryReadGpus();
+        _hasNativeAdlx = nativeGpus is not null &&
+            nativeGpus.Any(static g => g.VendorId == 0x1002u && string.Equals(g.GetBackend(), "ADLX", StringComparison.OrdinalIgnoreCase));
 
         var systemAdl = Path.Combine(Environment.SystemDirectory, "atiadlxx.dll");
         if (!NativeLibrary.TryLoad(systemAdl, out _library))
-            throw new DllNotFoundException("未检测到 AMD 显卡驱动库 atiadlxx.dll（非 AMD 显卡可忽略）。");
-
-        _malloc = static size => Marshal.AllocHGlobal(size);
+        {
+            if (_hasNativeAdlx)
+            {
+                return;
+            }
+            throw new DllNotFoundException("未检测到 AMD 显卡驱动库 amdvlk/amdadlx64/atiadlxx.dll（非 AMD 显卡可忽略）。");
+        }
         try
         {
             var create = Bind<Adl2Create>("ADL2_Main_Control_Create");
@@ -129,8 +140,63 @@ public sealed class AmdAdlFanControlBackend : IFanControlBackend
     public FanChannel[] Read()
     {
         var result = new List<FanChannel>();
+        var coveredBuses = new HashSet<uint>();
+
+        // 1. Prefer modern official AMD ADLX ManualFanTuning via C++20 turing_native (supports RDNA 2/3/4).
+        if (_hasNativeAdlx)
+        {
+            var gpus = Native.TuringNativeInterop.TryReadGpus();
+            if (gpus is not null)
+            {
+                foreach (var gpu in gpus)
+                {
+                    if (gpu.VendorId != 0x1002u) continue;
+                    var hasRpm = double.IsFinite(gpu.FanRpm) && gpu.FanRpm >= 0d;
+                    var writable = gpu.HasFanControl != 0u;
+                    if (!hasRpm && !writable) continue;
+
+                    coveredBuses.Add(gpu.BusNumber);
+                    var id = $"adlx/{gpu.BusNumber}/0";
+                    _nativeAdlxChannels[id] = gpu.BusNumber;
+                    var name = gpu.GetName();
+                    if (string.IsNullOrWhiteSpace(name)) name = "AMD Radeon GPU";
+                    double? temp = double.IsFinite(gpu.TempC) && gpu.TempC > 0d ? gpu.TempC : null;
+                    double? rpm = hasRpm ? gpu.FanRpm : null;
+                    double? duty = double.IsFinite(gpu.FanDutyPct) && gpu.FanDutyPct is >= 0d and <= 100d ? gpu.FanDutyPct : null;
+                    var isManual = _manual.Contains(id);
+                    result.Add(new(
+                        Id: id,
+                        Name: "AMD GPU FAN",
+                        Device: name,
+                        Backend: "AMD ADLX",
+                        Temperature: temp,
+                        Rpm: rpm,
+                        Duty: duty,
+                        Minimum: 35,
+                        Maximum: 100,
+                        HasWriteInterface: writable,
+                        Verified: false,
+                        Reason: rpm == 0
+                            ? "当前处于 Zero-RPM 智能停转状态，可点击验证执行安全唤醒测试。"
+                            : writable
+                                ? "已检测到官方 AMD ADLX 手动风扇调速接口（含 80°C→100% 硬件保护上限）；需短时验证后解锁。"
+                                : "检测到 AMD ADLX 风扇读数，当前驱动保持只读自动控制。",
+                        Mode: isManual ? "Manual" : "Automatic",
+                        Owned: isManual,
+                        Tier: writable ? FanControlTier.PwmControl : FanControlTier.ReadOnly,
+                        BlockedReasonCode: rpm == 0 ? "ZERO_RPM_STOP" : writable ? "UNVERIFIED" : "READ_ONLY_FIRMWARE",
+                        ValidationProfile: rpm == 0 ? "ZeroRpmGpu" : "Standard"));
+                }
+            }
+        }
+
+        // 2. Fallback to ADL2 OverdriveN for older GCN / Polaris / Vega GPUs not covered by ADLX.
         foreach (var adapter in _adapters)
         {
+            if (coveredBuses.Contains((uint)Math.Max(0, adapter.Bus)))
+            {
+                continue;
+            }
             var id = $"amd-adl/{adapter.Bus}/0";
             double? temp = null;
             if (_getTemp is not null && _getTemp(_context, adapter.Index, 1, out var milliC) == 0 && milliC is > 0 and < 130_000)
@@ -195,6 +261,16 @@ public sealed class AmdAdlFanControlBackend : IFanControlBackend
 
     public void SetDuty(string channelId, double duty)
     {
+        if (_nativeAdlxChannels.TryGetValue(channelId, out var adlxUid))
+        {
+            if (!double.IsFinite(duty) || duty is < 35 or > 100)
+                throw new ArgumentOutOfRangeException(nameof(duty));
+            if (!Native.TuringNativeInterop.TrySetAmdFanDuty(adlxUid, (uint)Math.Round(duty)))
+                throw new IOException("AMD ADLX 设置风扇曲线/占空比失败。");
+            _manual.Add(channelId);
+            return;
+        }
+
         if (!_channels.TryGetValue(channelId, out var entry) || _setFan is null)
             throw new IOException("AMD 风扇控制通道不可用。");
         if (!double.IsFinite(duty) || duty is < 40 or > 100)
@@ -212,6 +288,14 @@ public sealed class AmdAdlFanControlBackend : IFanControlBackend
 
     public void Restore(string channelId)
     {
+        if (_nativeAdlxChannels.TryGetValue(channelId, out var adlxUid))
+        {
+            if (!Native.TuringNativeInterop.TrySetAmdFanAuto(adlxUid))
+                throw new IOException("AMD ADLX 恢复自动风扇控制失败。");
+            _manual.Remove(channelId);
+            return;
+        }
+
         if (!_channels.TryGetValue(channelId, out var entry) || _setFan is null) return;
         var restore = entry.Original;
         restore.Mode = 0; // ADL_ODN_CONTROLTYPE_AUTO

@@ -60,7 +60,14 @@ public sealed record GameOverlaySnapshot(
     double? GpuMemoryCapacityBytes = null,
     double? P99FrameTimeMilliseconds = null,
     double? PointOnePercentLowFps = null,
-    int? SessionDurationSeconds = null)
+    int? SessionDurationSeconds = null,
+    bool ShowFrameTimeGraph = false,
+    bool ExcludeFromCapture = false,
+    bool ShowPresentMode = true,
+    string ModuleOrder = "Frame,Cpu,Gpu,Memory",
+    float[]? FrameTimeHistoryMs = null,
+    string? PresentMode = null,
+    double? GpuBusyMilliseconds = null)
 {
-    public const int CurrentProtocolVersion = 3;
+    public const int CurrentProtocolVersion = 4;
 }

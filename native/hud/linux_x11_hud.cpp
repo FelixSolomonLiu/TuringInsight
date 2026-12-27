@@ -46,6 +46,21 @@ struct Segment {
 
 bool ValidPos(double v) { return std::isfinite(v) && v >= 0.0; }
 
+void ResolveModuleOrder(const ti_shm_snapshot_t& snap, uint8_t outOrder[4]) {
+    bool seen[4]{};
+    int idx = 0;
+    for (int i = 0; i < 4; ++i) {
+        const uint8_t m = snap.hud_order[i];
+        if (m < 4u && !seen[m]) {
+            seen[m] = true;
+            outOrder[idx++] = m;
+        }
+    }
+    for (uint8_t m = 0; m < 4u; ++m) {
+        if (!seen[m]) outOrder[idx++] = m;
+    }
+}
+
 uint32_t TempColor(double c) {
     if (c >= 85.0) return 0xFF5555u;
     if (c >= 70.0) return 0xFFB020u;
@@ -67,80 +82,100 @@ std::string BuildHorizontalMarkup(const ti_shm_snapshot_t& snap, bool hasData, s
         return "<span foreground='#00D9FF'>图灵洞见 HUD</span> <span foreground='#9EB4C0'>· 等待遥测</span>";
     }
     const uint32_t flags = snap.hud_flags != 0 ? snap.hud_flags : kDefaultFlags;
+    uint8_t modOrder[4]{ TI_HUD_MOD_FRAME, TI_HUD_MOD_CPU, TI_HUD_MOD_GPU, TI_HUD_MOD_MEM };
+    ResolveModuleOrder(snap, modOrder);
     std::vector<Segment> segs;
     auto push = [&](std::string s, uint32_t rgb) {
         if (!s.empty()) segs.push_back({ std::move(s), rgb });
     };
 
-    if (flags & TI_HUD_FLAG_FPS) {
-        push("FPS ", 0x9EB4C0u);
-        push(snap.fps > 0.0f ? Fmt("%.0f", snap.fps) : "--", 0xF4F7FBu);
-        push("  ", 0x9EB4C0u);
+    for (int mi = 0; mi < 4; ++mi) {
+        switch (modOrder[mi]) {
+            case TI_HUD_MOD_FRAME:
+                if (flags & TI_HUD_FLAG_FPS) {
+                    push("FPS ", 0x9EB4C0u);
+                    push(snap.fps > 0.0f ? Fmt("%.0f", snap.fps) : "--", 0xF4F7FBu);
+                    push("  ", 0x9EB4C0u);
+                }
+                if (flags & TI_HUD_FLAG_ONE_PCT_LOW) {
+                    push("1%L ", 0x9EB4C0u);
+                    push(snap.one_pct_low > 0.0f ? Fmt("%.0f", snap.one_pct_low) : "--", 0xF4F7FBu);
+                    push("  ", 0x9EB4C0u);
+                }
+                if (flags & TI_HUD_FLAG_FRAME_TIME) {
+                    push("FT ", 0x9EB4C0u);
+                    push(snap.frame_time_ms > 0.0f ? Fmt("%.1fms", snap.frame_time_ms) : "--ms", 0xF4F7FBu);
+                    push("   ", 0x9EB4C0u);
+                }
+                break;
+            case TI_HUD_MOD_CPU:
+                if (flags & TI_HUD_FLAG_CPU) {
+                    push("CPU ", 0x00D9FFu);
+                    bool any = false;
+                    if (flags & TI_HUD_FLAG_UTIL) {
+                        push(ValidPos(snap.sys.cpu_usage_pct) ? Fmt("%.0f%%", snap.sys.cpu_usage_pct) : "--%", 0xF4F7FBu);
+                        any = true;
+                    }
+                    if (flags & TI_HUD_FLAG_TEMP) {
+                        if (any) push("/", 0x9EB4C0u);
+                        const bool ok = snap.cpu_temp_c > 0.0f && std::isfinite(snap.cpu_temp_c);
+                        push(ok ? Fmt("%.0f°C", snap.cpu_temp_c) : "--°C", ok ? TempColor(snap.cpu_temp_c) : 0xF4F7FBu);
+                        any = true;
+                    }
+                    if ((flags & TI_HUD_FLAG_FREQ) && snap.cpu_clock_mhz > 0.0f) {
+                        if (any) push("/", 0x9EB4C0u);
+                        push(Fmt("%.2fGHz", snap.cpu_clock_mhz / 1000.0f), 0xF4F7FBu);
+                        any = true;
+                    }
+                    if ((flags & TI_HUD_FLAG_POWER) && snap.cpu_power_w > 0.0f) {
+                        if (any) push("/", 0x9EB4C0u);
+                        push(Fmt("%.0fW", snap.cpu_power_w), 0xFFE066u);
+                    }
+                    push("   ", 0x9EB4C0u);
+                }
+                break;
+            case TI_HUD_MOD_GPU:
+                if (flags & TI_HUD_FLAG_GPU) {
+                    push("GPU ", 0xB66CFFu);
+                    bool any = false;
+                    if (flags & TI_HUD_FLAG_UTIL) {
+                        push(ValidPos(snap.gpu.util_pct) ? Fmt("%.0f%%", snap.gpu.util_pct) : "--%", 0xF4F7FBu);
+                        any = true;
+                    }
+                    if (flags & TI_HUD_FLAG_TEMP) {
+                        if (any) push("/", 0x9EB4C0u);
+                        const bool ok = std::isfinite(snap.gpu.temp_c) && snap.gpu.temp_c > 0.0;
+                        push(ok ? Fmt("%.0f°C", snap.gpu.temp_c) : "--°C", ok ? TempColor(snap.gpu.temp_c) : 0xF4F7FBu);
+                        any = true;
+                    }
+                    if ((flags & TI_HUD_FLAG_POWER) && std::isfinite(snap.gpu.power_w) && snap.gpu.power_w >= 0.0) {
+                        if (any) push("/", 0x9EB4C0u);
+                        push(Fmt("%.0fW", snap.gpu.power_w), 0xFFE066u);
+                        any = true;
+                    }
+                    if ((flags & TI_HUD_FLAG_VRAM) && std::isfinite(snap.gpu.vram_used_mib) && std::isfinite(snap.gpu.vram_total_mib) && snap.gpu.vram_total_mib > 0.0) {
+                        if (any) push("/", 0x9EB4C0u);
+                        push(Fmt("%.1fG", snap.gpu.vram_used_mib / 1024.0), 0xF4F7FBu);
+                    }
+                    push("   ", 0x9EB4C0u);
+                }
+                break;
+            case TI_HUD_MOD_MEM:
+                if (flags & TI_HUD_FLAG_MEM) {
+                    push("RAM ", 0x7CFF6Bu);
+                    const double pct = snap.sys.mem_total_bytes > 0
+                        ? (static_cast<double>(snap.sys.mem_used_bytes) / static_cast<double>(snap.sys.mem_total_bytes)) * 100.0
+                        : -1.0;
+                    push(pct >= 0.0 ? Fmt("%.0f%%", pct) : "--%", 0xF4F7FBu);
+                    push("   ", 0x9EB4C0u);
+                }
+                break;
+            default:
+                break;
+        }
     }
-    if (flags & TI_HUD_FLAG_ONE_PCT_LOW) {
-        push("1%L ", 0x9EB4C0u);
-        push(snap.one_pct_low > 0.0f ? Fmt("%.0f", snap.one_pct_low) : "--", 0xF4F7FBu);
-        push("  ", 0x9EB4C0u);
-    }
-    if (flags & TI_HUD_FLAG_FRAME_TIME) {
-        push("FT ", 0x9EB4C0u);
-        push(snap.frame_time_ms > 0.0f ? Fmt("%.1fms", snap.frame_time_ms) : "--ms", 0xF4F7FBu);
-        push("   ", 0x9EB4C0u);
-    }
-    if (flags & TI_HUD_FLAG_CPU) {
-        push("CPU ", 0x00D9FFu);
-        bool any = false;
-        if (flags & TI_HUD_FLAG_UTIL) {
-            push(ValidPos(snap.sys.cpu_usage_pct) ? Fmt("%.0f%%", snap.sys.cpu_usage_pct) : "--%", 0xF4F7FBu);
-            any = true;
-        }
-        if (flags & TI_HUD_FLAG_TEMP) {
-            if (any) push("/", 0x9EB4C0u);
-            const bool ok = snap.cpu_temp_c > 0.0f && std::isfinite(snap.cpu_temp_c);
-            push(ok ? Fmt("%.0f°C", snap.cpu_temp_c) : "--°C", ok ? TempColor(snap.cpu_temp_c) : 0xF4F7FBu);
-            any = true;
-        }
-        if ((flags & TI_HUD_FLAG_FREQ) && snap.cpu_clock_mhz > 0.0f) {
-            if (any) push("/", 0x9EB4C0u);
-            push(Fmt("%.2fGHz", snap.cpu_clock_mhz / 1000.0f), 0xF4F7FBu);
-            any = true;
-        }
-        if ((flags & TI_HUD_FLAG_POWER) && snap.cpu_power_w > 0.0f) {
-            if (any) push("/", 0x9EB4C0u);
-            push(Fmt("%.0fW", snap.cpu_power_w), 0xFFE066u);
-        }
-        push("   ", 0x9EB4C0u);
-    }
-    if (flags & TI_HUD_FLAG_GPU) {
-        push("GPU ", 0xB66CFFu);
-        bool any = false;
-        if (flags & TI_HUD_FLAG_UTIL) {
-            push(ValidPos(snap.gpu.util_pct) ? Fmt("%.0f%%", snap.gpu.util_pct) : "--%", 0xF4F7FBu);
-            any = true;
-        }
-        if (flags & TI_HUD_FLAG_TEMP) {
-            if (any) push("/", 0x9EB4C0u);
-            const bool ok = std::isfinite(snap.gpu.temp_c) && snap.gpu.temp_c > 0.0;
-            push(ok ? Fmt("%.0f°C", snap.gpu.temp_c) : "--°C", ok ? TempColor(snap.gpu.temp_c) : 0xF4F7FBu);
-            any = true;
-        }
-        if ((flags & TI_HUD_FLAG_POWER) && std::isfinite(snap.gpu.power_w) && snap.gpu.power_w >= 0.0) {
-            if (any) push("/", 0x9EB4C0u);
-            push(Fmt("%.0fW", snap.gpu.power_w), 0xFFE066u);
-            any = true;
-        }
-        if ((flags & TI_HUD_FLAG_VRAM) && std::isfinite(snap.gpu.vram_used_mib) && std::isfinite(snap.gpu.vram_total_mib) && snap.gpu.vram_total_mib > 0.0) {
-            if (any) push("/", 0x9EB4C0u);
-            push(Fmt("%.1fG", snap.gpu.vram_used_mib / 1024.0), 0xF4F7FBu);
-        }
-        push("   ", 0x9EB4C0u);
-    }
-    if (flags & TI_HUD_FLAG_MEM) {
-        push("RAM ", 0x7CFF6Bu);
-        const double pct = snap.sys.mem_total_bytes > 0
-            ? (static_cast<double>(snap.sys.mem_used_bytes) / static_cast<double>(snap.sys.mem_total_bytes)) * 100.0
-            : -1.0;
-        push(pct >= 0.0 ? Fmt("%.0f%%", pct) : "--%", 0xF4F7FBu);
+    if (!segs.empty() && segs.back().text == "   ") {
+        segs.pop_back();
     }
 
     std::string markup;
@@ -208,6 +243,48 @@ void DrawRoundedRect(cairo_t* cr, double x, double y, double w, double h, double
     cairo_arc(cr, x + r, y + h - r, r, kPi / 2.0, kPi);
     cairo_arc(cr, x + r, y + r, r, kPi, 3.0 * kPi / 2.0);
     cairo_close_path(cr);
+}
+
+void DrawCairoSparkline(cairo_t* cr, const ti_shm_snapshot_t& snap, double x, double y, double w, double h) {
+    DrawRoundedRect(cr, x, y, w, h, 3.0);
+    cairo_set_source_rgba(cr, 52.0 / 255.0, 70.0 / 255.0, 80.0 / 255.0, 0.85);
+    cairo_set_line_width(cr, 0.85);
+    cairo_stroke(cr);
+
+    const uint32_t count = std::min<uint32_t>(snap.frame_time_count, 60u);
+    double maxMs = 36.0;
+    for (uint32_t i = 0; i < count; ++i) {
+        if (std::isfinite(snap.frame_time_ring[i]) && snap.frame_time_ring[i] > maxMs) {
+            maxMs = std::min(100.0, static_cast<double>(snap.frame_time_ring[i]));
+        }
+    }
+    const double pad = 2.0;
+    const double plotW = std::max(2.0, w - pad * 2.0);
+    const double plotH = std::max(2.0, h - pad * 2.0);
+    auto mapY = [&](double ms) {
+        return y + h - pad - std::clamp(ms / maxMs, 0.0, 1.0) * plotH;
+    };
+    const double y60 = mapY(16.67);
+    cairo_move_to(cr, x + pad, y60);
+    cairo_line_to(cr, x + w - pad, y60);
+    cairo_set_source_rgba(cr, 52.0 / 255.0, 70.0 / 255.0, 80.0 / 255.0, 0.65);
+    cairo_set_line_width(cr, 0.65);
+    cairo_stroke(cr);
+
+    if (count < 2u) return;
+    const double stepX = plotW / static_cast<double>(count - 1u);
+    cairo_set_line_width(cr, 1.15);
+    for (uint32_t i = 1u; i < count; ++i) {
+        const double ft0 = std::isfinite(snap.frame_time_ring[i - 1u]) ? snap.frame_time_ring[i - 1u] : 0.0;
+        const double ft1 = std::isfinite(snap.frame_time_ring[i]) ? snap.frame_time_ring[i] : 0.0;
+        const double peak = std::max(ft0, ft1);
+        if (peak >= 34.0) cairo_set_source_rgba(cr, 1.0, 85.0 / 255.0, 85.0 / 255.0, 1.0);
+        else if (peak >= 22.0) cairo_set_source_rgba(cr, 1.0, 176.0 / 255.0, 32.0 / 255.0, 1.0);
+        else cairo_set_source_rgba(cr, 0.0, 217.0 / 255.0, 1.0, 1.0);
+        cairo_move_to(cr, x + pad + static_cast<double>(i - 1u) * stepX, mapY(ft0));
+        cairo_line_to(cr, x + pad + static_cast<double>(i) * stepX, mapY(ft1));
+        cairo_stroke(cr);
+    }
 }
 
 void ApplyRoundedWindowShape(Display* dpy, Window win, int w, int h, int radius) {
@@ -342,9 +419,12 @@ int main(int argc, char** argv) {
             pango_layout_set_spacing(pango, 3 * PANGO_SCALE);
             int tw = 0, th = 0;
             pango_layout_get_pixel_size(pango, &tw, &th);
+            const bool showSpark = hasData && ((snap.hud_flags != 0 ? snap.hud_flags : kDefaultFlags) & TI_HUD_FLAG_FRAMETIME_GRAPH) != 0u;
+            const int sparkExtraW = (showSpark && layout == TI_HUD_LAYOUT_HORIZONTAL) ? 98 : 0;
+            const int sparkExtraH = (showSpark && layout != TI_HUD_LAYOUT_HORIZONTAL) ? 24 : 0;
             const int padX = 14, padY = 8;
-            const int needW = std::max(180, tw + padX * 2);
-            const int needH = std::max(30, th + padY * 2);
+            const int needW = std::max(180, tw + padX * 2 + sparkExtraW);
+            const int needH = std::max(30, th + padY * 2 + sparkExtraH);
             const int targetX = (anchor == TI_HUD_ANCHOR_TOP_CENTER) ? (screenW - needW) / 2
                               : (anchor == TI_HUD_ANCHOR_TOP_RIGHT) ? (screenW - needW - 16)
                               : 16;
@@ -378,6 +458,13 @@ int main(int argc, char** argv) {
 
             cairo_move_to(cr, padX, padY);
             pango_cairo_show_layout(cr, pango);
+            if (showSpark) {
+                if (layout == TI_HUD_LAYOUT_HORIZONTAL) {
+                    DrawCairoSparkline(cr, snap, padX + tw + 10.0, (winH - 16.0) * 0.5, 88.0, 16.0);
+                } else {
+                    DrawCairoSparkline(cr, snap, padX, padY + th + 6.0, std::max(96.0, static_cast<double>(winW - padX * 2)), 18.0);
+                }
+            }
 
             pango_font_description_free(desc);
             g_object_unref(pango);

@@ -15,7 +15,7 @@ internal static class FanControlHost
         try
         {
             var backend = new CombinedFanControlBackend();
-            using var session = new FanControlSession(backend, id => new Guardian(id));
+            using var session = new FanControlSession(backend, id => new Guardian(id, backend.GetGuardianRestoreArgument(id)));
             FanControlSnapshot IncludeMotherboard(FanControlSnapshot snapshot) => OperatingSystem.IsLinux()
                 ? snapshot with
                 {
@@ -149,11 +149,23 @@ internal static class FanControlHost
         {
             if (OperatingSystem.IsWindows())
             {
-                return channelId.StartsWith("nvapi/", StringComparison.Ordinal);
+                return channelId.StartsWith("nvapi/", StringComparison.Ordinal) ||
+                       channelId.StartsWith("adlx/", StringComparison.Ordinal) ||
+                       channelId.StartsWith("adl2/", StringComparison.Ordinal) ||
+                       channelId.StartsWith("amd-adl/", StringComparison.Ordinal) ||
+                       channelId.StartsWith("igcl/", StringComparison.Ordinal) ||
+                       channelId.StartsWith("os-power/windows", StringComparison.Ordinal) ||
+                       channelId.StartsWith("oem/lenovo", StringComparison.Ordinal);
             }
 
             if (OperatingSystem.IsLinux())
             {
+                if (channelId.StartsWith("os-acpi/linux", StringComparison.Ordinal) ||
+                    channelId.StartsWith("oem/asus", StringComparison.Ordinal))
+                {
+                    return true;
+                }
+
                 var parts = channelId.Split('/');
                 return parts.Length == 3 &&
                     parts[0] == "linux-hwmon" &&
@@ -168,7 +180,7 @@ internal static class FanControlHost
             return false;
         }
 
-        public Guardian(string id)
+        public Guardian(string id, string? restoreArg = null)
         {
             var nativeName = OperatingSystem.IsWindows() ? "turing_fan_guard.exe" : "turing_fan_guard";
             var nativePath = Path.Combine(AppContext.BaseDirectory, nativeName);
@@ -184,6 +196,11 @@ internal static class FanControlHost
                 start.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 start.ArgumentList.Add("--channel");
                 start.ArgumentList.Add(id);
+                if (!string.IsNullOrWhiteSpace(restoreArg))
+                {
+                    start.ArgumentList.Add("--restore-arg");
+                    start.ArgumentList.Add(restoreArg);
+                }
             }
             else
             {

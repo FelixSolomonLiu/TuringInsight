@@ -723,6 +723,7 @@ public partial class MainViewModel
         UpdateNetworkTrendPoints();
         HistorySampleCountText = $"{_historySamples.Count} / {MaximumLiveLoadSamples} POINTS";
         HistorySpanText = FormatHistorySpan();
+        RecordThermalBenchmarkSample(snapshot);
         EvaluateAlerts(snapshot);
         NotifyReadingDisplayProperties();
     }

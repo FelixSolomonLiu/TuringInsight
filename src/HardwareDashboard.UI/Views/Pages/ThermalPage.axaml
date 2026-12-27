@@ -64,6 +64,25 @@
                         <Button Grid.Column="1" Content="{Binding Text[OpenEnvironmentCheck]}" Classes="profile" Command="{Binding OpenEnvironmentSettingsCommand}" VerticalAlignment="Center" />
                     </Grid>
                 </Border>
+
+                <!-- Before / After 3-Minute Thermal & Acoustic Benchmark Comparator -->
+                <Border x:Name="ThermalBenchmarkCard" Background="{DynamicResource PanelDeepBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" CornerRadius="8" Padding="13,11">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <StackPanel Spacing="3" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding Text[ThermalBenchTitle]}" FontSize="{StaticResource TypeLabelSize}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding ThermalBenchmarkStatusText}" Classes="mono muted" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <WrapPanel Grid.Column="1" VerticalAlignment="Center">
+                                <Button Content="{Binding StartBaselineBenchmarkButtonText}" Classes="profile" Classes.active="{Binding IsThermalBenchmarkRecordingBaseline}" Command="{Binding ToggleBaselineThermalBenchmarkCommand}" Margin="0,0,7,4" />
+                                <Button Content="{Binding StartAfterBenchmarkButtonText}" Classes="profile" Classes.active="{Binding IsThermalBenchmarkRecordingAfter}" IsEnabled="{Binding CanStartAfterThermalBenchmark}" Command="{Binding ToggleAfterThermalBenchmarkCommand}" Margin="0,0,7,4" />
+                                <Button Content="{Binding Text[ThermalBenchExport]}" Classes="profile" IsEnabled="{Binding CanExportThermalBenchmark}" Command="{Binding ExportThermalBenchmarkCommand}" Margin="0,0,7,4" />
+                                <Button Content="{Binding Text[ThermalBenchReset]}" Classes="profile" IsEnabled="{Binding CanResetThermalBenchmark}" Command="{Binding ResetThermalBenchmarkCommand}" Margin="0,0,0,4" />
+                            </WrapPanel>
+                        </Grid>
+                        <TextBlock Text="{Binding ThermalBenchmarkSummaryText}" IsVisible="{Binding HasThermalBenchmarkSummary}" Classes="mono" Foreground="{DynamicResource AccentBrush}" FontSize="{StaticResource TypeBodySize}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </Border>
 

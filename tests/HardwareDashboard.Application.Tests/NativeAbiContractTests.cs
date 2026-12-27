@@ -13,13 +13,14 @@ public sealed class NativeAbiContractTests
     {
         // Mirrors static_asserts in native/include/turing_abi.h byte-for-byte.
         Assert.Equal(104, Marshal.SizeOf<TiSystemSample>());
-        Assert.Equal(104, Marshal.SizeOf<TiProcessEntry>());
+        Assert.Equal(120, Marshal.SizeOf<TiProcessEntry>());
+        Assert.Equal(40, Marshal.SizeOf<TiBatteryInfo>());
         Assert.Equal(456, Marshal.SizeOf<TiSmbiosInfo>());
         Assert.Equal(144, Marshal.SizeOf<TiDimmInfo>());
         Assert.Equal(104, Marshal.SizeOf<TiDiskSmart>());
         Assert.Equal(200, Marshal.SizeOf<TiGpuSample>());
         Assert.Equal(32, Marshal.SizeOf<TiRingPoint>());
-        Assert.Equal(656, Marshal.SizeOf<TiShmSnapshot>());
+        Assert.Equal(984, Marshal.SizeOf<TiShmSnapshot>());
     }
 
     internal static bool EnsureNativeDllForTests()
@@ -56,11 +57,14 @@ public sealed class NativeAbiContractTests
             return;
         }
 
-        Assert.True(TuringNativeInterop.IsAvailable, "Expected turing_native.dll to load with matching ABI v2.");
+        Assert.True(TuringNativeInterop.IsAvailable, "Expected turing_native.dll to load with matching ABI v3.");
 
         Assert.True(TuringNativeInterop.TryReadSystem(out var sys));
         Assert.True(sys.MemTotalBytes > 0);
         Assert.True(sys.ProcessCount > 0);
+
+        Assert.True(TuringNativeInterop.TryReadBattery(out var battery));
+        Assert.True(battery.Present is 0u or 1u);
 
         var procs = TuringNativeInterop.TryReadTopProcesses(10);
         Assert.NotNull(procs);

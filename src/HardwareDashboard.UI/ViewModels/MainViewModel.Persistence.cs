@@ -297,6 +297,7 @@ public partial class MainViewModel
         var coreProviders = providers
             .Where(static provider =>
                 !string.Equals(provider.ProviderId, LibreHardwareMonitorLoopbackProvider.ProviderId, StringComparison.Ordinal) &&
+                !string.Equals(provider.ProviderId, LiquidctlExternalProvider.ProviderId, StringComparison.Ordinal) &&
                 !string.Equals(provider.ProviderId, RuntimeLibreHardwareMonitorProvider.ProviderId, StringComparison.Ordinal) &&
                 !string.Equals(provider.ProviderId, RuntimeLenovoLegionTelemetryProvider.ProviderId, StringComparison.Ordinal) &&
                 !string.Equals(provider.ProviderId, RuntimeStorageHealthTelemetryProvider.ProviderId, StringComparison.Ordinal))
@@ -314,6 +315,7 @@ public partial class MainViewModel
 
     private static bool IsOptionalSupplementalReading(string sensorId) =>
         sensorId.StartsWith(LibreHardwareMonitorLoopbackProvider.ProviderId + "/", StringComparison.Ordinal) ||
+        sensorId.StartsWith(LiquidctlExternalProvider.ProviderId + "/", StringComparison.Ordinal) ||
         sensorId.StartsWith(RuntimeLibreHardwareMonitorProvider.ProviderId + "/", StringComparison.Ordinal) ||
         sensorId.StartsWith(RuntimeLenovoLegionTelemetryProvider.ProviderId + "/", StringComparison.Ordinal) ||
         sensorId.StartsWith(RuntimeStorageHealthTelemetryProvider.ProviderId + "/", StringComparison.Ordinal);

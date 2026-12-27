@@ -77,7 +77,12 @@ public sealed record GameOverlayPreferences(
     bool ShowMemoryDataRate = true,
     string IncludedProcesses = "",
     string ExcludedProcesses = "",
-    bool ShowVram = false)
+    bool ShowVram = false,
+    bool ShowFrameTimeGraph = false,
+    bool ExcludeFromCapture = false,
+    bool ShowPresentMode = true,
+    string ModuleOrder = "Frame,Cpu,Gpu,Memory",
+    bool EnableRtssBridge = false)
 {
     public static GameOverlayPreferences Default { get; } = new();
 
@@ -112,7 +117,44 @@ public sealed record GameOverlayPreferences(
         ShowMemoryDataRate,
         NormalizeProcessList(IncludedProcesses),
         NormalizeProcessList(ExcludedProcesses),
-        ShowVram);
+        ShowVram,
+        ShowFrameTimeGraph,
+        ExcludeFromCapture,
+        ShowPresentMode,
+        NormalizeModuleOrder(ModuleOrder),
+        EnableRtssBridge);
+
+    public static string NormalizeModuleOrder(string? raw)
+    {
+        string[] canonical = ["Frame", "Cpu", "Gpu", "Memory"];
+        var ordered = new List<string>(4);
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            foreach (var token in raw.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var match = token.ToUpperInvariant() switch
+                {
+                    "FRAME" or "FPS" => "Frame",
+                    "CPU" => "Cpu",
+                    "GPU" => "Gpu",
+                    "MEMORY" or "RAM" => "Memory",
+                    _ => null,
+                };
+                if (match is not null && !ordered.Contains(match, StringComparer.Ordinal))
+                {
+                    ordered.Add(match);
+                }
+            }
+        }
+        foreach (var item in canonical)
+        {
+            if (!ordered.Contains(item, StringComparer.Ordinal))
+            {
+                ordered.Add(item);
+            }
+        }
+        return string.Join(",", ordered);
+    }
 
     /// <summary>Empty inclusion list means any foreground application that has
     /// confirmed real PresentMon frames; exclusions always win.</summary>
@@ -272,7 +314,8 @@ public sealed record DashboardUserPreferences(
             metricMotionProfile,
             (QuickOverview ?? QuickOverviewPreferences.Default).Normalize(),
             gameHudProfiles.Count == 0 ? null : gameHudProfiles,
-            PersistentHistoryRetentionDays is 7 or 14 ? PersistentHistoryRetentionDays : 30);
+            PersistentHistoryRetentionDays is 7 or 14 ? PersistentHistoryRetentionDays : 30,
+            UseLightweightDaemon);
     }
 
     /// <summary>

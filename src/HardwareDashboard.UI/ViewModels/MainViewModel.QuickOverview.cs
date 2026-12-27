@@ -82,6 +82,30 @@ public sealed partial class QuickOverviewMemoryProcessItemViewModel : Observable
         BarBrush = accentBrush;
         Icon = icon;
     }
+
+    public void UpdateFromDiskIo(
+        RankedDiskIoProcess ranked,
+        double barMaxBytesPerSecond,
+        IBrush accentBrush,
+        Bitmap? icon)
+    {
+        Rank = ranked.Rank;
+        DisplayName = ranked.DisplayName;
+        SizeText = ProcessDiskIoRankingService.FormatCompactRate(ranked.TotalBytesPerSecond);
+        PercentText = ranked.WriteBytesPerSecond >= ranked.ReadBytesPerSecond
+            ? $"↑{ProcessDiskIoRankingService.FormatCompactRate(ranked.WriteBytesPerSecond)}"
+            : $"↓{ProcessDiskIoRankingService.FormatCompactRate(ranked.ReadBytesPerSecond)}";
+        ExecutablePath = ranked.ExecutablePath;
+        PrimaryProcessId = ranked.PrimaryProcessId;
+        PercentValue = barMaxBytesPerSecond > 0d
+            ? Math.Clamp(ranked.TotalBytesPerSecond / barMaxBytesPerSecond * 92d, 4d, 92d)
+            : 4d;
+        DetailTooltip = string.IsNullOrWhiteSpace(ranked.ExecutablePath)
+            ? ranked.DetailSummary
+            : $"{ranked.DetailSummary}\n{ranked.ExecutablePath}";
+        BarBrush = accentBrush;
+        Icon = icon;
+    }
 }
 
 public partial class MainViewModel
@@ -107,8 +131,13 @@ public partial class MainViewModel
     private IBrush QuickOverviewDiskAccentBrush => ResolveQuickThemeBrush("SharedDiskBrush", "#FF8A34");
     private IBrush QuickOverviewNetworkAccentBrush => ResolveQuickThemeBrush("SharedNetworkBrush", "#5CA8FF");
     private readonly ProcessCpuRankingService _processCpuRankingService = new();
+    private readonly ProcessDiskIoRankingService _processDiskIoRankingService = new();
     private ObservableCollection<QuickOverviewMemoryProcessItemViewModel>? _quickOverviewCpuTopProcesses;
+    private ObservableCollection<QuickOverviewMemoryProcessItemViewModel>? _quickOverviewDiskTopProcesses;
     private int _cpuTopScanGate;
+    private int _diskTopScanGate;
+    private HardwareDashboard.Application.Native.TiBatteryInfo _latestBatteryInfo;
+    private long _lastBatteryPollUtcTicks;
     private int _ipv4RefreshGate;
     private long _lastIpv4RefreshUtcTicks;
     private string _cachedActiveIpv4Text = "--";
@@ -154,6 +183,9 @@ public partial class MainViewModel
     public ObservableCollection<QuickOverviewMemoryProcessItemViewModel> QuickOverviewCpuTopProcesses =>
         _quickOverviewCpuTopProcesses ??= [];
 
+    public ObservableCollection<QuickOverviewMemoryProcessItemViewModel> QuickOverviewDiskTopProcesses =>
+        _quickOverviewDiskTopProcesses ??= [];
+
     public bool IsQuickOverviewDetailMemory => QuickOverviewDetailMode is not ("Cpu" or "Gpu" or "Disk" or "Network");
     public bool IsQuickOverviewDetailCpu => QuickOverviewDetailMode == "Cpu";
     public bool IsQuickOverviewDetailGpu => QuickOverviewDetailMode == "Gpu";
@@ -174,7 +206,9 @@ public partial class MainViewModel
 
     public bool HasQuickOverviewCpuTopProcesses => QuickOverviewCpuTopProcesses.Count > 0;
     public bool HasNoQuickOverviewCpuTopProcesses => QuickOverviewCpuTopProcesses.Count == 0;
-    public bool HasQuickOverviewDetailRefresh => IsQuickOverviewDetailMemory || IsQuickOverviewDetailCpu;
+    public bool HasQuickOverviewDiskTopProcesses => QuickOverviewDiskTopProcesses.Count > 0;
+    public bool HasNoQuickOverviewDiskTopProcesses => QuickOverviewDiskTopProcesses.Count == 0;
+    public bool HasQuickOverviewDetailRefresh => IsQuickOverviewDetailMemory || IsQuickOverviewDetailCpu || IsQuickOverviewDetailDisk;
 
     public string QuickOverviewDetailTitleText => QuickOverviewDetailMode switch
     {
@@ -312,6 +346,43 @@ public partial class MainViewModel
         IsQuickOverviewEnergyDaily
             ? _quickOverviewEnergySnapshot.DailyWattHours
             : _quickOverviewEnergySnapshot.SessionWattHours);
+    public bool IsBatteryPresent =>
+        _latestBatteryInfo.Present == 1u &&
+        double.IsFinite(_latestBatteryInfo.ChargePct) &&
+        _latestBatteryInfo.ChargePct is >= 0d and <= 100d;
+
+    public string QuickOverviewBatteryBadgeText
+    {
+        get
+        {
+            if (!IsBatteryPresent)
+            {
+                return string.Empty;
+            }
+
+            var pct = $"{_latestBatteryInfo.ChargePct:0}%";
+            if (_latestBatteryInfo.Charging == 1u)
+            {
+                return double.IsFinite(_latestBatteryInfo.RateWatts) && _latestBatteryInfo.RateWatts > 0.2d
+                    ? $"⚡{pct} +{_latestBatteryInfo.RateWatts:0.#}W"
+                    : $"⚡{pct}";
+            }
+
+            if (_latestBatteryInfo.Charging == 0u && double.IsFinite(_latestBatteryInfo.RateWatts) && _latestBatteryInfo.RateWatts > 0.2d)
+            {
+                return $"{pct} -{_latestBatteryInfo.RateWatts:0.#}W";
+            }
+
+            return pct;
+        }
+    }
+
+    public bool TryGetLatestBatterySnapshot(out HardwareDashboard.Application.Native.TiBatteryInfo battery)
+    {
+        battery = _latestBatteryInfo;
+        return battery.Present == 1u;
+    }
+
     public string QuickOverviewPowerEnergyTooltipText
     {
         get
@@ -327,9 +398,32 @@ public partial class MainViewModel
             var scopeLabel = IsQuickOverviewEnergyDaily
                 ? Text.Get("QuickOverviewEnergyScopeDaily")
                 : Text.Get("QuickOverviewEnergyScopeSession");
-            return IsEnglishLanguage
+            var baseTip = IsEnglishLanguage
                 ? $"CPU Package: {cpu}\nGPU Board: {gpu}\nCore Total: {total} (excludes motherboard/RAM/SSD/PSU loss)\n{scopeLabel}: {QuickOverviewEnergyTracker.FormatEnergy(wh)} ({minutes} min)\nEst. cost @ ¥{QuickOverviewEnergyTracker.ReferenceYuanPerKwh:0.00}/kWh: ¥{cost:0.000}"
                 : $"CPU 封装功耗：{cpu}\nGPU 板卡功耗：{gpu}\n核心合计：{total}（不含主板/内存/硬盘/电源损耗）\n{scopeLabel}：{QuickOverviewEnergyTracker.FormatEnergy(wh)}（已统计 {minutes} 分钟）\n参考电费（按 ¥{QuickOverviewEnergyTracker.ReferenceYuanPerKwh:0.00}/kWh）：¥{cost:0.000}";
+
+            if (!IsBatteryPresent)
+            {
+                return baseTip;
+            }
+
+            var bat = _latestBatteryInfo;
+            var stateText = bat.Charging switch
+            {
+                1u => IsEnglishLanguage ? "Charging" : "充电中",
+                0u => IsEnglishLanguage ? "Discharging" : "电池供电",
+                _ => IsEnglishLanguage ? "AC Connected" : "已接通电源",
+            };
+            var rateText = double.IsFinite(bat.RateWatts) && bat.RateWatts > 0.1d ? $" · {bat.RateWatts:0.1} W" : string.Empty;
+            var remText = bat.RemainingMinutes > 0
+                ? (IsEnglishLanguage ? $" · {bat.RemainingMinutes / 60}h {bat.RemainingMinutes % 60}m left" : $" · 预计剩余 {bat.RemainingMinutes / 60}小时{bat.RemainingMinutes % 60}分")
+                : string.Empty;
+            var healthText = double.IsFinite(bat.HealthPct) && bat.HealthPct > 0d
+                ? (IsEnglishLanguage ? $"\nBattery Health: {bat.HealthPct:0.1}%" : $"\n电池健康度：{bat.HealthPct:0.1}%")
+                : string.Empty;
+            return baseTip + (IsEnglishLanguage
+                ? $"\nBattery: {bat.ChargePct:0}% ({stateText}{rateText}{remText}){healthText}"
+                : $"\n电池状态：{bat.ChargePct:0}%（{stateText}{rateText}{remText}）{healthText}");
         }
     }
     public string QuickOverviewMemoryTopBadgeText => $"Top {QuickOverviewMemoryTopProcessCount}";
@@ -769,6 +863,10 @@ public partial class MainViewModel
         {
             RefreshQuickOverviewMemoryTopProcesses();
         }
+        else if (IsQuickOverviewDetailDisk)
+        {
+            RefreshQuickOverviewDiskTopProcesses();
+        }
         else if (IsQuickOverviewDetailNetwork)
         {
             ScheduleActiveIpv4Refresh(force: false);
@@ -860,6 +958,85 @@ public partial class MainViewModel
         });
     }
 
+    public void RefreshQuickOverviewDiskTopProcesses()
+    {
+        if (!QuickOverviewShowMemoryTopProcesses || !QuickOverviewMemoryTopProcessesExpanded || !IsQuickOverviewDetailDisk)
+        {
+            return;
+        }
+
+        if (Interlocked.Exchange(ref _diskTopScanGate, 1) != 0)
+        {
+            return;
+        }
+
+        var count = QuickOverviewMemoryTopProcessCount;
+        var groupByName = QuickOverviewGroupMemoryTopProcessesByName;
+        var accentBrush = QuickOverviewDiskAccentBrush;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var hadBaseline = _processDiskIoRankingService.HasBaseline;
+                var ranked = _processDiskIoRankingService.CaptureTop(count, groupByName);
+                if (ranked.Count == 0 && !hadBaseline)
+                {
+                    await Task.Delay(350).ConfigureAwait(false);
+                    ranked = _processDiskIoRankingService.CaptureTop(count, groupByName);
+                }
+
+                var icons = new Avalonia.Media.Imaging.Bitmap?[ranked.Count];
+                for (var i = 0; i < ranked.Count; i++)
+                {
+                    icons[i] = ProcessIconCacheService.GetIcon(ranked[i].ExecutablePath);
+                }
+
+                void Apply()
+                {
+                    var items = QuickOverviewDiskTopProcesses;
+                    var maxRate = ranked.Count > 0 ? Math.Max(4096d, ranked[0].TotalBytesPerSecond) : 4096d;
+                    for (var i = 0; i < ranked.Count; i++)
+                    {
+                        if (i < items.Count)
+                        {
+                            items[i].UpdateFromDiskIo(ranked[i], maxRate, accentBrush, icons[i]);
+                        }
+                        else
+                        {
+                            var vm = new QuickOverviewMemoryProcessItemViewModel();
+                            vm.UpdateFromDiskIo(ranked[i], maxRate, accentBrush, icons[i]);
+                            items.Add(vm);
+                        }
+                    }
+
+                    while (items.Count > ranked.Count)
+                    {
+                        items.RemoveAt(items.Count - 1);
+                    }
+
+                    OnPropertyChanged(nameof(HasQuickOverviewDiskTopProcesses));
+                    OnPropertyChanged(nameof(HasNoQuickOverviewDiskTopProcesses));
+                    OnPropertyChanged(nameof(QuickOverviewDetailSummaryText));
+                }
+
+                if (Avalonia.Application.Current?.ApplicationLifetime is not Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime ||
+                    Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
+                {
+                    Apply();
+                }
+                else
+                {
+                    Avalonia.Threading.Dispatcher.UIThread.Post(Apply);
+                }
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _diskTopScanGate, 0);
+            }
+        });
+    }
+
     private static string ResolveActiveIpv4Address()
     {
         try
@@ -902,6 +1079,23 @@ public partial class MainViewModel
     private void RecordQuickOverviewEnergySample(DateTimeOffset capturedAt, double? cpuWatts, double? gpuWatts)
     {
         _quickOverviewEnergySnapshot = _quickOverviewEnergyTracker.RecordSample(capturedAt, cpuWatts, gpuWatts);
+        if (capturedAt.UtcTicks - _lastBatteryPollUtcTicks >= TimeSpan.TicksPerSecond * 2)
+        {
+            _lastBatteryPollUtcTicks = capturedAt.UtcTicks;
+            if (HardwareDashboard.Application.Native.TuringNativeInterop.TryReadBattery(out var bat))
+            {
+                var prevPresent = _latestBatteryInfo.Present;
+                _latestBatteryInfo = bat;
+                if (prevPresent != bat.Present)
+                {
+                    OnPropertyChanged(nameof(IsBatteryPresent));
+                }
+                if (bat.Present == 1u)
+                {
+                    OnPropertyChanged(nameof(QuickOverviewBatteryBadgeText));
+                }
+            }
+        }
         NotifyQuickOverviewPowerEnergy();
     }
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(TuringInsightNative VERSION 2.0.0 LANGUAGES CXX)
+project(TuringInsightNative VERSION 3.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8,7 +8,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 if(MSVC)
     add_compile_options(/W4 /WX /O2 /EHsc /utf-8 /permissive- /Zc:__cplusplus /external:anglebrackets /external:W0)
     add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
-    # Statically link CRT only if desired; dynamic keeps binary tiny and consistent on Win10/11.
 else()
     add_compile_options(-O3 -Wall -Wextra -Werror -fvisibility=hidden)
 endif()
@@ -42,7 +41,6 @@ endif()
 add_library(turing_native SHARED ${NATIVE_COMMON_SOURCES} ${NATIVE_PLATFORM_SOURCES})
 target_compile_definitions(turing_native PRIVATE TURING_NATIVE_EXPORTS)
 if(WIN32)
-    # Stage vendor headers as SYSTEM includes so /W4 /WX applies strictly to our code.
     target_include_directories(turing_native SYSTEM PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/igcl
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/adlx
@@ -60,20 +58,22 @@ endif()
 # 2. Standalone tiny native fan watchdog (turing_fan_guard.exe / turing_fan_guard)
 add_executable(turing_fan_guard fan_guard/main_fan_guard.cpp)
 if(WIN32)
-    # Only kernel32/user32 needed (nvapi64.dll loaded dynamically with LOAD_LIBRARY_SEARCH_SYSTEM32).
+    target_link_libraries(turing_fan_guard PRIVATE powrprof)
 else()
     target_link_libraries(turing_fan_guard PRIVATE pthread dl)
 endif()
 
-# 3. Standalone ultra-lightweight native game HUD (turing_hud.exe / turing_hud)
+# 3. Standalone ultra-lightweight native game HUD & background daemon
 if(WIN32)
     add_executable(turing_hud WIN32 hud/win_d2d_hud.cpp src/shm_ring.cpp)
     target_link_libraries(turing_hud PRIVATE d2d1 dwrite dwmapi user32 gdi32)
 
-    # 3b. Standalone ultra-lightweight pure C++20 Win32 tray & telemetry daemon (< 5 MB RAM)
     add_executable(turing_daemon WIN32 daemon/win_tray_daemon.cpp)
     target_link_libraries(turing_daemon PRIVATE shell32 user32)
 else()
+    add_executable(turing_daemon daemon/linux_daemon.cpp)
+    target_link_libraries(turing_daemon PRIVATE pthread dl)
+
     find_package(X11)
     if(X11_FOUND AND X11_Xshape_FOUND)
         add_executable(turing_hud hud/linux_x11_hud.cpp src/shm_ring.cpp)

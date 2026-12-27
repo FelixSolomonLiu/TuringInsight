@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "turing_abi.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -18,6 +19,8 @@
 #include <igcl_api.h>
 #include <ADLX.h>
 #include <IPerformanceMonitoring.h>
+#include <IGPUTuning.h>
+#include <IGPUManualFanTuning.h>
 
 namespace {
 
@@ -86,6 +89,9 @@ bool ReadAmdGpusAdlx(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out_c
     adlx::IADLXPerformanceMonitoringServices* perf = nullptr;
     (void)g_adlxSys->GetPerformanceMonitoringServices(&perf);
 
+    adlx::IADLXGPUTuningServices* tuning = nullptr;
+    (void)g_adlxSys->GetGPUTuningServices(&tuning);
+
     const adlx_uint n = gpuList->Size();
     int32_t added = 0;
     for (adlx_uint i = 0; i < n && *out_count < capacity; ++i) {
@@ -117,6 +123,13 @@ bool ReadAmdGpusAdlx(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out_c
             g.vram_total_mib = static_cast<double>(totalVramMb);
         }
 
+        if (tuning) {
+            adlx_bool fanSupported = false;
+            if (ADLX_SUCCEEDED(tuning->IsSupportedManualFanTuning(gpu, &fanSupported)) && fanSupported) {
+                g.has_fan_control = 1u;
+            }
+        }
+
         if (perf) {
             adlx::IADLXGPUMetrics* metrics = nullptr;
             if (ADLX_SUCCEEDED(perf->GetCurrentGPUMetrics(gpu, &metrics)) && metrics) {
@@ -144,9 +157,99 @@ bool ReadAmdGpusAdlx(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out_c
         gpu->Release();
     }
 
+    if (tuning) tuning->Release();
     if (perf) perf->Release();
     gpuList->Release();
     return added > 0;
+}
+
+int32_t ControlAdlxFan(uint32_t unique_id, bool restoreAuto, uint32_t duty_pct) {
+    EnsureAdlx();
+    if (!g_adlxReady || !g_adlxSys) return TI_ERR_UNAVAILABLE;
+
+    adlx::IADLXGPUList* gpuList = nullptr;
+    if (ADLX_FAILED(g_adlxSys->GetGPUs(&gpuList)) || !gpuList) return TI_ERR_UNAVAILABLE;
+
+    adlx::IADLXGPUTuningServices* tuning = nullptr;
+    if (ADLX_FAILED(g_adlxSys->GetGPUTuningServices(&tuning)) || !tuning) {
+        gpuList->Release();
+        return TI_ERR_UNAVAILABLE;
+    }
+
+    int32_t result = TI_ERR_UNAVAILABLE;
+    const adlx_uint n = gpuList->Size();
+    for (adlx_uint i = 0; i < n; ++i) {
+        adlx::IADLXGPU* gpu = nullptr;
+        if (ADLX_FAILED(gpuList->At(i, &gpu)) || !gpu) continue;
+        adlx_int uid = -1;
+        (void)gpu->UniqueId(&uid);
+        if (uid < 0 || static_cast<uint32_t>(uid) != unique_id) {
+            gpu->Release();
+            continue;
+        }
+
+        if (restoreAuto) {
+            result = ADLX_SUCCEEDED(tuning->ResetToFactory(gpu)) ? TI_OK : TI_ERR_ACCESS;
+            gpu->Release();
+            break;
+        }
+
+        adlx_bool supported = false;
+        if (ADLX_FAILED(tuning->IsSupportedManualFanTuning(gpu, &supported)) || !supported) {
+            result = TI_ERR_UNSUPPORTED;
+            gpu->Release();
+            break;
+        }
+
+        adlx::IADLXInterface* ifc = nullptr;
+        if (ADLX_SUCCEEDED(tuning->GetManualFanTuning(gpu, &ifc)) && ifc) {
+            adlx::IADLXManualFanTuning* fan = nullptr;
+            if (ADLX_SUCCEEDED(ifc->QueryInterface(adlx::IADLXManualFanTuning::IID(), reinterpret_cast<void**>(&fan))) && fan) {
+                adlx_bool zeroRpmSupported = false;
+                if (ADLX_SUCCEEDED(fan->IsSupportedZeroRPM(&zeroRpmSupported)) && zeroRpmSupported) {
+                    (void)fan->SetZeroRPMState(false);
+                }
+
+                ADLX_IntRange speedRange{}, tempRange{};
+                (void)fan->GetFanTuningRanges(&speedRange, &tempRange);
+                adlx_int clampedDuty = static_cast<adlx_int>(duty_pct);
+                if (speedRange.maxValue > speedRange.minValue) {
+                    clampedDuty = std::clamp(clampedDuty, std::max<adlx_int>(40, speedRange.minValue), speedRange.maxValue);
+                }
+
+                adlx::IADLXManualFanTuningStateList* states = nullptr;
+                if (ADLX_SUCCEEDED(fan->GetFanTuningStates(&states)) && states) {
+                    const adlx_uint count = states->Size();
+                    for (adlx_uint s = 0; s < count; ++s) {
+                        adlx::IADLXManualFanTuningState* st = nullptr;
+                        if (ADLX_SUCCEEDED(states->At(s, &st)) && st) {
+                            adlx_int tempC = 0;
+                            (void)st->GetTemperature(&tempC);
+                            // Enforce 80C -> 100% safety ceiling on hardware curve table
+                            const adlx_int target = (tempC >= 80) ? std::max<adlx_int>(clampedDuty, std::min<adlx_int>(100, speedRange.maxValue > 0 ? speedRange.maxValue : 100)) : clampedDuty;
+                            (void)st->SetFanSpeed(target);
+                            st->Release();
+                        }
+                    }
+                    ADLX_RESULT setRc = fan->SetFanTuningStates(states);
+                    if (setRc == ADLX_RESET_NEEDED) {
+                        (void)tuning->ResetToFactory(gpu);
+                        setRc = fan->SetFanTuningStates(states);
+                    }
+                    result = ADLX_SUCCEEDED(setRc) ? TI_OK : TI_ERR_ACCESS;
+                    states->Release();
+                }
+                fan->Release();
+            }
+            ifc->Release();
+        }
+        gpu->Release();
+        break;
+    }
+
+    tuning->Release();
+    gpuList->Release();
+    return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -159,6 +262,7 @@ using Adl2GetCountFn = int(__cdecl*)(void* context, int* count);
 using Adl2GetAdaptersFn = int(__cdecl*)(void* context, void* info, int inputSize);
 using Adl2GetTempFn = int(__cdecl*)(void* context, int adapterIndex, int tempType, int* millidegrees);
 using Adl2GetFanFn = int(__cdecl*)(void* context, int adapterIndex, void* control);
+using Adl2SetFanFn = int(__cdecl*)(void* context, int adapterIndex, void* control);
 using Adl2QueryPmLogFn = int(__cdecl*)(void* context, int adapterIndex, void* pmLogDataOutput);
 
 struct AdlAdapterInfo {
@@ -223,6 +327,7 @@ Adl2GetCountFn g_adlGetCount = nullptr;
 Adl2GetAdaptersFn g_adlGetAdapters = nullptr;
 Adl2GetTempFn g_adlGetTemp = nullptr;
 Adl2GetFanFn g_adlGetFan = nullptr;
+Adl2SetFanFn g_adlSetFan = nullptr;
 Adl2QueryPmLogFn g_adlQueryPmLog = nullptr;
 
 void EnsureAdl() {
@@ -236,6 +341,7 @@ void EnsureAdl() {
     g_adlGetAdapters = reinterpret_cast<Adl2GetAdaptersFn>(GetProcAddress(g_adl, "ADL2_Adapter_AdapterInfo_Get"));
     g_adlGetTemp = reinterpret_cast<Adl2GetTempFn>(GetProcAddress(g_adl, "ADL2_OverdriveN_Temperature_Get"));
     g_adlGetFan = reinterpret_cast<Adl2GetFanFn>(GetProcAddress(g_adl, "ADL2_OverdriveN_FanControl_Get"));
+    g_adlSetFan = reinterpret_cast<Adl2SetFanFn>(GetProcAddress(g_adl, "ADL2_OverdriveN_FanControl_Set"));
     g_adlQueryPmLog = reinterpret_cast<Adl2QueryPmLogFn>(GetProcAddress(g_adl, "ADL2_New_QueryPMLogData_Get"));
     if (create && g_adlGetCount && g_adlGetAdapters && create(&AdlAlloc, 1, &g_adlCtx) == 0 && g_adlCtx) {
         g_adlReady = true;
@@ -309,6 +415,35 @@ void ReadAmdGpusAdl2(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out_c
     }
 }
 
+int32_t ControlAdl2Fan(uint32_t bus_number, bool restoreAuto, uint32_t duty_pct) {
+    EnsureAdl();
+    if (!g_adlReady || !g_adlCtx || !g_adlGetFan || !g_adlSetFan) return TI_ERR_UNAVAILABLE;
+
+    int count = 0;
+    if (g_adlGetCount(g_adlCtx, &count) != 0 || count <= 0) return TI_ERR_UNAVAILABLE;
+    std::vector<AdlAdapterInfo> infos(static_cast<size_t>(count));
+    if (g_adlGetAdapters(g_adlCtx, infos.data(), static_cast<int>(infos.size() * sizeof(AdlAdapterInfo))) != 0) {
+        return TI_ERR_UNAVAILABLE;
+    }
+    for (int i = 0; i < count; ++i) {
+        const auto& info = infos[static_cast<size_t>(i)];
+        if ((info.vendorId != 1002 && info.vendorId != 0x1002) || static_cast<uint32_t>(info.busNumber) != bus_number) continue;
+        AdlOdNFanControl fan{};
+        if (g_adlGetFan(g_adlCtx, info.adapterIndex, &fan) != 0) continue;
+        if (restoreAuto) {
+            fan.mode = 0;
+            fan.fanControlMode = 0;
+        } else {
+            fan.mode = 1;
+            fan.fanControlMode = 1;
+            fan.currentFanSpeedMode = 1;
+            fan.targetFanSpeed = static_cast<int>(std::clamp<uint32_t>(duty_pct, 40u, 100u));
+        }
+        return g_adlSetFan(g_adlCtx, info.adapterIndex, &fan) == 0 ? TI_OK : TI_ERR_ACCESS;
+    }
+    return TI_ERR_UNAVAILABLE;
+}
+
 // ---------------------------------------------------------------------------
 // 3. Intel Arc IGCL (ControlLib.dll, official igcl_api.h)
 // ---------------------------------------------------------------------------
@@ -317,6 +452,11 @@ using CtlCloseFn = ctl_result_t(CTL_APICALL*)(ctl_api_handle_t);
 using CtlEnumDevicesFn = ctl_result_t(CTL_APICALL*)(ctl_api_handle_t, uint32_t*, ctl_device_adapter_handle_t*);
 using CtlGetDevicePropsFn = ctl_result_t(CTL_APICALL*)(ctl_device_adapter_handle_t, ctl_device_adapter_properties_t*);
 using CtlPowerTelemetryGetFn = ctl_result_t(CTL_APICALL*)(ctl_device_adapter_handle_t, ctl_power_telemetry_t*);
+using CtlEnumFansFn = ctl_result_t(CTL_APICALL*)(ctl_device_adapter_handle_t, uint32_t*, ctl_fan_handle_t*);
+using CtlFanGetPropsFn = ctl_result_t(CTL_APICALL*)(ctl_fan_handle_t, ctl_fan_properties_t*);
+using CtlFanGetStateFn = ctl_result_t(CTL_APICALL*)(ctl_fan_handle_t, ctl_fan_speed_units_t, int32_t*);
+using CtlFanSetFixedFn = ctl_result_t(CTL_APICALL*)(ctl_fan_handle_t, const ctl_fan_speed_t*);
+using CtlFanSetDefaultFn = ctl_result_t(CTL_APICALL*)(ctl_fan_handle_t);
 
 struct IgclEnergyState {
     double lastTimeSec = 0.0;
@@ -332,6 +472,11 @@ bool g_igclReady = false;
 CtlEnumDevicesFn g_ctlEnumDevices = nullptr;
 CtlGetDevicePropsFn g_ctlGetDeviceProps = nullptr;
 CtlPowerTelemetryGetFn g_ctlPowerTelemetryGet = nullptr;
+CtlEnumFansFn g_ctlEnumFans = nullptr;
+CtlFanGetPropsFn g_ctlFanGetProps = nullptr;
+CtlFanGetStateFn g_ctlFanGetState = nullptr;
+CtlFanSetFixedFn g_ctlFanSetFixed = nullptr;
+CtlFanSetDefaultFn g_ctlFanSetDefault = nullptr;
 std::unordered_map<uint64_t, IgclEnergyState> g_igclStates;
 
 double ReadIgclItem(const ctl_oc_telemetry_item_t& item, bool* outValid = nullptr) {
@@ -368,6 +513,11 @@ void EnsureIgcl() {
     g_ctlEnumDevices = reinterpret_cast<CtlEnumDevicesFn>(GetProcAddress(g_igclDll, "ctlEnumerateDevices"));
     g_ctlGetDeviceProps = reinterpret_cast<CtlGetDevicePropsFn>(GetProcAddress(g_igclDll, "ctlGetDeviceProperties"));
     g_ctlPowerTelemetryGet = reinterpret_cast<CtlPowerTelemetryGetFn>(GetProcAddress(g_igclDll, "ctlPowerTelemetryGet"));
+    g_ctlEnumFans = reinterpret_cast<CtlEnumFansFn>(GetProcAddress(g_igclDll, "ctlEnumFans"));
+    g_ctlFanGetProps = reinterpret_cast<CtlFanGetPropsFn>(GetProcAddress(g_igclDll, "ctlFanGetProperties"));
+    g_ctlFanGetState = reinterpret_cast<CtlFanGetStateFn>(GetProcAddress(g_igclDll, "ctlFanGetState"));
+    g_ctlFanSetFixed = reinterpret_cast<CtlFanSetFixedFn>(GetProcAddress(g_igclDll, "ctlFanSetFixedSpeedMode"));
+    g_ctlFanSetDefault = reinterpret_cast<CtlFanSetDefaultFn>(GetProcAddress(g_igclDll, "ctlFanSetDefaultMode"));
     if (!initFn || !g_ctlEnumDevices || !g_ctlGetDeviceProps || !g_ctlPowerTelemetryGet) {
         FreeLibrary(g_igclDll);
         g_igclDll = nullptr;
@@ -419,6 +569,33 @@ void ReadIntelGpusIgcl(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out
         g.bus_number = props.adapter_bdf.bus;
         std::strncpy(g.name, props.name, sizeof(g.name) - 1);
 
+        if (g_ctlEnumFans && g_ctlFanGetProps) {
+            uint32_t fanCount = 0;
+            if (g_ctlEnumFans(devices[i], &fanCount, nullptr) == CTL_RESULT_SUCCESS && fanCount > 0) {
+                std::vector<ctl_fan_handle_t> fans(fanCount, nullptr);
+                if (g_ctlEnumFans(devices[i], &fanCount, fans.data()) == CTL_RESULT_SUCCESS) {
+                    for (uint32_t f = 0; f < fanCount; ++f) {
+                        if (!fans[f]) continue;
+                        ctl_fan_properties_t fp{};
+                        fp.Size = sizeof(fp);
+                        fp.Version = 0;
+                        if (g_ctlFanGetProps(fans[f], &fp) == CTL_RESULT_SUCCESS && fp.canControl) {
+                            g.has_fan_control = 1u;
+                        }
+                        if (g_ctlFanGetState) {
+                            int32_t rpm = -1, pct = -1;
+                            if (std::isnan(g.fan_rpm) && g_ctlFanGetState(fans[f], CTL_FAN_SPEED_UNITS_RPM, &rpm) == CTL_RESULT_SUCCESS && rpm >= 0) {
+                                g.fan_rpm = static_cast<double>(rpm);
+                            }
+                            if (std::isnan(g.fan_duty_pct) && g_ctlFanGetState(fans[f], CTL_FAN_SPEED_UNITS_PERCENT, &pct) == CTL_RESULT_SUCCESS && pct >= 0) {
+                                g.fan_duty_pct = static_cast<double>(pct);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         ctl_power_telemetry_t tm{};
         tm.Size = sizeof(tm);
         tm.Version = 0;
@@ -445,7 +622,6 @@ void ReadIntelGpusIgcl(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out
                 else if (tm.fanSpeed[f].units == CTL_UNITS_PERCENT && std::isnan(g.fan_duty_pct)) g.fan_duty_pct = fv;
             }
 
-            // Compute instantaneous power (W) and global activity (%) from monotonic IGCL counters.
             bool tsOk = false;
             const double nowSec = ReadIgclItem(tm.timeStamp, &tsOk);
             bool eOk = false;
@@ -482,6 +658,49 @@ void ReadIntelGpusIgcl(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out
     }
 }
 
+int32_t ControlIntelIgclFan(uint32_t bus_number, uint32_t fan_index, bool restoreAuto, uint32_t duty_pct) {
+    EnsureIgcl();
+    if (!g_igclReady || !g_igclHandle || !g_ctlEnumFans) return TI_ERR_UNAVAILABLE;
+    if (restoreAuto ? !g_ctlFanSetDefault : !g_ctlFanSetFixed) return TI_ERR_UNSUPPORTED;
+
+    uint32_t devCount = 0;
+    if (g_ctlEnumDevices(g_igclHandle, &devCount, nullptr) != CTL_RESULT_SUCCESS || devCount == 0) return TI_ERR_UNAVAILABLE;
+    std::vector<ctl_device_adapter_handle_t> devices(devCount, nullptr);
+    if (g_ctlEnumDevices(g_igclHandle, &devCount, devices.data()) != CTL_RESULT_SUCCESS) return TI_ERR_UNAVAILABLE;
+
+    for (uint32_t i = 0; i < devCount; ++i) {
+        if (!devices[i]) continue;
+        ctl_device_adapter_properties_t props{};
+        props.Size = sizeof(props);
+        props.Version = 2;
+        if (g_ctlGetDeviceProps(devices[i], &props) != CTL_RESULT_SUCCESS) continue;
+        if (props.pci_vendor_id != 0x8086u || props.adapter_bdf.bus != bus_number) continue;
+
+        uint32_t fanCount = 0;
+        if (g_ctlEnumFans(devices[i], &fanCount, nullptr) != CTL_RESULT_SUCCESS || fan_index >= fanCount) {
+            return TI_ERR_UNAVAILABLE;
+        }
+        std::vector<ctl_fan_handle_t> fans(fanCount, nullptr);
+        if (g_ctlEnumFans(devices[i], &fanCount, fans.data()) != CTL_RESULT_SUCCESS || !fans[fan_index]) {
+            return TI_ERR_UNAVAILABLE;
+        }
+
+        if (restoreAuto) {
+            const ctl_result_t rc = g_ctlFanSetDefault(fans[fan_index]);
+            return rc == CTL_RESULT_SUCCESS ? TI_OK : TI_ERR_ACCESS;
+        }
+
+        ctl_fan_speed_t spd{};
+        spd.Size = sizeof(spd);
+        spd.Version = 0;
+        spd.speed = static_cast<int32_t>(std::clamp<uint32_t>(duty_pct, 40u, 100u));
+        spd.units = CTL_FAN_SPEED_UNITS_PERCENT;
+        const ctl_result_t rc = g_ctlFanSetFixed(fans[fan_index], &spd);
+        return rc == CTL_RESULT_SUCCESS ? TI_OK : TI_ERR_ACCESS;
+    }
+    return TI_ERR_UNAVAILABLE;
+}
+
 } // namespace
 
 namespace ti_internal {
@@ -500,6 +719,32 @@ int32_t ReadGpus(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out_count
     }
     ReadIntelGpusIgcl(out_gpus, capacity, out_count);
     return *out_count > 0 ? TI_OK : TI_ERR_UNAVAILABLE;
+}
+
+int32_t SetAmdFanDuty(uint32_t unique_id, uint32_t duty_pct) {
+    if (duty_pct < 40 || duty_pct > 100) return TI_ERR_INVALID_ARG;
+    std::lock_guard<std::mutex> lock(g_vendorMutex);
+    const int32_t rc = ControlAdlxFan(unique_id, false, duty_pct);
+    if (rc == TI_OK) return TI_OK;
+    return ControlAdl2Fan(unique_id, false, duty_pct);
+}
+
+int32_t SetAmdFanAuto(uint32_t unique_id) {
+    std::lock_guard<std::mutex> lock(g_vendorMutex);
+    const int32_t rc = ControlAdlxFan(unique_id, true, 0);
+    if (rc == TI_OK) return TI_OK;
+    return ControlAdl2Fan(unique_id, true, 0);
+}
+
+int32_t SetIntelFanDuty(uint32_t bus_number, uint32_t fan_index, uint32_t duty_pct) {
+    if (duty_pct < 40 || duty_pct > 100) return TI_ERR_INVALID_ARG;
+    std::lock_guard<std::mutex> lock(g_vendorMutex);
+    return ControlIntelIgclFan(bus_number, fan_index, false, duty_pct);
+}
+
+int32_t SetIntelFanAuto(uint32_t bus_number, uint32_t fan_index) {
+    std::lock_guard<std::mutex> lock(g_vendorMutex);
+    return ControlIntelIgclFan(bus_number, fan_index, true, 0);
 }
 
 } // namespace ti_internal

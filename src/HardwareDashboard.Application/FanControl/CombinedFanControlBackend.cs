@@ -21,12 +21,17 @@ public sealed class CombinedFanControlBackend : IFanControlBackend
         if (OperatingSystem.IsLinux())
         {
             TryAdd("Linux hwmon", () => new Linux.LinuxHwmonFanControlBackend());
+            foreach (var adapter in OemThermalAdapterCatalog.CreateMatching(_machine))
+            {
+                _backends.Add(adapter);
+            }
             TryAdd("ACPI platform_profile", () => new SystemThermalProfileBackend());
             return;
         }
 
         TryAdd("NVAPI", () => new NvidiaFanControlBackend());
-        TryAdd("AMD ADL2", () => new AmdAdlFanControlBackend());
+        TryAdd("AMD ADLX/ADL2", () => new AmdAdlFanControlBackend());
+        TryAdd("Intel IGCL", () => new IntelIgclFanControlBackend());
         TryAdd("Motherboard SuperIO", () => new MotherboardFanControlBackend());
 
         foreach (var adapter in OemThermalAdapterCatalog.CreateMatching(_machine))
@@ -67,6 +72,8 @@ public sealed class CombinedFanControlBackend : IFanControlBackend
     public void SetDuty(string id, double duty) => Route(id).SetDuty(id, duty);
     public void SetThermalMode(string id, string mode) => Route(id).SetThermalMode(id, mode);
     public void Restore(string id) => Route(id).Restore(id);
+    public string? GetGuardianRestoreArgument(string id) =>
+        _routes.TryGetValue(id, out var backend) ? backend.GetGuardianRestoreArgument(id) : null;
 
     private IFanControlBackend Route(string id) =>
         _routes.TryGetValue(id, out var backend) ? backend : throw new IOException("控制通道不可用。");

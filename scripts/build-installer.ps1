@@ -44,7 +44,7 @@ foreach ($target in @($setupExe, $checksumFile)) {
 
 if (-not (Test-Path -LiteralPath $payload -PathType Container)) {
     Write-Output "Portable payload is missing; building $portableName first."
-    & (Join-Path $PSScriptRoot 'build-portable.ps1') -ReleaseVersion $ReleaseVersion -Revision $Revision
+    & (Join-Path $PSScriptRoot 'build-portable.ps1') -ReleaseVersion $ReleaseVersion -Revision $Revision -SigningCertificateThumbprint $SigningCertificateThumbprint -RequireSignature:$RequireSignature
     if ($LASTEXITCODE -ne 0) {
         throw "Portable build failed with exit code $LASTEXITCODE."
     }

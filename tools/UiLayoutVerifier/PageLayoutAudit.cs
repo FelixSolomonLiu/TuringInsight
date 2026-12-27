@@ -381,6 +381,11 @@ internal static class PageLayoutAudit
             ["AlertHysteresisLabelText"] = english ? "Hysteresis (°C)" : "恢复回差 (°C)",
             ["AboutVersionSummaryText"] = english ? "TuringInsight 1.3.3+r171 · Local data 14.2 MB (%LOCALAPPDATA%\\TuringInsight)" : "图灵洞见 1.3.3+r171 · 本地历史与配置 14.2 MB（%LOCALAPPDATA%\\TuringInsight）",
             ["SelectedGameHudLayoutDescriptionText"] = english ? "Single-row top telemetry bar with dynamic width for ultrawide and 16:9 displays." : "顶部单行紧凑遥测条，自动按勾选项动态适配宽度。",
+            ["GameHudModuleOrderDisplayText"] = english ? "FPS → CPU → GPU → RAM" : "帧率 → CPU → GPU → 内存",
+            ["StartBaselineBenchmarkButtonText"] = catalogue.Get("ThermalBenchStartBaseline"),
+            ["StartAfterBenchmarkButtonText"] = catalogue.Get("ThermalBenchStartAfter"),
+            ["ThermalBenchmarkStatusText"] = catalogue.Get("ThermalBenchIdleHint"),
+            ["ThermalBenchmarkSummaryText"] = english ? "Result: CPU avg -4.2°C · GPU avg -2.8°C · Fan +180 RPM" : "实测结论：CPU 均温 -4.2°C · GPU 均温 -2.8°C · 风扇 +180 RPM",
         };
         string Resolve(string? binding)
         {
@@ -461,6 +466,7 @@ internal static class PageLayoutAudit
                 sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasDiagnosticReportDetail}" ||
                 sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasComparisonCaptureStatus}" ||
                 sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasHistoryMaintenanceStatus}" ||
+                sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasThermalBenchmarkSummary}" ||
                 sourceTexts[index].Attribute("IsVisible")?.Value == "{Binding HasAlertRuleStatusSummary}")
             {
                 texts[index].IsVisible = false;
