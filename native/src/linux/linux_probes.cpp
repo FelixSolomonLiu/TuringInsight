@@ -595,11 +595,17 @@ int32_t ReadGpus(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out_count
     return count > 0 ? TI_OK : TI_ERR_UNAVAILABLE;
 }
 
-int32_t SetNvidiaFanDuty(uint32_t, uint32_t, uint32_t) { return TI_ERR_UNSUPPORTED; }
+int32_t SetNvidiaFanDuty(uint32_t, uint32_t, uint32_t duty_pct) {
+    return (duty_pct < 30u || duty_pct > 100u) ? TI_ERR_INVALID_ARG : TI_ERR_UNSUPPORTED;
+}
 int32_t SetNvidiaFanAuto(uint32_t, uint32_t) { return TI_ERR_UNSUPPORTED; }
-int32_t SetAmdFanDuty(uint32_t, uint32_t) { return TI_ERR_UNSUPPORTED; }
+int32_t SetAmdFanDuty(uint32_t, uint32_t duty_pct) {
+    return (duty_pct < 35u || duty_pct > 100u) ? TI_ERR_INVALID_ARG : TI_ERR_UNSUPPORTED;
+}
 int32_t SetAmdFanAuto(uint32_t) { return TI_ERR_UNSUPPORTED; }
-int32_t SetIntelFanDuty(uint32_t, uint32_t, uint32_t) { return TI_ERR_UNSUPPORTED; }
+int32_t SetIntelFanDuty(uint32_t, uint32_t, uint32_t duty_pct) {
+    return (duty_pct < 35u || duty_pct > 100u) ? TI_ERR_INVALID_ARG : TI_ERR_UNSUPPORTED;
+}
 int32_t SetIntelFanAuto(uint32_t, uint32_t) { return TI_ERR_UNSUPPORTED; }
 
 int32_t GetPowerSchemeMode(int32_t* out_mode) {
