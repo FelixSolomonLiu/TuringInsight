@@ -12,7 +12,7 @@
 [![C++20 Native](https://img.shields.io/badge/C%2B%2B20-Native%20ABI%20v2-00599C?style=flat-square&labelColor=0A151B)](#-工作原理)
 [![License](https://img.shields.io/badge/GPL--3.0--or--later-FFB020?style=flat-square&labelColor=0A151B)](LICENSE)
 
-[下载](#-下载) · [核心升级](#-r209-架构与性能里程碑) · [工作模式](#-工作模式与权限) · [工作原理](#-工作原理) · [快捷键](#-快捷键) · [构建](#-从源码构建) · [FAQ](#-常见问题)
+[下载](#-下载) · [核心升级](#-r210-架构瘦身与性能里程碑) · [工作模式](#-工作模式与权限) · [工作原理](#-工作原理) · [快捷键](#-快捷键) · [构建](#-从源码构建) · [FAQ](#-常见问题)
 
 </div>
 
@@ -38,9 +38,9 @@
 
 ---
 
-## r209 架构与性能里程碑
+## r210 架构、瘦身与性能里程碑
 
-当前版本 **`1.3.3+r209`** 已完成 **C++20 原生底层 + C# `.NET 10` UI 瘦身** 全链路改造，并通过 Windows + Linux（x64 / arm64）双端 CI 与全平台出包：
+当前版本 **`1.3.3+r210`** 已完成 **C++20 原生底层 + C# `.NET 10` UI 深度瘦身** 全链路三批优化，并通过 Windows + Linux（x64 / arm64）双端 CI 与全平台出包：
 
 - **C++20 原生核心引擎（`TI_ABI_VERSION 2`）**：`turing_native.dll` / `libturing_native.so`（仅 **77 KB**）16/16 导出全部接通——NT/IPHelper 系统与进程快照、SMBIOS/DIMM、NVMe + SATA SMART IOCTL、NVIDIA NVML/NVAPI、**官方 AMD ADLX（`amdadlx64.dll`，保留 ADL2 回退）**、**官方 Intel Arc IGCL（`ControlLib.dll`）**、Windows 电源档位、WMI COM（**彻底移除 `System.Management` 包与全部业务引用**）以及无锁 seqlock 共享内存 Ring v2（`Local\TuringInsight.Ring.v2`）。
 - **独立纯 C++20 托盘守护 `turing_daemon.exe`（36.5 KB）**：零 .NET CLR、零 Avalonia，Windows 11 实测 **`PM 17.3 MB` / `WS 27.3 MB` / 句柄 `165`**；主面板完全关闭时仍可维持系统托盘实时读数、右键控制与共享内存 HUD 数据流，点击即可按需拉起主界面。
@@ -48,29 +48,31 @@
   - 已彻底下线独立的 `HardwareDashboard.Overlay` 项目与 EXE（消除重复嵌入字体约 `14.2 MB`），并删除冗余字体 `NotoSansCJKsc-VF.ttf`（`34.47 MB`）。
   - **Windows**（[win_d2d_hud.cpp](native/hud/win_d2d_hud.cpp)，**55 KB**）：Direct2D 软件渲染 + DirectWrite，支持横向 / 竖向 / 详细诊断三种布局、多屏锚点、Per-Monitor DPI 与点击穿透；实测 **`PM 5.1 MB` / `WS 14.0 MB` / 句柄 `147`**（较旧 Avalonia Overlay `86.7 MB` 降 **`94.1%`**）。
   - **Linux**（[linux_x11_hud.cpp](native/hud/linux_x11_hud.cpp)）：X11 + **Cairo + Pango** 抗锯齿圆角药丸、**32-bit ARGB 半透明背景**、UTF-8/中文语义配色与 `XShape` 点击穿透（无合成器或缺失 Cairo/Pango 时自动安全回退）。
-- **冷启动 `39.2s → ~3.2s`（提速 12×）**：定位并旁路 `LibreHardwareMonitorLib` 最耗时的 `IsStorageEnabled` 枚举（本机实测独占 `35.8s` 并阻塞物理磁盘 PDH）；在 `turing_native.dll` 就绪时改走原生 3 ms IOCTL SMART，实测主窗启动 **10 秒即全指标就绪（`6 正常 · 1 降级 · 1 未就绪`）**。
+- **冷启动 `39.2s → ~1–3s`（主窗 6 秒全指标就绪）**：旁路 `LibreHardwareMonitorLib` 最耗时的 `IsStorageEnabled`（`35.8s`）与冗余 `IsMemoryEnabled`（`2.25s`）枚举，在 `turing_native.dll` 就绪时改走原生 3 ms IOCTL SMART；实测启动 **6 秒** 即全指标就绪（`6 正常 · 1 降级 · 1 未就绪`）。
 - **C# UI 深度瘦身与实测内存**：
-  - 托盘模式（`--minimized`）延迟创建 `MainWindow`（启动态 `MainWinHandle=0`），实测 **`PM 62.7 MB` / `WS 147.2 MB` / 句柄 `745`**；主窗展开稳态 **`PM 119.8 MB` / `WS 228.7 MB`**（早期 `r199` 基准为 `2,094 MB`）。
-  - 安装包从 `r199` 的 `157.7 MB` 瘦身至 **`43.9 MB`（`-72.1%`）**；5 处重复 PDH 声明统一至 [PdhNativeMethods.cs](src/HardwareDashboard.Application/PdhNativeMethods.cs)；抽离 [TelemetryCoreService.cs](src/HardwareDashboard.UI/Services/TelemetryCoreService.cs)，将 `MainViewModel.cs` 从 `6,576` 行拆至 **`3,946` 行（`-40%`）**。
+  - 删除 `TuringInsightCJK-Medium.ttf`（保留 `Regular` + `SemiBold`），`TuringInsight.dll` 从 `16.57 MB` 降至 **`12.46 MB`（`-4.11 MB`）**；彻底清理废弃的 `OverlayViewModel.cs`、`GameOverlayClickThroughPolicy.cs` 与未打包 Logo 草稿；修复 `GpuTelemetryProbe` 接入 **Intel Arc (`0x8086`) IGCL** 路由。
+  - 新增设置项 **「开机使用轻量 C++ 守护」**（[SettingsPage.axaml](src/HardwareDashboard.UI/Views/Pages/SettingsPage.axaml)），可一键切换 Windows 启动项至 `turing_daemon.exe`（约 `17.3 MB` 内存）。
+  - 托盘模式（`--minimized`）延迟创建 `MainWindow`（启动态 `MainWinHandle=0`），实测 **`PM 62.7–75.1 MB`**；主窗启动 6s 实测 **`PM 137.3 MB` / `WS 245.0 MB`**（较 `r209` 再降 `17.4 MB`，早期 `r199` 基准为 `2,094 MB`）。
+  - 安装包从 `r199` 的 `157.7 MB` 瘦身至 **`42.3 MB`（`-73.2%`）**；拆分 `MainViewModel.cs`、`MainViewModel.Insights.cs` 与 `QuickOverviewWindow.axaml.cs` 共 11 个 cohesive partial 文件。
 - **可控历史库与交互打磨**：SQLite `auto_vacuum=INCREMENTAL`、保留期可选（`7D / 14D / 30D`）与一键压缩；游戏 HUD 三态开关（关闭 / 随游戏自动 / 常驻）；全量 CJK/Latin 字体与 5 套主题资源一致性校验通过。
 
 ---
 
 ## 下载
 
-最新版本：[**`v1.3.3-r209`**](https://github.com/FelixSolomonLiu/TuringInsight/releases/tag/v1.3.3-r209)（全部发行包均附带 SHA-256 校验文件，免装 .NET 运行时）。
+最新版本：[**`v1.3.3-r210`**](https://github.com/FelixSolomonLiu/TuringInsight/releases/tag/v1.3.3-r210)（全部发行包均附带 SHA-256 校验文件，免装 .NET 运行时）。
 
 | Windows 10 / 11 (x64) | Linux x64 | Linux arm64 |
 | :--- | :--- | :--- |
-| [安装向导 (.exe · 43.9 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r209/TuringInsight-1.3.3-win-x64-setup-r209.exe) | [Debian / Ubuntu (.deb · 43.4 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r209/turing-insight_1.3.3-209_amd64.deb) | [Debian / Ubuntu (.deb · 40.7 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r209/turing-insight_1.3.3-209_arm64.deb) |
-| [绿色便携版 (.zip · 59.7 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r209/TuringInsight-1.3.3-win-x64-portable-r209.zip) | [通用自包含 (.tar.gz · 54.0 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r209/TuringInsight-1.3.3-linux-x64-r209.tar.gz) | [通用自包含 (.tar.gz · 51.4 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r209/TuringInsight-1.3.3-linux-arm64-r209.tar.gz) |
-| [Setup SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r209/TuringInsight-1.3.3-win-x64-setup-r209-SHA256SUMS.txt) · [ZIP SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r209/TuringInsight-1.3.3-win-x64-portable-r209-SHA256SUMS.txt) | [x64 SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r209/TuringInsight-linux-x64-SHA256SUMS.txt) | [arm64 SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r209/TuringInsight-linux-arm64-SHA256SUMS.txt) |
+| [安装向导 (.exe · 42.3 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r210/TuringInsight-1.3.3-win-x64-setup-r210.exe) | [Debian / Ubuntu (.deb · 41.6 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r210/turing-insight_1.3.3-210_amd64.deb) | [Debian / Ubuntu (.deb · 38.9 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r210/turing-insight_1.3.3-210_arm64.deb) |
+| [绿色便携版 (.zip · 57.3 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r210/TuringInsight-1.3.3-win-x64-portable-r210.zip) | [通用自包含 (.tar.gz · 51.6 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r210/TuringInsight-1.3.3-linux-x64-r210.tar.gz) | [通用自包含 (.tar.gz · 49.1 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r210/TuringInsight-1.3.3-linux-arm64-r210.tar.gz) |
+| [Setup SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r210/TuringInsight-1.3.3-win-x64-setup-r210-SHA256SUMS.txt) · [ZIP SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r210/TuringInsight-1.3.3-win-x64-portable-r210-SHA256SUMS.txt) | [x64 SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r210/TuringInsight-linux-x64-SHA256SUMS.txt) | [arm64 SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r210/TuringInsight-linux-arm64-SHA256SUMS.txt) |
 
 **Linux 安装提示**
 
 ```bash
 # Ubuntu / Debian（自动安装 Cairo / Pango 等 HUD 运行库依赖）
-sudo apt install ./turing-insight_1.3.3-209_amd64.deb
+sudo apt install ./turing-insight_1.3.3-210_amd64.deb
 
 # Wayland 桌面建议为系统快捷键绑定浮窗呼出：
 /usr/bin/turing-insight --toggle-quick-overview
@@ -176,7 +178,7 @@ TuringInsight.UI (Avalonia 12 · 延迟建窗 · 纯 Win32 宿主) ──┐
 # Windows: 编译 C++20 原生层（含 turing_native / turing_hud / turing_daemon / turing_fan_guard）并运行 CTest
 .\scripts\build-native.ps1 -Configuration Release -RunTests:$true
 
-# Windows: 构建与全部 532 项自动化测试 + 118 项 UI 布局校验
+# Windows: 构建与全部 530 项自动化测试 + 118 项 UI 布局校验
 dotnet restore HardwareDashboard.sln --configfile NuGet.config
 dotnet build HardwareDashboard.sln -c Release --no-restore
 dotnet test HardwareDashboard.sln -c Release --no-build --no-restore
