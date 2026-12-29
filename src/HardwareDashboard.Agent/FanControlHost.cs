@@ -225,6 +225,11 @@ internal static class FanControlHost
 
         public Guardian(string id, string? restoreArg = null)
         {
+            var channelHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(id)))[..12];
+            var lockName = OperatingSystem.IsWindows()
+                ? $@"Global\TuringInsight.FanControl.Owner.{channelHash}"
+                : $"TuringInsight.FanControl.Owner.{channelHash}";
             var nativeName = OperatingSystem.IsWindows() ? "turing_fan_guard.exe" : "turing_fan_guard";
             var nativePath = Path.Combine(AppContext.BaseDirectory, nativeName);
             ProcessStartInfo start;
@@ -239,6 +244,8 @@ internal static class FanControlHost
                 start.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 start.ArgumentList.Add("--channel");
                 start.ArgumentList.Add(id);
+                start.ArgumentList.Add("--lock-name");
+                start.ArgumentList.Add(lockName);
                 if (!string.IsNullOrWhiteSpace(restoreArg))
                 {
                     start.ArgumentList.Add("--restore-arg");

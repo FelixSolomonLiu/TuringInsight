@@ -60,7 +60,7 @@ public sealed class ProcessDiskIoRankingService
             }
         }
 
-        var entries = TuringNativeInterop.TryReadTopProcesses(512);
+        var entries = TuringNativeInterop.TryReadTopProcesses(1024, TiNativeConstants.ProcSortIoBytes);
         if (entries is not { Length: > 0 })
         {
             return Array.Empty<RankedDiskIoProcess>();

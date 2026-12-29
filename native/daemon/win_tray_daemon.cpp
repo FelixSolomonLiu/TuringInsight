@@ -42,7 +42,9 @@ ReadDisksFn g_readDisks = nullptr;
 ShmPublishFn g_shmPublish = nullptr;
 ShmReadLatestFn g_shmReadLatest = nullptr;
 HWND g_hwnd = nullptr;
+UINT g_taskbarCreatedMsg = 0;
 NOTIFYICONDATAW g_nid{};
+std::wstring g_lastTip;
 HANDLE g_hudProc = nullptr;
 bool g_hudForcedOn = false;
 uint64_t g_seq = 0;
@@ -219,8 +221,8 @@ void SampleAndPublish() {
     const int64_t nowMs = static_cast<int64_t>((t100 - 116444736000000000ULL) / 10000ULL);
     // Do not overwrite live dashboard/HUD SHM telemetry when the full UI owns the ring.
     bool uiOwnsRing = false;
+    ti_shm_snapshot_t existing{};
     if (g_shmReadLatest) {
-        ti_shm_snapshot_t existing{};
         if (g_shmReadLatest(&existing) == TI_OK &&
             existing.magic == TI_SHM_MAGIC && existing.version == TI_ABI_VERSION &&
             std::strcmp(existing.hud_state, "DAEMON") != 0 &&
@@ -231,58 +233,77 @@ void SampleAndPublish() {
     }
 
     ti_shm_snapshot_t snap{};
-    snap.magic = TI_SHM_MAGIC;
-    snap.version = TI_ABI_VERSION;
-    snap.sequence = ++g_seq;
-    snap.timestamp_utc_ms = nowMs;
-    snap.hud_visible = (g_hudForcedOn && IsHudRunning()) ? 1u : 0u;
-    snap.hud_layout = TI_HUD_LAYOUT_HORIZONTAL;
-    snap.hud_size = TI_HUD_SIZE_STANDARD;
-    snap.hud_anchor = TI_HUD_ANCHOR_TOP_LEFT;
-    snap.hud_opacity_pct = 78u;
-    snap.hud_flags =
-        TI_HUD_FLAG_FPS | TI_HUD_FLAG_ONE_PCT_LOW | TI_HUD_FLAG_FRAME_TIME |
-        TI_HUD_FLAG_CPU | TI_HUD_FLAG_GPU | TI_HUD_FLAG_MEM |
-        TI_HUD_FLAG_UTIL | TI_HUD_FLAG_TEMP | TI_HUD_FLAG_POWER | TI_HUD_FLAG_AUTO_ADJUST;
-    snap.hud_order[0] = TI_HUD_MOD_FRAME;
-    snap.hud_order[1] = TI_HUD_MOD_CPU;
-    snap.hud_order[2] = TI_HUD_MOD_GPU;
-    snap.hud_order[3] = TI_HUD_MOD_MEM;
-    std::strncpy(snap.hud_state, "DAEMON", sizeof(snap.hud_state) - 1);
+    if (uiOwnsRing) {
+        // Reuse the active UI's SHM snapshot directly (zero duplicate hardware probes).
+        snap = existing;
+    } else {
+        snap.magic = TI_SHM_MAGIC;
+        snap.version = TI_ABI_VERSION;
+        snap.sequence = ++g_seq;
+        snap.timestamp_utc_ms = nowMs;
+        snap.hud_visible = (g_hudForcedOn && IsHudRunning()) ? 1u : 0u;
+        snap.hud_layout = TI_HUD_LAYOUT_HORIZONTAL;
+        snap.hud_size = TI_HUD_SIZE_STANDARD;
+        snap.hud_anchor = TI_HUD_ANCHOR_TOP_LEFT;
+        snap.hud_opacity_pct = 78u;
+        snap.hud_flags =
+            TI_HUD_FLAG_FPS | TI_HUD_FLAG_ONE_PCT_LOW | TI_HUD_FLAG_FRAME_TIME |
+            TI_HUD_FLAG_CPU | TI_HUD_FLAG_GPU | TI_HUD_FLAG_MEM |
+            TI_HUD_FLAG_UTIL | TI_HUD_FLAG_TEMP | TI_HUD_FLAG_POWER | TI_HUD_FLAG_AUTO_ADJUST;
+        snap.hud_order[0] = TI_HUD_MOD_FRAME;
+        snap.hud_order[1] = TI_HUD_MOD_CPU;
+        snap.hud_order[2] = TI_HUD_MOD_GPU;
+        snap.hud_order[3] = TI_HUD_MOD_MEM;
+        std::strncpy(snap.hud_state, "DAEMON", sizeof(snap.hud_state) - 1);
+        snap.cpu_temp_c = std::numeric_limits<float>::quiet_NaN();
+        snap.cpu_power_w = std::numeric_limits<float>::quiet_NaN();
+        snap.gpu.util_pct = std::numeric_limits<double>::quiet_NaN();
+        snap.gpu.temp_c = std::numeric_limits<double>::quiet_NaN();
+        snap.gpu.power_w = std::numeric_limits<double>::quiet_NaN();
 
-    if (g_readSys) (void)g_readSys(&snap.sys);
-    if (g_readBat) (void)g_readBat(&snap.battery);
-    if (g_readGpus) {
-        ti_gpu_sample_t gpus[4]{};
-        int32_t count = 0;
-        if (g_readGpus(gpus, 4, &count) == TI_OK && count > 0) {
-            snap.gpu = gpus[0];
+        if (g_readSys) (void)g_readSys(&snap.sys);
+        if (g_readBat) (void)g_readBat(&snap.battery);
+        if (g_readGpus) {
+            ti_gpu_sample_t gpus[4]{};
+            int32_t count = 0;
+            if (g_readGpus(gpus, 4, &count) == TI_OK && count > 0) {
+                int best = 0;
+                for (int i = 0; i < count; ++i) {
+                    if ((gpus[i].throttle_flags & TI_GPU_FLAG_DISCRETE) != 0u) { best = i; break; }
+                }
+                snap.gpu = gpus[best];
+            }
         }
-    }
-    if (g_readDisks && (g_seq % 10 == 1)) {
-        ti_disk_smart_t disks[8]{};
-        int32_t dcount = 0;
-        if (g_readDisks(disks, 8, &dcount) == TI_OK && dcount > 0) {
-            snap.top_disk = disks[0];
+        if (g_readDisks && (g_seq % 30 == 1)) {
+            ti_disk_smart_t disks[8]{};
+            int32_t dcount = 0;
+            if (g_readDisks(disks, 8, &dcount) == TI_OK && dcount > 0) {
+                snap.top_disk = disks[0];
+            }
         }
+        if (g_shmPublish) (void)g_shmPublish(&snap);
     }
-    if (g_shmPublish && !uiOwnsRing) (void)g_shmPublish(&snap);
 
-    const double cpuPct = std::isfinite(snap.sys.cpu_usage_pct) ? snap.sys.cpu_usage_pct : 0.0;
-    const double gpuTemp = std::isfinite(snap.gpu.temp_c) ? snap.gpu.temp_c : 0.0;
+    const double cpuPct = std::isfinite(snap.sys.cpu_usage_pct) ? snap.sys.cpu_usage_pct : -1.0;
+    const double gpuTemp = std::isfinite(snap.gpu.temp_c) ? snap.gpu.temp_c : -1.0;
     const double ramPct = snap.sys.mem_total_bytes > 0
         ? (static_cast<double>(snap.sys.mem_used_bytes) / static_cast<double>(snap.sys.mem_total_bytes)) * 100.0
-        : 0.0;
+        : -1.0;
     wchar_t tip[128]{};
+    const std::wstring cpuStr = cpuPct >= 0.0 ? std::to_wstring(static_cast<int>(std::llround(cpuPct))) + L"%" : L"--";
+    const std::wstring ramStr = ramPct >= 0.0 ? std::to_wstring(static_cast<int>(std::llround(ramPct))) + L"%" : L"--";
     if (gpuTemp > 0.0) {
-        std::swprintf(tip, 128, L"图灵洞见守护 · CPU %.0f%% · GPU %.0f°C · RAM %.0f%%", cpuPct, gpuTemp, ramPct);
+        std::swprintf(tip, 128, L"图灵洞见守护 · CPU %s · GPU %.0f°C · RAM %s", cpuStr.c_str(), gpuTemp, ramStr.c_str());
     } else {
-        std::swprintf(tip, 128, L"图灵洞见守护 · CPU %.0f%% · RAM %.0f%%", cpuPct, ramPct);
+        std::swprintf(tip, 128, L"图灵洞见守护 · CPU %s · RAM %s", cpuStr.c_str(), ramStr.c_str());
     }
-    std::wcsncpy(g_nid.szTip, tip, 127);
-    g_nid.szTip[127] = L'\0';
-    g_nid.uFlags = NIF_TIP;
-    Shell_NotifyIconW(NIM_MODIFY, &g_nid);
+    if (g_lastTip != tip) {
+        g_lastTip = tip;
+        std::wcsncpy(g_nid.szTip, tip, 127);
+        g_nid.szTip[127] = L'\0';
+        g_nid.uFlags = NIF_TIP;
+        Shell_NotifyIconW(NIM_MODIFY, &g_nid);
+    }
 }
 
 void ShowContextMenu(HWND hwnd) {
@@ -300,6 +321,11 @@ void ShowContextMenu(HWND hwnd) {
 }
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (g_taskbarCreatedMsg != 0 && msg == g_taskbarCreatedMsg) {
+        g_nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+        Shell_NotifyIconW(NIM_ADD, &g_nid);
+        return 0;
+    }
     switch (msg) {
     case WM_TIMER:
         if (wp == kSampleTimer) SampleAndPublish();
@@ -355,9 +381,11 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR cmdLine, int) {
     wc.lpszClassName = L"TuringInsightTrayDaemon";
     RegisterClassExW(&wc);
 
+    g_taskbarCreatedMsg = RegisterWindowMessageW(L"TaskbarCreated");
+    // Top-level hidden message window (not HWND_MESSAGE) so TaskbarCreated broadcasts arrive after Explorer restarts.
     g_hwnd = CreateWindowExW(
-        0, wc.lpszClassName, L"TuringInsight Daemon",
-        0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, hInst, nullptr);
+        WS_EX_TOOLWINDOW, wc.lpszClassName, L"TuringInsight Daemon",
+        WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, hInst, nullptr);
     if (!g_hwnd) {
         FreeLibrary(g_native);
         CloseHandle(mutex);

@@ -276,7 +276,9 @@ public sealed class ProcessCpuRankingService
     private static bool TryEnumerateNativeProcessCpuTimes(out Dictionary<int, (ulong TotalTicks, string Name)> map)
     {
         map = new Dictionary<int, (ulong, string)>();
-        var entries = HardwareDashboard.Application.Native.TuringNativeInterop.TryReadTopProcesses(512);
+        var entries = HardwareDashboard.Application.Native.TuringNativeInterop.TryReadTopProcesses(
+            1024,
+            HardwareDashboard.Application.Native.TiNativeConstants.ProcSortCpuTime);
         if (entries is not { Length: > 0 })
         {
             return false;

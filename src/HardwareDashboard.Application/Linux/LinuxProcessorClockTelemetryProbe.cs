@@ -36,8 +36,11 @@ internal sealed class LinuxProcessorClockTelemetryProbe : IProcessorClockTelemet
         var allIndices = clocksByCore.Keys.Union(coreUtilByIndex.Keys).OrderBy(static i => i).ToArray();
         foreach (var index in allIndices)
         {
-            var mhz = clocksByCore.GetValueOrDefault(index);
-            var util = coreUtilByIndex.GetValueOrDefault(index);
+            // Never fabricate 0% utilization or 0 MHz clock during warm-up or when a node is absent.
+            if (!clocksByCore.TryGetValue(index, out var mhz) || !coreUtilByIndex.TryGetValue(index, out var util))
+            {
+                continue;
+            }
             logicalSamples.Add(new LogicalProcessorClockSample(
                 $"cpu{index.ToString(CultureInfo.InvariantCulture)}",
                 index,

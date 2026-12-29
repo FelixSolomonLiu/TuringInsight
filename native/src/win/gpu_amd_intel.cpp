@@ -151,6 +151,16 @@ bool ReadAmdGpusAdlx(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out_c
                 metrics->Release();
             }
         }
+        // Mark VRAM saturation and discrete topology (ADLX integrated GPUs typically expose <= 1024 MiB dedicated or Type=INTEGRATED).
+        if (g.vram_total_mib > 0.0 && std::isfinite(g.vram_used_mib) && (g.vram_used_mib / g.vram_total_mib) >= 0.95) {
+            g.throttle_flags |= TI_GPU_THROTTLE_VRAM_HIGH;
+        }
+        adlx::ADLX_GPU_TYPE gpuType = adlx::ADLX_GPU_TYPE::GPUTYPE_UNDEFINED;
+        if (ADLX_SUCCEEDED(gpu->Type(&gpuType)) && gpuType == adlx::ADLX_GPU_TYPE::GPUTYPE_DISCRETE) {
+            g.throttle_flags |= TI_GPU_FLAG_DISCRETE;
+        } else if (gpuType == adlx::ADLX_GPU_TYPE::GPUTYPE_UNDEFINED && g.vram_total_mib >= 2048.0) {
+            g.throttle_flags |= TI_GPU_FLAG_DISCRETE;
+        }
 
         out_gpus[(*out_count)++] = g;
         ++added;
@@ -577,11 +587,16 @@ void ReadIntelGpusIgcl(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out
         if (hasBdf) {
             g.bus_number = props.adapter_bdf.bus;
         }
+        if ((props.graphics_adapter_properties & CTL_ADAPTER_PROPERTIES_FLAG_INTEGRATED) == 0u) {
+            g.throttle_flags |= TI_GPU_FLAG_DISCRETE;
+        }
         std::strncpy(g.name, props.name, sizeof(g.name) - 1);
 
         if (g_ctlEnumFans && g_ctlFanGetProps) {
             uint32_t fanCount = 0;
             if (g_ctlEnumFans(devices[i], &fanCount, nullptr) == CTL_RESULT_SUCCESS && fanCount > 0) {
+                g.throttle_flags = (g.throttle_flags & ~TI_GPU_FAN_COUNT_MASK) |
+                    (std::min<uint32_t>(fanCount, 15u) << TI_GPU_FAN_COUNT_SHIFT);
                 std::vector<ctl_fan_handle_t> fans(fanCount, nullptr);
                 if (g_ctlEnumFans(devices[i], &fanCount, fans.data()) == CTL_RESULT_SUCCESS) {
                     for (uint32_t f = 0; f < fanCount; ++f) {
@@ -749,6 +764,11 @@ int32_t SetAmdFanAuto(uint32_t unique_id) {
         return ControlAdlxFan(unique_id, true, 0);
     }
     return ControlAdl2Fan(unique_id, true, 0);
+}
+
+int32_t SetAmdFanAutoAdl2(uint32_t bus_number) {
+    std::lock_guard<std::mutex> lock(g_vendorMutex);
+    return ControlAdl2Fan(bus_number, true, 0);
 }
 
 int32_t SetIntelFanDuty(uint32_t bus_number, uint32_t fan_index, uint32_t duty_pct) {

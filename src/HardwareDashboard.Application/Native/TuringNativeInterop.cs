@@ -59,6 +59,22 @@ public static class TiNativeConstants
     public const byte HudModCpu = 1;
     public const byte HudModGpu = 2;
     public const byte HudModMem = 3;
+
+    public const int ProcSortWorkingSet = 0;
+    public const int ProcSortPrivateBytes = 1;
+    public const int ProcSortCpuTime = 2;
+    public const int ProcSortIoBytes = 3;
+
+    public const uint GpuThrottleIdle = 1u << 0;
+    public const uint GpuThrottlePowerCap = 1u << 1;
+    public const uint GpuThrottleThermal = 1u << 2;
+    public const uint GpuThrottleSwThermal = 1u << 3;
+    public const uint GpuThrottleHwSlowdown = 1u << 4;
+    public const uint GpuThrottleVramHigh = 1u << 5;
+    public const uint GpuThrottleSyncBoost = 1u << 6;
+    public const uint GpuFlagDiscrete = 1u << 31;
+    public const int GpuFanCountShift = 24;
+    public const uint GpuFanCountMask = 0x0Fu << GpuFanCountShift;
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 8)]
@@ -187,7 +203,7 @@ public unsafe struct TiGpuSample
     public double FanDutyPct;
     public double VoltageV;
     public uint HasFanControl;
-    public uint Reserved0;
+    public uint ThrottleFlags;
     public fixed byte Name[64];
     public fixed byte Backend[24];
 
@@ -349,6 +365,7 @@ public static unsafe class TuringNativeInterop
     private delegate uint GetAbiVersionFn();
     private delegate int ReadSystemFn(TiSystemSample* outSample);
     private delegate int ReadTopProcessesFn(TiProcessEntry* outList, int capacity, int* outCount);
+    private delegate int ReadTopProcessesExFn(TiProcessEntry* outList, int capacity, int sortMode, int* outCount);
     private delegate int ReadBatteryFn(TiBatteryInfo* outBattery);
     private delegate int ReadSmbiosFn(TiSmbiosInfo* outInfo, TiDimmInfo* outDimms, int dimmCap, int* outDimmCount);
     private delegate int ReadDisksSmartFn(TiDiskSmart* outDisks, int capacity, int* outCount);
@@ -357,6 +374,7 @@ public static unsafe class TuringNativeInterop
     private delegate int SetNvidiaFanAutoFn(uint bus, uint cooler);
     private delegate int SetAmdFanDutyFn(uint uniqueId, uint duty);
     private delegate int SetAmdFanAutoFn(uint uniqueId);
+    private delegate int SetAmdFanAutoAdl2Fn(uint busNumber);
     private delegate int SetIntelFanDutyFn(uint bus, uint fanIndex, uint duty);
     private delegate int SetIntelFanAutoFn(uint bus, uint fanIndex);
     private delegate int GetPowerModeFn(int* outMode);
@@ -375,6 +393,7 @@ public static unsafe class TuringNativeInterop
     private static nint _lib;
     private static ReadSystemFn? _readSystem;
     private static ReadTopProcessesFn? _readTopProcesses;
+    private static ReadTopProcessesExFn? _readTopProcessesEx;
     private static ReadBatteryFn? _readBattery;
     private static ReadSmbiosFn? _readSmbios;
     private static ReadDisksSmartFn? _readDisksSmart;
@@ -383,6 +402,7 @@ public static unsafe class TuringNativeInterop
     private static SetNvidiaFanAutoFn? _setNvidiaFanAuto;
     private static SetAmdFanDutyFn? _setAmdFanDuty;
     private static SetAmdFanAutoFn? _setAmdFanAuto;
+    private static SetAmdFanAutoAdl2Fn? _setAmdFanAutoAdl2;
     private static SetIntelFanDutyFn? _setIntelFanDuty;
     private static SetIntelFanAutoFn? _setIntelFanAuto;
     private static GetPowerModeFn? _getPowerMode;
@@ -437,6 +457,7 @@ public static unsafe class TuringNativeInterop
                     LoadedLibraryPath = candidate;
                     _readSystem = Bind<ReadSystemFn>(handle, "ti_read_system");
                     _readTopProcesses = Bind<ReadTopProcessesFn>(handle, "ti_read_top_processes");
+                    _readTopProcessesEx = Bind<ReadTopProcessesExFn>(handle, "ti_read_top_processes_ex");
                     _readBattery = Bind<ReadBatteryFn>(handle, "ti_read_battery");
                     _readSmbios = Bind<ReadSmbiosFn>(handle, "ti_read_smbios");
                     _readDisksSmart = Bind<ReadDisksSmartFn>(handle, "ti_read_disks_smart");
@@ -445,6 +466,7 @@ public static unsafe class TuringNativeInterop
                     _setNvidiaFanAuto = Bind<SetNvidiaFanAutoFn>(handle, "ti_set_nvidia_fan_auto");
                     _setAmdFanDuty = Bind<SetAmdFanDutyFn>(handle, "ti_set_amd_fan_duty");
                     _setAmdFanAuto = Bind<SetAmdFanAutoFn>(handle, "ti_set_amd_fan_auto");
+                    _setAmdFanAutoAdl2 = Bind<SetAmdFanAutoAdl2Fn>(handle, "ti_set_amd_fan_auto_adl2");
                     _setIntelFanDuty = Bind<SetIntelFanDutyFn>(handle, "ti_set_intel_fan_duty");
                     _setIntelFanAuto = Bind<SetIntelFanAutoFn>(handle, "ti_set_intel_fan_auto");
                     _getPowerMode = Bind<GetPowerModeFn>(handle, "ti_get_power_scheme_mode");
@@ -513,17 +535,52 @@ public static unsafe class TuringNativeInterop
             return _readSystem(p) == TiNativeConstants.Ok;
     }
 
-    public static TiProcessEntry[]? TryReadTopProcesses(int maxCount = 10)
+    public static TiProcessEntry[]? TryReadTopProcesses(int maxCount = 10) =>
+        TryReadTopProcesses(maxCount, TiNativeConstants.ProcSortWorkingSet);
+
+    public static TiProcessEntry[]? TryReadTopProcesses(int maxCount, int sortMode)
     {
-        if (!IsAvailable || _readTopProcesses is null || maxCount <= 0) return null;
-        var buf = new TiProcessEntry[Math.Clamp(maxCount, 1, 512)];
+        if (!IsAvailable || maxCount <= 0) return null;
+        var buf = new TiProcessEntry[Math.Clamp(maxCount, 1, 1024)];
         int count = 0;
         fixed (TiProcessEntry* p = buf)
         {
-            if (_readTopProcesses(p, buf.Length, &count) != TiNativeConstants.Ok || count < 0)
+            var rc = _readTopProcessesEx is not null
+                ? _readTopProcessesEx(p, buf.Length, sortMode, &count)
+                : (_readTopProcesses is not null ? _readTopProcesses(p, buf.Length, &count) : TiNativeConstants.ErrUnavailable);
+            if (rc != TiNativeConstants.Ok || count < 0)
                 return null;
         }
         return buf.Length == count ? buf : buf[..count];
+    }
+
+    public static bool TrySetAmdFanAutoAdl2(uint busNumber) =>
+        IsAvailable && _setAmdFanAutoAdl2 is not null && _setAmdFanAutoAdl2(busNumber) == TiNativeConstants.Ok;
+
+    public static string FormatGpuThrottleSummary(uint throttleFlags, bool english)
+    {
+        var tags = new List<string>(3);
+        if ((throttleFlags & TiNativeConstants.GpuThrottleThermal) != 0u)
+            tags.Add(english ? "Thermal Throttle" : "温度节流");
+        else if ((throttleFlags & TiNativeConstants.GpuThrottleSwThermal) != 0u)
+            tags.Add(english ? "SW Thermal Limit" : "软件温控限频");
+        if ((throttleFlags & TiNativeConstants.GpuThrottlePowerCap) != 0u)
+            tags.Add(english ? "Power Limit" : "功耗墙受限");
+        if ((throttleFlags & TiNativeConstants.GpuThrottleHwSlowdown) != 0u)
+            tags.Add(english ? "HW Slowdown" : "硬件降频保护");
+        if ((throttleFlags & TiNativeConstants.GpuThrottleVramHigh) != 0u)
+            tags.Add(english ? "VRAM Near Full" : "显存接近饱和");
+        return tags.Count == 0 ? string.Empty : string.Join(" · ", tags);
+    }
+
+    public static TiGpuSample? SelectPrimaryGpu(TiGpuSample[]? gpus)
+    {
+        if (gpus is not { Length: > 0 }) return null;
+        foreach (var g in gpus)
+        {
+            if ((g.ThrottleFlags & TiNativeConstants.GpuFlagDiscrete) != 0u) return g;
+        }
+        return gpus[0];
     }
 
     public static bool TryReadBattery(out TiBatteryInfo battery)

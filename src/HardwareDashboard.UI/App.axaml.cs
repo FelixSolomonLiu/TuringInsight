@@ -50,6 +50,10 @@ public partial class App : Avalonia.Application
             {
                 EnsureMainWindow();
             }
+            else
+            {
+                _viewModel.SetTrayColdSleep(true);
+            }
             _quickOverviewWindow = new QuickOverviewWindow(_viewModel);
             _quickOverviewWindow.OpenFullDashboardRequested += (_, _) =>
             {

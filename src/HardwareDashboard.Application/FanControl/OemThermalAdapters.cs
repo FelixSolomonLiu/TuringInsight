@@ -71,8 +71,8 @@ public sealed class LenovoLegionWmiAdapter(MachineFingerprint machine) : IOemThe
                 text.Contains("Y9000", StringComparison.OrdinalIgnoreCase) ||
                 text.Contains("R7000", StringComparison.OrdinalIgnoreCase) ||
                 text.Contains("R9000", StringComparison.OrdinalIgnoreCase) ||
-                text.Contains("82", StringComparison.OrdinalIgnoreCase) ||
-                text.Contains("83", StringComparison.OrdinalIgnoreCase));
+                text.Contains("Savior", StringComparison.OrdinalIgnoreCase) ||
+                System.Text.RegularExpressions.Regex.IsMatch(text, @"\b8[23][A-Z0-9]{2}\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
     }
 
     public FanChannel[] Read()
@@ -263,8 +263,15 @@ public sealed class AsusWmiAdapter(MachineFingerprint machine) : IOemThermalAdap
     public void Restore(string channelId) { }
     public void Dispose() { }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> ClassExistsCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
     internal static bool WmiClassExists(string scope, string className) =>
-        Native.NativeWmiClient.ClassExists(scope, className);
+        ClassExistsCache.GetOrAdd($"{scope}|{className}", static key =>
+        {
+            var sep = key.IndexOf('|');
+            return Native.NativeWmiClient.ClassExists(key[..sep], key[(sep + 1)..]);
+        });
 }
 
 /// <summary>
@@ -415,8 +422,10 @@ public sealed class AsusLinuxThermalAdapter(MachineFingerprint machine, string? 
                 "2" => "Quiet",
                 _ => "Balanced",
             };
-            var writable = CanWrite(_policyPath);
-            Diagnostic = $"asus-nb-wmi throttle_thermal_policy={raw} ({mode}) writable={writable}";
+            var directWritable = CanWrite(_policyPath);
+            var needsPolkit = !directWritable && Linux.LinuxSysfsPermissionHelper.CanElevateViaPolkit(_policyPath);
+            var writable = directWritable || needsPolkit;
+            Diagnostic = $"asus-nb-wmi throttle_thermal_policy={raw} ({mode}) writable={writable} polkit={needsPolkit}";
             return
             [
                 new(
@@ -431,14 +440,16 @@ public sealed class AsusLinuxThermalAdapter(MachineFingerprint machine, string? 
                     Maximum: 100,
                     HasWriteInterface: writable,
                     Verified: writable,
-                    Reason: writable
+                    Reason: directWritable
                         ? $"已匹配华硕 Linux 官方内核散热策略（当前：{mode}）；支持安静 / 均衡 / 性能切换与退出还原。"
-                        : $"检测到华硕 asus-nb-wmi 散热策略（当前：{mode}），需 Polkit 授权写入。",
+                        : needsPolkit
+                            ? $"检测到华硕 asus-nb-wmi 散热策略（当前：{mode}），点击切换将通过 Polkit 授权。"
+                            : $"检测到华硕 asus-nb-wmi 散热策略（当前：{mode}），硬件或固件保持只读。",
                     Mode: mode,
                     Owned: _owned,
                     Tier: writable ? FanControlTier.ThermalProfile : FanControlTier.ReadOnly,
                     SupportedModes: ["Quiet", "Balanced", "Performance"],
-                    BlockedReasonCode: writable ? "PROFILE_MODE_ONLY" : "WMI_ACCESS_DENIED",
+                    BlockedReasonCode: directWritable ? "PROFILE_MODE_ONLY" : needsPolkit ? "POLKIT_AUTH_REQUIRED" : "READ_ONLY_FIRMWARE",
                     ValidationProfile: "ThermalProfile"),
             ];
         }

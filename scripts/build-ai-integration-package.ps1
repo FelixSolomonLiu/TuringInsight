@@ -39,7 +39,7 @@ foreach ($reportName in @('report.json', 'pages-report.json', 'quick-overview-re
 New-Item -ItemType Directory -Path $sourceRoot -Force | Out-Null
 
 $include = @(
-    ".github", "docs", "installer", "LICENSES", "scripts", "src", "tests", "tools",
+    ".github", "docs", "installer", "LICENSES", "native", "packaging", "scripts", "src", "tests", "tools",
     "CONTRIBUTING.md", "Directory.Build.props", "global.json", "HardwareDashboard.sln", "LICENSE", "NOTICE",
     "NuGet.config", "README.md", "SECURITY.md", "THIRD_PARTY.md"
 )

@@ -317,6 +317,7 @@ public partial class QuickOverviewWindow : Window
         var wasMorphing = MorphSurface.IsVisible;
         var fromFrame = _currentMorphFrame;
         _expanded = true;
+        _viewModel.SetQuickOverviewOpen(true);
         ShowIfNeeded();
         EdgeHandle.IsVisible = true;
         MorphSurface.IsVisible = true;
@@ -337,6 +338,7 @@ public partial class QuickOverviewWindow : Window
         CancelHoverExpansion();
         ClearTrendHover();
         _expanded = false;
+        _viewModel.SetQuickOverviewOpen(false);
         if ((!PanelRoot.IsVisible && !MorphSurface.IsVisible) || !IsVisible ||
             IsGameBlocked() || !_viewModel.QuickOverviewEnabled)
         {

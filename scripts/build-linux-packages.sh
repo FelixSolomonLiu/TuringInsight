@@ -54,9 +54,16 @@ if [[ ( "${HOST_ARCH}" == "x86_64" && "${RID}" == "linux-x64" ) || ( "${HOST_ARC
   fi
 fi
 
-# Portable tar.gz (works on every Linux distribution)
-TAR_NAME="TuringInsight-${VERSION}-${RID}-r${REVISION}.tar.gz"
-tar -C "${OUT_DIR}" -czf "${OUT_DIR}/${TAR_NAME}" "stage-${RID}"
+# Remove unneeded debug symbol files to keep packages lean.
+find "${STAGE_DIR}" -type f -name '*.pdb' -delete
+
+# Portable tar.gz with clean versioned top-level directory (works on every Linux distribution)
+TAR_TOP="TuringInsight-${VERSION}-${RID}-r${REVISION}"
+TAR_NAME="${TAR_TOP}.tar.gz"
+rm -rf "${OUT_DIR}/${TAR_TOP}"
+cp -a "${STAGE_DIR}" "${OUT_DIR}/${TAR_TOP}"
+tar -C "${OUT_DIR}" -czf "${OUT_DIR}/${TAR_NAME}" "${TAR_TOP}"
+rm -rf "${OUT_DIR}/${TAR_TOP}"
 echo "Created ${OUT_DIR}/${TAR_NAME}"
 
 # Debian / Ubuntu .deb package (when dpkg-deb is available)

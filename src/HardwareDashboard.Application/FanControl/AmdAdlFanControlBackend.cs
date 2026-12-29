@@ -146,6 +146,9 @@ public sealed class AmdAdlFanControlBackend : IFanControlBackend
         var coveredBuses = new HashSet<uint>();
 
         // 1. Prefer modern official AMD ADLX ManualFanTuning via C++20 turing_native (supports RDNA 2/3/4).
+        // When ADLX exposes AMD GPUs, skip ADL2 enumeration because ADLX UniqueId and ADL2 PCI BusNumber
+        // occupy distinct ID spaces and would otherwise emit duplicate channels for the same physical GPU.
+        var adlxExposedCount = 0;
         if (_hasNativeAdlx)
         {
             var gpus = Native.TuringNativeInterop.TryReadGpus();
@@ -158,6 +161,7 @@ public sealed class AmdAdlFanControlBackend : IFanControlBackend
                     var writable = gpu.HasFanControl != 0u;
                     if (!hasRpm && !writable) continue;
 
+                    adlxExposedCount++;
                     coveredBuses.Add(gpu.BusNumber);
                     var id = $"adlx/{gpu.BusNumber}/0";
                     bool isManual;
@@ -197,7 +201,11 @@ public sealed class AmdAdlFanControlBackend : IFanControlBackend
             }
         }
 
-        // 2. Fallback to ADL2 OverdriveN for older GCN / Polaris / Vega GPUs not covered by ADLX.
+        // 2. Fallback to ADL2 OverdriveN for older GCN / Polaris / Vega GPUs when ADLX did not cover them.
+        if (adlxExposedCount > 0)
+        {
+            return result.ToArray();
+        }
         foreach (var adapter in _adapters)
         {
             if (coveredBuses.Contains((uint)Math.Max(0, adapter.Bus)))

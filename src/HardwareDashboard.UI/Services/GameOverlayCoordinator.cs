@@ -26,12 +26,11 @@ public sealed class GameOverlayCoordinator : IDisposable
     private readonly RtssSharedMemoryBridge _rtssBridge = new();
     private readonly GameSessionTracker _gameSessions = new();
     private readonly CancellationTokenSource _cancellation = new();
-    private readonly string _pipeName = $"TuringInsight.Overlay.v1.{Environment.ProcessId}";
     private readonly object _stateLock = new();
     private readonly object _processSync = new();
     private bool _disposed;
+    private bool _publishedOffState;
     private readonly Task _runtimeTask;
-    private readonly Task _pipeTask;
     private volatile GameOverlaySnapshot? _latestSnapshot;
     private Process? _overlayProcess;
     private DateTimeOffset _nextOverlayLaunchAt = DateTimeOffset.MinValue;
@@ -60,7 +59,6 @@ public sealed class GameOverlayCoordinator : IDisposable
         _viewModel.GameHudPreviewRequested += OnPreviewRequested;
         _viewModel.GameHudVisibilityRequested += OnVisibilityRequested;
         _runtimeTask = Task.Run(() => RunRuntimeAsync(_cancellation.Token));
-        _pipeTask = Task.Run(() => RunPipeServerAsync(_cancellation.Token));
     }
 
     private void OnPreviewRequested(object? sender, EventArgs args)
@@ -127,17 +125,21 @@ public sealed class GameOverlayCoordinator : IDisposable
                     _lastConfirmedProcessId = 0;
                     _autoSuppressedProcessId = 0;
                     _manualHidden = false;
-                    var offSnapshot = CreateSnapshot(
-                        now,
-                        "OFF",
-                        string.Empty,
-                        0,
-                        null,
-                        visible: false,
-                        target: null);
-                    SetLatestSnapshot(offSnapshot);
-                    PublishToNativeSharedMemory(offSnapshot, visible: false);
-                    PublishRuntime("OFF", string.Empty, null, visible: false, now);
+                    if (!_publishedOffState)
+                    {
+                        var offSnapshot = CreateSnapshot(
+                            now,
+                            "OFF",
+                            string.Empty,
+                            0,
+                            null,
+                            visible: false,
+                            target: null);
+                        SetLatestSnapshot(offSnapshot);
+                        PublishToNativeSharedMemory(offSnapshot, visible: false);
+                        PublishRuntime("OFF", string.Empty, null, visible: false, now);
+                        _publishedOffState = true;
+                    }
                     if (_hiddenSince == DateTimeOffset.MinValue)
                     {
                         _hiddenSince = now;
@@ -146,9 +148,11 @@ public sealed class GameOverlayCoordinator : IDisposable
                     {
                         StopOverlayProcess();
                     }
-                    await Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken).ConfigureAwait(false);
+                    // Sleep 1s when HUD is disabled instead of busy-writing SHM 4x/sec.
+                    await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
                     continue;
                 }
+                _publishedOffState = false;
 
                 if (preview)
                 {
@@ -404,59 +408,6 @@ public sealed class GameOverlayCoordinator : IDisposable
     internal static bool KeepCaptureDuringForegroundLoss(int captureProcessId, int? confirmedProcessId, TimeSpan elapsed) =>
         captureProcessId > 0 && captureProcessId == confirmedProcessId && elapsed >= TimeSpan.Zero && elapsed <= FocusLossGrace;
 
-    private async Task RunPipeServerAsync(CancellationToken cancellationToken)
-    {
-        while (!cancellationToken.IsCancellationRequested)
-        {
-            try
-            {
-                await using var pipe = new NamedPipeServerStream(
-                    _pipeName,
-                    PipeDirection.Out,
-                    1,
-                    PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-                await pipe.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
-                await using var writer = new StreamWriter(
-                    pipe,
-                    new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-                    bufferSize: 16 * 1024,
-                    leaveOpen: true)
-                {
-                    AutoFlush = true,
-                };
-                long lastSentVersion = -1;
-                var lastSentAt = DateTimeOffset.MinValue;
-                while (!cancellationToken.IsCancellationRequested && pipe.IsConnected)
-                {
-                    var snapshot = _latestSnapshot;
-                    var version = Volatile.Read(ref _snapshotVersion);
-                    var now = DateTimeOffset.UtcNow;
-                    if (snapshot is not null &&
-                        (version != lastSentVersion || now - lastSentAt >= LoopInterval))
-                    {
-                        await writer.WriteLineAsync(
-                            JsonSerializer.Serialize(snapshot, JsonOptions).AsMemory(),
-                            cancellationToken).ConfigureAwait(false);
-                        lastSentVersion = version;
-                        lastSentAt = now;
-                    }
-
-                    await Task.Delay(50, cancellationToken).ConfigureAwait(false);
-                }
-            }
-            catch (Exception exception) when (exception is IOException
-                or OperationCanceledException
-                or ObjectDisposedException)
-            {
-                if (!cancellationToken.IsCancellationRequested)
-                {
-                    await Task.Delay(500, cancellationToken).ConfigureAwait(false);
-                }
-            }
-        }
-    }
-
     private GameOverlaySnapshot CreateSnapshot(
         DateTimeOffset capturedAt,
         string state,
@@ -637,30 +588,39 @@ public sealed class GameOverlayCoordinator : IDisposable
     private static readonly object GpuIdCacheLock = new();
     private static (string Name, string Backend)? _cachedNativeGpuId;
 
-    private static (string Name, string Backend) ResolveNativeGpuIdentity()
+    private static long _lastGpuIdentityTicks;
+
+    private static (string Name, string Backend, uint ThrottleFlags) ResolveNativeGpuState()
     {
+        var nowTicks = Environment.TickCount64;
         lock (GpuIdCacheLock)
         {
-            if (_cachedNativeGpuId is { } cached && !string.IsNullOrEmpty(cached.Name))
+            if (_cachedNativeGpuId is { } cached && !string.IsNullOrEmpty(cached.Name) &&
+                nowTicks - Interlocked.Read(ref _lastGpuIdentityTicks) < 2_000)
             {
-                return cached;
+                return (cached.Name, cached.Backend, _cachedGpuThrottleFlags);
             }
         }
-        var gpus = HardwareDashboard.Application.Native.TuringNativeInterop.TryReadGpus(1);
-        if (gpus is { Length: > 0 })
+        var gpus = HardwareDashboard.Application.Native.TuringNativeInterop.TryReadGpus(4);
+        var primary = HardwareDashboard.Application.Native.TuringNativeInterop.SelectPrimaryGpu(gpus);
+        if (primary is { } gpu)
         {
-            var resolved = (gpus[0].GetName(), gpus[0].GetBackend());
-            if (!string.IsNullOrEmpty(resolved.Item1))
+            var resolved = (gpu.GetName(), gpu.GetBackend());
+            lock (GpuIdCacheLock)
             {
-                lock (GpuIdCacheLock)
+                if (!string.IsNullOrEmpty(resolved.Item1))
                 {
                     _cachedNativeGpuId = resolved;
                 }
+                _cachedGpuThrottleFlags = gpu.ThrottleFlags;
+                Interlocked.Exchange(ref _lastGpuIdentityTicks, nowTicks);
             }
-            return resolved;
+            return (resolved.Item1, resolved.Item2, gpu.ThrottleFlags);
         }
-        return (string.Empty, string.Empty);
+        return (string.Empty, string.Empty, 0u);
     }
+
+    private static uint _cachedGpuThrottleFlags;
 
     private void PublishToNativeSharedMemory(GameOverlaySnapshot snapshot, bool visible)
     {
@@ -713,9 +673,9 @@ public sealed class GameOverlayCoordinator : IDisposable
         {
             Sequence = Interlocked.Increment(ref _shmSequence),
             TimestampUtcMs = snapshot.CapturedAt.ToUnixTimeMilliseconds(),
-            Fps = (float)(snapshot.Fps ?? 0d),
-            OnePctLow = (float)(snapshot.OnePercentLowFps ?? 0d),
-            FrameTimeMs = (float)(snapshot.FrameTimeMilliseconds ?? 0d),
+            Fps = snapshot.Fps is double fps ? (float)fps : float.NaN,
+            OnePctLow = snapshot.OnePercentLowFps is double low ? (float)low : float.NaN,
+            FrameTimeMs = snapshot.FrameTimeMilliseconds is double ft ? (float)ft : float.NaN,
             HudVisible = visible ? 1u : 0u,
             HudLayout = layout,
             HudSize = size,
@@ -724,15 +684,15 @@ public sealed class GameOverlayCoordinator : IDisposable
             HudOpacityPct = (uint)Math.Clamp(Math.Round(snapshot.Opacity * 100d), 20d, 100d),
             HudPosX = -1,
             HudPosY = -1,
-            P99FrameTimeMs = (float)(snapshot.P99FrameTimeMilliseconds ?? 0d),
-            PointOnePctLow = (float)(snapshot.PointOnePercentLowFps ?? 0d),
-            CpuTempC = (float)(snapshot.CpuTemperatureCelsius ?? 0d),
-            CpuClockMhz = (float)(snapshot.CpuClockMegahertz ?? 0d),
-            CpuPowerW = (float)(snapshot.CpuPowerWatts ?? 0d),
-            CpuFanRpm = (float)(snapshot.CpuFanRpm ?? 0d),
-            GpuClockMhz = (float)(snapshot.GpuClockMegahertz ?? 0d),
-            GpuFanRpm = (float)(snapshot.GpuFanRpm ?? 0d),
-            MemDataRateMts = (float)(snapshot.MemoryConfiguredDataRateMegaTransfersPerSecond ?? 0d),
+            P99FrameTimeMs = snapshot.P99FrameTimeMilliseconds is double p99 ? (float)p99 : float.NaN,
+            PointOnePctLow = snapshot.PointOnePercentLowFps is double p01 ? (float)p01 : float.NaN,
+            CpuTempC = snapshot.CpuTemperatureCelsius is double ct ? (float)ct : float.NaN,
+            CpuClockMhz = snapshot.CpuClockMegahertz is double cc ? (float)cc : float.NaN,
+            CpuPowerW = snapshot.CpuPowerWatts is double cp ? (float)cp : float.NaN,
+            CpuFanRpm = snapshot.CpuFanRpm is double cf ? (float)cf : float.NaN,
+            GpuClockMhz = snapshot.GpuClockMegahertz is double gc ? (float)gc : float.NaN,
+            GpuFanRpm = snapshot.GpuFanRpm is double gf ? (float)gf : float.NaN,
+            MemDataRateMts = snapshot.MemoryConfiguredDataRateMegaTransfersPerSecond is double mr ? (float)mr : float.NaN,
             DiskPct = _viewModel.IsStorageActiveMeterAvailable ? (float)_viewModel.ReadoutStorageActive : float.NaN,
             TargetLeft = snapshot.TargetLeft,
             TargetTop = snapshot.TargetTop,
@@ -747,10 +707,11 @@ public sealed class GameOverlayCoordinator : IDisposable
         shm.Gpu.PowerW = snapshot.GpuPowerWatts ?? double.NaN;
         shm.Gpu.VramUsedMib = snapshot.GpuMemoryUsedBytes is double vUsed ? vUsed / (1024d * 1024d) : double.NaN;
         shm.Gpu.VramTotalMib = snapshot.GpuMemoryCapacityBytes is double vCap ? vCap / (1024d * 1024d) : double.NaN;
-        var (gpuName, gpuBackend) = ResolveNativeGpuIdentity();
+        var (gpuName, gpuBackend, gpuThrottle) = ResolveNativeGpuState();
         shm.Gpu.SetName(gpuName);
         shm.Gpu.SetBackend(gpuBackend);
-        shm.GpuBusyMs = (float)(snapshot.GpuBusyMilliseconds ?? 0d);
+        shm.Gpu.ThrottleFlags = gpuThrottle;
+        shm.GpuBusyMs = snapshot.GpuBusyMilliseconds is double gb ? (float)gb : float.NaN;
         shm.SetGameName(snapshot.ProcessName);
         shm.SetHudState(snapshot.RuntimeState);
         shm.SetPresentMode(snapshot.PresentMode);
@@ -897,7 +858,7 @@ public sealed class GameOverlayCoordinator : IDisposable
         _viewModel.GameHudVisibilityRequested -= OnVisibilityRequested;
         _cancellation.Cancel();
         var completed = false;
-        try { completed = Task.WaitAll([_runtimeTask, _pipeTask], TimeSpan.FromMilliseconds(1500)); } catch { }
+        try { completed = _runtimeTask.Wait(TimeSpan.FromMilliseconds(1500)); } catch { }
         _frameMonitor.Dispose();
         _rtssBridge.Dispose();
         StopOverlayProcess();
@@ -908,7 +869,7 @@ public sealed class GameOverlayCoordinator : IDisposable
         }
         else
         {
-            _ = Task.WhenAll(_runtimeTask, _pipeTask).ContinueWith(
+            _ = _runtimeTask.ContinueWith(
                 _ => _cancellation.Dispose(),
                 CancellationToken.None,
                 TaskContinuationOptions.ExecuteSynchronously,

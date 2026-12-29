@@ -89,7 +89,7 @@ public sealed class RuntimeLibreHardwareMonitorProvider : IHardwareProvider, IDi
         // Native C++20 IOCTL (turing_native.dll) reads NVMe/SATA SMART in ~3 ms;
         // LHM's IsStorageEnabled stalls Computer.Open() ~36 s and blocks PhysicalDisk PDH.
         IsStorageEnabled = !OperatingSystem.IsWindows() || !Native.TuringNativeInterop.IsAvailable,
-        IsBatteryEnabled = true,
+        IsBatteryEnabled = !OperatingSystem.IsWindows() || !Native.TuringNativeInterop.IsAvailable,
         IsPsuEnabled = true,
     };
     private readonly TimeProvider _timeProvider;
@@ -615,9 +615,18 @@ internal sealed record RuntimeLhmCatalog(
             mapping.Capability);
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> StableIdCache =
+        new(StringComparer.Ordinal);
+
     private static string StableId(string category, string source) =>
-        $"{RuntimeLibreHardwareMonitorProvider.ProviderId}/catalog/{category}/" +
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(source)).AsSpan(0, 10)).ToLowerInvariant();
+        StableIdCache.GetOrAdd($"{category}|{source}", static key =>
+        {
+            var sep = key.IndexOf('|');
+            var cat = key[..sep];
+            var src = key[(sep + 1)..];
+            return $"{RuntimeLibreHardwareMonitorProvider.ProviderId}/catalog/{cat}/" +
+                   Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(src)).AsSpan(0, 10)).ToLowerInvariant();
+        });
 
     private static HardwareDeviceKind DeviceKind(string hardwareType) => hardwareType switch
     {

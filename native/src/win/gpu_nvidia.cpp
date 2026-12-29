@@ -24,6 +24,7 @@ using NvmlPowerFn = int(*)(void*, unsigned int*);
 using NvmlClockFn = int(*)(void*, int, unsigned int*);
 using NvmlFanFn = int(*)(void*, unsigned int*);
 using NvmlPciFn = int(*)(void*, void*);
+using NvmlThrottleFn = int(*)(void*, unsigned long long*);
 
 struct NvmlUtil { unsigned int gpu; unsigned int memory; };
 struct NvmlMem { unsigned long long total; unsigned long long free; unsigned long long used; };
@@ -58,6 +59,7 @@ NvmlPowerFn g_nvmlLimit = nullptr;
 NvmlClockFn g_nvmlClock = nullptr;
 NvmlFanFn g_nvmlFan = nullptr;
 NvmlPciFn g_nvmlPci = nullptr;
+NvmlThrottleFn g_nvmlThrottle = nullptr;
 
 HMODULE g_nvapi = nullptr;
 NvapiBufferFn g_nvapiControlGet = nullptr;
@@ -96,6 +98,7 @@ void EnsureNvml() {
         g_nvmlClock = reinterpret_cast<NvmlClockFn>(GetProcAddress(g_nvml, "nvmlDeviceGetClockInfo"));
         g_nvmlFan = reinterpret_cast<NvmlFanFn>(GetProcAddress(g_nvml, "nvmlDeviceGetFanSpeed"));
         g_nvmlPci = reinterpret_cast<NvmlPciFn>(GetProcAddress(g_nvml, "nvmlDeviceGetPciInfo_v3"));
+        g_nvmlThrottle = reinterpret_cast<NvmlThrottleFn>(GetProcAddress(g_nvml, "nvmlDeviceGetCurrentClocksThrottleReasons"));
         g_nvmlReady = (g_nvmlCount != nullptr && g_nvmlHandle != nullptr);
     } else {
         FreeLibrary(g_nvml);
@@ -163,6 +166,25 @@ int32_t WriteNvapiFan(uint32_t bus_number, uint32_t cooler_id, uint32_t level, u
     return TI_ERR_UNAVAILABLE;
 }
 
+bool NvapiHasControllableCooler(uint32_t bus_number) {
+    if (!g_nvapiReady) return false;
+    void* handles[64]{};
+    int count = 0;
+    if (g_nvapiEnum(handles, &count) != 0) return false;
+    for (int i = 0; i < count && i < 64; ++i) {
+        unsigned int bus = 0;
+        if (g_nvapiBus(handles[i], &bus) != 0 || bus != bus_number) continue;
+        std::vector<uint8_t> data(1452, 0);
+        const uint32_t version = 1452u | (1u << 16);
+        std::memcpy(data.data(), &version, 4);
+        if (g_nvapiControlGet(handles[i], data.data()) != 0) return false;
+        int32_t ctrlCount = 0;
+        std::memcpy(&ctrlCount, data.data() + 8, 4);
+        return ctrlCount > 0 && ctrlCount <= 32;
+    }
+    return false;
+}
+
 } // namespace
 
 namespace ti_internal {
@@ -209,8 +231,26 @@ int32_t ReadNvidiaGpus(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out
         if (g_nvmlClock && g_nvmlClock(dev, 2, &v) == 0) g.mem_mhz = v;
         if (g_nvmlFan && g_nvmlFan(dev, &v) == 0) g.fan_duty_pct = v;
 
+        // Read real NVML clock throttle bitmask (zero synthetic flags).
+        g.throttle_flags = TI_GPU_FLAG_DISCRETE;
+        if (g_nvmlThrottle) {
+            unsigned long long reasons = 0;
+            if (g_nvmlThrottle(dev, &reasons) == 0) {
+                if (reasons & 0x0000000000000001ULL) g.throttle_flags |= TI_GPU_THROTTLE_IDLE;
+                if (reasons & 0x0000000000000004ULL) g.throttle_flags |= TI_GPU_THROTTLE_POWER_CAP;
+                if (reasons & 0x0000000000000008ULL) g.throttle_flags |= TI_GPU_THROTTLE_HW_SLOWDOWN;
+                if (reasons & 0x0000000000000010ULL) g.throttle_flags |= TI_GPU_THROTTLE_SYNC_BOOST;
+                if (reasons & 0x0000000000000020ULL) g.throttle_flags |= TI_GPU_THROTTLE_SW_THERMAL;
+                if (reasons & 0x0000000000000040ULL) g.throttle_flags |= TI_GPU_THROTTLE_THERMAL;
+                if (reasons & 0x0000000000000080ULL) g.throttle_flags |= TI_GPU_THROTTLE_HW_SLOWDOWN;
+            }
+        }
+        if (g.vram_total_mib > 0.0 && std::isfinite(g.vram_used_mib) && (g.vram_used_mib / g.vram_total_mib) >= 0.95) {
+            g.throttle_flags |= TI_GPU_THROTTLE_VRAM_HIGH;
+        }
+
         EnsureNvapi();
-        g.has_fan_control = g_nvapiReady ? 1u : 0u;
+        g.has_fan_control = NvapiHasControllableCooler(g.bus_number) ? 1u : 0u;
         out_gpus[written++] = g;
     }
     *out_count = written;
@@ -224,6 +264,25 @@ int32_t SetNvidiaFanDuty(uint32_t bus_number, uint32_t cooler_id, uint32_t duty_
 
 int32_t SetNvidiaFanAuto(uint32_t bus_number, uint32_t cooler_id) {
     return WriteNvapiFan(bus_number, cooler_id, 0u, 0u);
+}
+
+bool NvapiHasControllableCooler(uint32_t bus_number) {
+    if (!g_nvapiReady) return false;
+    void* handles[64]{};
+    int count = 0;
+    if (g_nvapiEnum(handles, &count) != 0) return false;
+    for (int i = 0; i < count && i < 64; ++i) {
+        unsigned int bus = 0;
+        if (g_nvapiBus(handles[i], &bus) != 0 || bus != bus_number) continue;
+        std::vector<uint8_t> data(1452, 0);
+        const uint32_t version = 1452u | (1u << 16);
+        std::memcpy(data.data(), &version, 4);
+        if (g_nvapiControlGet(handles[i], data.data()) != 0) return false;
+        int32_t ctrlCount = 0;
+        std::memcpy(&ctrlCount, data.data() + 8, 4);
+        return ctrlCount > 0 && ctrlCount <= 32;
+    }
+    return false;
 }
 
 } // namespace ti_internal

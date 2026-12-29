@@ -47,16 +47,25 @@ public sealed class LinuxHwmonFanControlBackend : IFanControlBackend
 
                 var idx = match.Groups[1].Value;
                 var enablePath = Path.Combine(dir, $"pwm{idx}_enable");
+                var maxPath = Path.Combine(dir, $"pwm{idx}_max");
                 var fanInputPath = Path.Combine(dir, $"fan{idx}_input");
                 var fanLabel = LinuxTelemetryFiles.ReadTrimmed(Path.Combine(dir, $"fan{idx}_label")) ?? $"PWM{idx}";
                 var id = $"linux-hwmon/{chip}/pwm{idx}";
 
                 var rawPwm = LinuxTelemetryFiles.ReadInt64(pwmFile);
                 var rawEnable = LinuxTelemetryFiles.ReadInt64(enablePath);
+                var rawMax = LinuxTelemetryFiles.ReadInt64(maxPath);
+                var maxPwm = rawMax is >= 100 and <= 65535 ? (double)rawMax.Value : 255d;
                 var rpm = LinuxTelemetryFiles.ReadInt64(fanInputPath);
                 var hasEnable = File.Exists(enablePath);
-                var writable = CanWriteFile(pwmFile) && (!hasEnable || CanWriteFile(enablePath));
-                var dutyPct = rawPwm is >= 0 and <= 255 ? Math.Round(rawPwm.Value / 255d * 100d, 1) : (double?)null;
+                var directWritable = CanWriteFile(pwmFile) && (!hasEnable || CanWriteFile(enablePath));
+                var needsPolkit = !directWritable &&
+                    LinuxSysfsPermissionHelper.CanElevateViaPolkit(pwmFile) &&
+                    (!hasEnable || LinuxSysfsPermissionHelper.CanElevateViaPolkit(enablePath));
+                var writable = directWritable || needsPolkit;
+                var dutyPct = rawPwm is >= 0 && rawPwm.Value <= maxPwm
+                    ? Math.Round(rawPwm.Value / maxPwm * 100d, 1)
+                    : (double?)null;
 
                 var mode = rawEnable switch
                 {
@@ -65,7 +74,7 @@ public sealed class LinuxHwmonFanControlBackend : IFanControlBackend
                     _ => "Automatic",
                 };
 
-                _channels[id] = new PwmChannelMeta(pwmFile, hasEnable ? enablePath : null, fanInputPath, rawEnable);
+                _channels[id] = new PwmChannelMeta(pwmFile, hasEnable ? enablePath : null, fanInputPath, rawEnable, maxPwm);
                 list.Add(new FanChannel(
                     Id: id,
                     Name: $"{driver} · {fanLabel}",
@@ -78,13 +87,15 @@ public sealed class LinuxHwmonFanControlBackend : IFanControlBackend
                     Maximum: 100,
                     HasWriteInterface: writable,
                     Verified: false,
-                    Reason: writable
+                    Reason: directWritable
                         ? $"{pwmFile} (enable={rawEnable?.ToString(CultureInfo.InvariantCulture) ?? "n/a"})"
-                        : $"{pwmFile} (read-only; authorize via Polkit pkexec)",
+                        : needsPolkit
+                            ? $"{pwmFile}（需 Polkit 授权写入；点击“验证安全控制”将弹出系统授权）"
+                            : $"{pwmFile}（硬件或固件只读）",
                     Mode: mode,
                     Owned: _ownedDutyPercent.ContainsKey(id),
                     Tier: writable ? FanControlTier.PwmControl : FanControlTier.ReadOnly,
-                    BlockedReasonCode: writable ? "UNVERIFIED" : "WMI_ACCESS_DENIED",
+                    BlockedReasonCode: directWritable ? "UNVERIFIED" : needsPolkit ? "POLKIT_AUTH_REQUIRED" : "READ_ONLY_FIRMWARE",
                     ValidationProfile: "SlowRamp"));
             }
         }
@@ -122,7 +133,7 @@ public sealed class LinuxHwmonFanControlBackend : IFanControlBackend
         }
 
         var clampedDuty = Math.Clamp(duty, 0d, 100d);
-        var pwmValue = (int)Math.Round(clampedDuty / 100d * 255d);
+        var pwmValue = (int)Math.Round(clampedDuty / 100d * meta.MaxPwm);
 
         var restoreMode = 2;
         if (meta.EnablePath is not null)
@@ -169,6 +180,19 @@ public sealed class LinuxHwmonFanControlBackend : IFanControlBackend
         _ownedDutyPercent.Remove(channelId);
     }
 
+    public string? GetGuardianRestoreArgument(string channelId)
+    {
+        if (_originalEnableMode.TryGetValue(channelId, out var original))
+        {
+            return original.ToString(CultureInfo.InvariantCulture);
+        }
+        if (_channels.TryGetValue(channelId, out var meta) && meta.LastEnable is >= 0 and <= 5)
+        {
+            return meta.LastEnable.Value.ToString(CultureInfo.InvariantCulture);
+        }
+        return "2";
+    }
+
     public void Dispose()
     {
         foreach (var id in _ownedDutyPercent.Keys.ToArray())
@@ -211,5 +235,32 @@ public sealed class LinuxHwmonFanControlBackend : IFanControlBackend
         }
     }
 
-    private sealed record PwmChannelMeta(string PwmPath, string? EnablePath, string FanInputPath, long? LastEnable);
+    private sealed record PwmChannelMeta(string PwmPath, string? EnablePath, string FanInputPath, long? LastEnable, double MaxPwm);
+}
+
+internal static class LinuxSysfsPermissionHelper
+{
+    private static readonly bool HasPkexec = OperatingSystem.IsLinux() && File.Exists("/usr/bin/pkexec");
+
+    /// <summary>
+    /// Distinguishes root-owned writable sysfs attributes (mode includes owner write bit, e.g. 0644)
+    /// from truly firmware-read-only attributes (e.g. 0444) so non-root desktop users can trigger Polkit.
+    /// </summary>
+    public static bool CanElevateViaPolkit(string path)
+    {
+        if (!OperatingSystem.IsLinux() || !HasPkexec || !File.Exists(path) || Environment.UserName == "root")
+        {
+            return false;
+        }
+
+        try
+        {
+            var mode = File.GetUnixFileMode(path);
+            return (mode & UnixFileMode.UserWrite) != 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 }

@@ -708,6 +708,19 @@ public partial class MainViewModel
             _lastHistorySample = null;
         }
 
+        RecordQuickOverviewEnergySample(
+            snapshot.CapturedAt,
+            CurrentSnapshotValue(snapshot, _activeCpuPowerSensorId),
+            CurrentSnapshotValue(snapshot, _activeGpuPowerSensorId));
+        RecordThermalBenchmarkSample(snapshot);
+        EvaluateAlerts(snapshot);
+
+        // Tray cold-sleep: skip regenerating 10+ Point[] trend arrays and UI bindings while all windows are hidden.
+        if (_isTrayColdSleep && !_isQuickOverviewOpen)
+        {
+            return;
+        }
+
         CpuTrendPoints = ToTrendPoints(_cpuHistory);
         GpuTrendPoints = ToTrendPoints(_gpuHistory);
         CpuTemperatureTrendPoints = ToTrendPoints(_cpuTemperatureHistory, TelemetryVisualScales.TemperatureCelsiusMaximum);
@@ -715,16 +728,10 @@ public partial class MainViewModel
         MemoryTrendPoints = ToTrendPoints(_memoryHistory);
         StorageActivityTrendPoints = ToTrendPoints(_storageActivityHistory);
         UpdateLiveLoadTrendPoints();
-        RecordQuickOverviewEnergySample(
-            snapshot.CapturedAt,
-            CurrentSnapshotValue(snapshot, _activeCpuPowerSensorId),
-            CurrentSnapshotValue(snapshot, _activeGpuPowerSensorId));
         UpdateStorageTrendPoints();
         UpdateNetworkTrendPoints();
         HistorySampleCountText = $"{_historySamples.Count} / {MaximumLiveLoadSamples} POINTS";
         HistorySpanText = FormatHistorySpan();
-        RecordThermalBenchmarkSample(snapshot);
-        EvaluateAlerts(snapshot);
         NotifyReadingDisplayProperties();
     }
 

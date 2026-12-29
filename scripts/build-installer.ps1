@@ -53,6 +53,8 @@ if (-not (Test-Path -LiteralPath $payload -PathType Container)) {
 foreach ($requiredFile in @(
     'TuringInsight.exe',
     'TuringInsight.Agent.exe',
+    'turing_native.dll',
+    'turing_fan_guard.exe',
     'turing_hud.exe',
     'turing_daemon.exe',
     'Tools\PresentMon\PresentMon-2.6.0-x64.exe',

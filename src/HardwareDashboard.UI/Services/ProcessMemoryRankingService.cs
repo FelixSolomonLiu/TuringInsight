@@ -42,10 +42,12 @@ public static class ProcessMemoryRankingService
 
         var isLinux = OperatingSystem.IsLinux();
         IReadOnlyList<RawProcessMemorySample> samples;
+        var sortMode = usePrivateBytes
+            ? HardwareDashboard.Application.Native.TiNativeConstants.ProcSortPrivateBytes
+            : HardwareDashboard.Application.Native.TiNativeConstants.ProcSortWorkingSet;
+        var fetchCount = groupByName ? 1024 : Math.Clamp(topCount * 2, 32, 256);
         if (HardwareDashboard.Application.Native.TuringNativeInterop.IsAvailable &&
-            !groupByName &&
-            !usePrivateBytes &&
-            HardwareDashboard.Application.Native.TuringNativeInterop.TryReadTopProcesses(Math.Clamp(topCount * 2, 16, 128)) is { Length: > 0 } nativeEntries)
+            HardwareDashboard.Application.Native.TuringNativeInterop.TryReadTopProcesses(fetchCount, sortMode) is { Length: > 0 } nativeEntries)
         {
             var nativeList = new List<RawProcessMemorySample>(nativeEntries.Length);
             for (var i = 0; i < nativeEntries.Length; i++)

@@ -278,6 +278,15 @@ public sealed class DependencyDownloadService : IDependencyDownloadService, IDis
         string? zipUrl = null;
         string? zipName = null;
         string? sumsUrl = null;
+        var archRid = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture switch
+        {
+            System.Runtime.InteropServices.Architecture.Arm64 => "win-arm64",
+            _ => "win-x64",
+        };
+        var expectedSumSuffix = "-SHA256SUMS.txt";
+        var candidates = new List<(string Name, string Url)>();
+        var checksumAssets = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         if (doc.RootElement.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
         {
             foreach (var asset in assets.EnumerateArray())
@@ -290,15 +299,25 @@ public sealed class DependencyDownloadService : IDependencyDownloadService, IDis
                 }
 
                 if (name.Contains("portable", StringComparison.OrdinalIgnoreCase) &&
+                    name.Contains(archRid, StringComparison.OrdinalIgnoreCase) &&
                     name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
                 {
-                    zipName = name;
-                    zipUrl = url;
+                    candidates.Add((name, url));
                 }
-                else if (name.EndsWith("SHA256SUMS.txt", StringComparison.OrdinalIgnoreCase))
+                else if (name.EndsWith(expectedSumSuffix, StringComparison.OrdinalIgnoreCase))
                 {
-                    sumsUrl = url;
+                    checksumAssets[name] = url;
                 }
+            }
+        }
+
+        if (candidates.Count > 0)
+        {
+            (zipName, zipUrl) = candidates[0];
+            var baseName = Path.GetFileNameWithoutExtension(zipName);
+            if (!checksumAssets.TryGetValue(baseName + expectedSumSuffix, out sumsUrl))
+            {
+                checksumAssets.TryGetValue($"TuringInsight-{archRid}{expectedSumSuffix}", out sumsUrl);
             }
         }
 
@@ -307,8 +326,8 @@ public sealed class DependencyDownloadService : IDependencyDownloadService, IDis
             !DependencyDownloadCatalog.IsAllowedHttpsUrl(zipUri))
         {
             return Fail(
-                "未在最新官方 Release 中找到便携包资产，请点击“更多 ▾ → 浏览器打开直链”查看发布页。",
-                "Could not locate portable ZIP in the latest GitHub Release; open the release page in browser.");
+                $"未在最新官方 Release 中找到匹配当前架构（{archRid}）的便携包资产，请点击“更多 ▾ → 浏览器打开直链”查看发布页。",
+                $"Could not locate {archRid} portable ZIP in the latest GitHub Release; open the release page in browser.");
         }
 
         string? expectedZipSha = null;
@@ -318,6 +337,14 @@ public sealed class DependencyDownloadService : IDependencyDownloadService, IDis
         {
             var sumsText = await _httpClient.GetStringAsync(sumsUri, cancellationToken).ConfigureAwait(false);
             expectedZipSha = ParseExpectedChecksum(sumsText, zipName);
+        }
+
+        // Fail-closed: never extract a downloaded companion executable without a verified SHA-256 checksum.
+        if (string.IsNullOrWhiteSpace(expectedZipSha))
+        {
+            return Fail(
+                $"未找到 {zipName} 对应的官方 SHA-256 校验文件，为保障安全已中止下载。",
+                $"Missing official SHA-256 checksum for {zipName}; aborted for integrity safety.");
         }
 
         Directory.CreateDirectory(DownloadsDirectory);
@@ -331,8 +358,7 @@ public sealed class DependencyDownloadService : IDependencyDownloadService, IDis
                 progress,
                 cancellationToken).ConfigureAwait(false);
 
-            if (!string.IsNullOrWhiteSpace(expectedZipSha) &&
-                !string.Equals(actualZipSha, expectedZipSha, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(actualZipSha, expectedZipSha, StringComparison.OrdinalIgnoreCase))
             {
                 return Fail(
                     "便携包 SHA-256 与官方 SHA256SUMS.txt 不一致，已中止提取。",

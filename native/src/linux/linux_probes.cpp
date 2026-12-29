@@ -16,9 +16,20 @@
 #include <sstream>
 #include <string>
 #include <unistd.h>
+#include <unordered_map>
 #include <vector>
 
 namespace {
+
+struct NetCounter {
+    uint64_t rx = 0;
+    uint64_t tx = 0;
+};
+
+struct DiskCounter {
+    uint64_t rd = 0;
+    uint64_t wr = 0;
+};
 
 std::mutex g_linuxMutex;
 bool g_prevCpuValid = false;
@@ -26,10 +37,8 @@ uint64_t g_prevIdle = 0;
 uint64_t g_prevTotal = 0;
 
 bool g_prevIoValid = false;
-uint64_t g_prevNetRx = 0;
-uint64_t g_prevNetTx = 0;
-uint64_t g_prevDiskRd = 0;
-uint64_t g_prevDiskWr = 0;
+std::unordered_map<std::string, NetCounter> g_prevNetByIface;
+std::unordered_map<std::string, DiskCounter> g_prevDiskByDev;
 std::chrono::steady_clock::time_point g_prevIoAt{};
 
 std::string ReadTrimmed(const std::string& path) {
@@ -52,8 +61,17 @@ void CopyStr(char* dst, size_t dst_size, const std::string& src) {
 
 bool IsWholeBlockDisk(const std::string& name) {
     if (name.rfind("nvme", 0) == 0) {
-        // Match nvme0n1, exclude partitions like nvme0n1p1
-        return name.find('n', 4) != std::string::npos && name.find('p', 5) == std::string::npos;
+        // Match nvme0n1; exclude partitions (nvme0n1p1) and multipath controller nodes (nvme0c0n1).
+        return name.find('c', 4) == std::string::npos &&
+               name.find('n', 4) != std::string::npos &&
+               name.find('p', 5) == std::string::npos;
+    }
+    if (name.rfind("mmcblk", 0) == 0) {
+        // Match mmcblk0; exclude partitions (mmcblk0p1) and boot/rpmb pseudo-devices.
+        return name.size() >= 7 &&
+               name.find('p', 6) == std::string::npos &&
+               name.find("boot", 6) == std::string::npos &&
+               name.find("rpmb", 6) == std::string::npos;
     }
     if ((name.rfind("sd", 0) == 0 || name.rfind("vd", 0) == 0 || name.rfind("xvd", 0) == 0) && name.size() >= 3) {
         const char last = name.back();
@@ -73,6 +91,7 @@ using NvmlMemFn = int(*)(void*, void*);
 using NvmlPowerFn = int(*)(void*, unsigned int*);
 using NvmlClockFn = int(*)(void*, int, unsigned int*);
 using NvmlFanFn = int(*)(void*, unsigned int*);
+using NvmlThrottleFn = int(*)(void*, unsigned long long*);
 
 struct LinuxNvmlUtil { unsigned int gpu; unsigned int memory; };
 struct LinuxNvmlMem { unsigned long long total; unsigned long long free; unsigned long long used; };
@@ -90,6 +109,7 @@ NvmlPowerFn g_nvmlPower = nullptr;
 NvmlPowerFn g_nvmlLimit = nullptr;
 NvmlClockFn g_nvmlClock = nullptr;
 NvmlFanFn g_nvmlFan = nullptr;
+NvmlThrottleFn g_nvmlThrottle = nullptr;
 
 void EnsureLinuxNvml() {
     if (g_checkedNvml) return;
@@ -109,6 +129,7 @@ void EnsureLinuxNvml() {
         g_nvmlLimit = reinterpret_cast<NvmlPowerFn>(dlsym(g_nvmlLib, "nvmlDeviceGetEnforcedPowerLimit"));
         g_nvmlClock = reinterpret_cast<NvmlClockFn>(dlsym(g_nvmlLib, "nvmlDeviceGetClockInfo"));
         g_nvmlFan = reinterpret_cast<NvmlFanFn>(dlsym(g_nvmlLib, "nvmlDeviceGetFanSpeed"));
+        g_nvmlThrottle = reinterpret_cast<NvmlThrottleFn>(dlsym(g_nvmlLib, "nvmlDeviceGetCurrentClocksThrottleReasons"));
         g_nvmlReady = (g_nvmlCount && g_nvmlHandle);
     } else {
         dlclose(g_nvmlLib);
@@ -216,8 +237,8 @@ int32_t ReadSystem(ti_system_sample_t* out_sample) {
         }
     }
 
-    // 5. Network (/proc/net/dev) & physical disk (/proc/diskstats) throughput deltas
-    uint64_t totalRx = 0, totalTx = 0;
+    // 5. Per-interface network (/proc/net/dev) & per-disk (/proc/diskstats) deltas
+    std::unordered_map<std::string, NetCounter> curNet;
     {
         std::ifstream netf("/proc/net/dev");
         std::string line;
@@ -227,20 +248,21 @@ int32_t ReadSystem(ti_system_sample_t* out_sample) {
             const auto colon = line.find(':');
             if (colon == std::string::npos) continue;
             std::string iface = line.substr(0, colon);
-            iface.erase(0, iface.find_first_not_of(" \t"));
+            const auto firstNonWs = iface.find_first_not_of(" \t");
+            if (firstNonWs == std::string::npos) continue;
+            iface.erase(0, firstNonWs);
             if (iface == "lo") continue;
             std::istringstream iss(line.substr(colon + 1));
             uint64_t rxBytes = 0, dummy = 0, txBytes = 0;
             if (!(iss >> rxBytes)) continue;
             for (int k = 0; k < 7; ++k) iss >> dummy;
             if (iss >> txBytes) {
-                totalRx += rxBytes;
-                totalTx += txBytes;
+                curNet[iface] = { rxBytes, txBytes };
             }
         }
     }
 
-    uint64_t totalDiskRd = 0, totalDiskWr = 0;
+    std::unordered_map<std::string, DiskCounter> curDisk;
     {
         std::ifstream df("/proc/diskstats");
         std::string line;
@@ -253,8 +275,7 @@ int32_t ReadSystem(ti_system_sample_t* out_sample) {
             if (!(iss >> major >> minor >> dev)) continue;
             if (!IsWholeBlockDisk(dev)) continue;
             if (iss >> rdIos >> rdMerges >> rdSectors >> rdTicks >> wrIos >> wrMerges >> wrSectors) {
-                totalDiskRd += rdSectors * 512ull;
-                totalDiskWr += wrSectors * 512ull;
+                curDisk[dev] = { rdSectors * 512ull, wrSectors * 512ull };
             }
         }
     }
@@ -263,23 +284,35 @@ int32_t ReadSystem(ti_system_sample_t* out_sample) {
     if (g_prevIoValid) {
         const double dt = std::chrono::duration<double>(now - g_prevIoAt).count();
         if (dt > 0.05) {
-            if (totalRx >= g_prevNetRx) out_sample->net_rx_bytes_per_sec = static_cast<double>(totalRx - g_prevNetRx) / dt;
-            if (totalTx >= g_prevNetTx) out_sample->net_tx_bytes_per_sec = static_cast<double>(totalTx - g_prevNetTx) / dt;
-            if (totalDiskRd >= g_prevDiskRd) out_sample->disk_read_bytes_per_sec = static_cast<double>(totalDiskRd - g_prevDiskRd) / dt;
-            if (totalDiskWr >= g_prevDiskWr) out_sample->disk_write_bytes_per_sec = static_cast<double>(totalDiskWr - g_prevDiskWr) / dt;
+            uint64_t dRx = 0, dTx = 0;
+            for (const auto& [iface, cur] : curNet) {
+                const auto it = g_prevNetByIface.find(iface);
+                if (it == g_prevNetByIface.end()) continue;
+                if (cur.rx >= it->second.rx) dRx += (cur.rx - it->second.rx);
+                if (cur.tx >= it->second.tx) dTx += (cur.tx - it->second.tx);
+            }
+            uint64_t dRd = 0, dWr = 0;
+            for (const auto& [dev, cur] : curDisk) {
+                const auto it = g_prevDiskByDev.find(dev);
+                if (it == g_prevDiskByDev.end()) continue;
+                if (cur.rd >= it->second.rd) dRd += (cur.rd - it->second.rd);
+                if (cur.wr >= it->second.wr) dWr += (cur.wr - it->second.wr);
+            }
+            out_sample->net_rx_bytes_per_sec = static_cast<double>(dRx) / dt;
+            out_sample->net_tx_bytes_per_sec = static_cast<double>(dTx) / dt;
+            out_sample->disk_read_bytes_per_sec = static_cast<double>(dRd) / dt;
+            out_sample->disk_write_bytes_per_sec = static_cast<double>(dWr) / dt;
         }
     }
     g_prevIoValid = true;
-    g_prevNetRx = totalRx;
-    g_prevNetTx = totalTx;
-    g_prevDiskRd = totalDiskRd;
-    g_prevDiskWr = totalDiskWr;
+    g_prevNetByIface = std::move(curNet);
+    g_prevDiskByDev = std::move(curDisk);
     g_prevIoAt = now;
 
     return TI_OK;
 }
 
-int32_t ReadTopProcesses(ti_process_entry_t* out_list, int32_t capacity, int32_t* out_count) {
+int32_t ReadTopProcessesEx(ti_process_entry_t* out_list, int32_t capacity, int32_t sort_mode, int32_t* out_count) {
     if (!out_list || !out_count || capacity <= 0) return TI_ERR_INVALID_ARG;
     *out_count = 0;
 
@@ -302,14 +335,16 @@ int32_t ReadTopProcesses(ti_process_entry_t* out_list, int32_t capacity, int32_t
         const std::string comm = ReadTrimmed(base + "/comm");
         if (comm.empty()) continue;
 
-        uint64_t rssPages = 0, totalPages = 0;
+        uint64_t rssPages = 0, totalPages = 0, sharedPages = 0;
         std::ifstream statm(base + "/statm");
         if (!(statm >> totalPages >> rssPages)) continue;
+        (void)(statm >> sharedPages);
 
+        const uint64_t pgBytes = static_cast<uint64_t>(pageSize > 0 ? pageSize : 4096);
         ti_process_entry_t e{};
         e.pid = static_cast<uint32_t>(pid);
-        e.working_set_bytes = rssPages * static_cast<uint64_t>(pageSize > 0 ? pageSize : 4096);
-        e.private_bytes = e.working_set_bytes;
+        e.working_set_bytes = rssPages * pgBytes;
+        e.private_bytes = (rssPages >= sharedPages ? (rssPages - sharedPages) : rssPages) * pgBytes;
         CopyStr(e.name, sizeof(e.name), comm);
 
         const std::string statLine = ReadTrimmed(base + "/stat");
@@ -345,18 +380,31 @@ int32_t ReadTopProcesses(ti_process_entry_t* out_list, int32_t capacity, int32_t
     }
     closedir(dir);
 
+    auto metricOf = [sort_mode](const ti_process_entry_t& e) -> uint64_t {
+        switch (sort_mode) {
+            case TI_PROC_SORT_PRIVATE_BYTES: return e.private_bytes;
+            case TI_PROC_SORT_CPU_TIME:      return e.cpu_time_100ns;
+            case TI_PROC_SORT_IO_BYTES:      return e.io_read_bytes + e.io_write_bytes;
+            default:                         return e.working_set_bytes;
+        }
+    };
+
+    const size_t limit = std::min<size_t>(items.size(), static_cast<size_t>(capacity));
     std::partial_sort(
         items.begin(),
-        items.begin() + std::min<size_t>(items.size(), static_cast<size_t>(capacity)),
+        items.begin() + static_cast<std::ptrdiff_t>(limit),
         items.end(),
-        [](const ti_process_entry_t& a, const ti_process_entry_t& b) {
-            return a.working_set_bytes > b.working_set_bytes;
+        [&metricOf](const ti_process_entry_t& a, const ti_process_entry_t& b) {
+            return metricOf(a) > metricOf(b);
         });
 
-    const int32_t count = static_cast<int32_t>(std::min<size_t>(items.size(), static_cast<size_t>(capacity)));
-    for (int32_t i = 0; i < count; ++i) out_list[i] = items[static_cast<size_t>(i)];
-    *out_count = count;
+    for (size_t i = 0; i < limit; ++i) out_list[i] = items[i];
+    *out_count = static_cast<int32_t>(limit);
     return TI_OK;
+}
+
+int32_t ReadTopProcesses(ti_process_entry_t* out_list, int32_t capacity, int32_t* out_count) {
+    return ReadTopProcessesEx(out_list, capacity, TI_PROC_SORT_WORKING_SET, out_count);
 }
 
 int32_t ReadBattery(ti_battery_info_t* out_battery) {
@@ -538,6 +586,22 @@ int32_t ReadGpus(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out_count
                 if (g_nvmlClock && g_nvmlClock(dev, 0, &v) == 0) g.core_mhz = v;
                 if (g_nvmlClock && g_nvmlClock(dev, 2, &v) == 0) g.mem_mhz = v;
                 if (g_nvmlFan && g_nvmlFan(dev, &v) == 0) g.fan_duty_pct = v;
+                g.throttle_flags = TI_GPU_FLAG_DISCRETE;
+                if (g_nvmlThrottle) {
+                    unsigned long long reasons = 0;
+                    if (g_nvmlThrottle(dev, &reasons) == 0) {
+                        if (reasons & 0x01ULL) g.throttle_flags |= TI_GPU_THROTTLE_IDLE;
+                        if (reasons & 0x04ULL) g.throttle_flags |= TI_GPU_THROTTLE_POWER_CAP;
+                        if (reasons & 0x08ULL) g.throttle_flags |= TI_GPU_THROTTLE_HW_SLOWDOWN;
+                        if (reasons & 0x10ULL) g.throttle_flags |= TI_GPU_THROTTLE_SYNC_BOOST;
+                        if (reasons & 0x20ULL) g.throttle_flags |= TI_GPU_THROTTLE_SW_THERMAL;
+                        if (reasons & 0x40ULL) g.throttle_flags |= TI_GPU_THROTTLE_THERMAL;
+                        if (reasons & 0x80ULL) g.throttle_flags |= TI_GPU_THROTTLE_HW_SLOWDOWN;
+                    }
+                }
+                if (g.vram_total_mib > 0.0 && std::isfinite(g.vram_used_mib) && (g.vram_used_mib / g.vram_total_mib) >= 0.95) {
+                    g.throttle_flags |= TI_GPU_THROTTLE_VRAM_HIGH;
+                }
                 out_gpus[count++] = g;
                 addedNvidiaFromNvml = true;
             }
@@ -604,15 +668,16 @@ int32_t ReadGpus(ti_gpu_sample_t* out_gpus, int32_t capacity, int32_t* out_count
 }
 
 int32_t SetNvidiaFanDuty(uint32_t, uint32_t, uint32_t duty_pct) {
-    return (duty_pct < 30u || duty_pct > 100u) ? TI_ERR_INVALID_ARG : TI_ERR_UNSUPPORTED;
+    return (duty_pct < 40u || duty_pct > 100u) ? TI_ERR_INVALID_ARG : TI_ERR_UNSUPPORTED;
 }
 int32_t SetNvidiaFanAuto(uint32_t, uint32_t) { return TI_ERR_UNSUPPORTED; }
 int32_t SetAmdFanDuty(uint32_t, uint32_t duty_pct) {
-    return (duty_pct < 35u || duty_pct > 100u) ? TI_ERR_INVALID_ARG : TI_ERR_UNSUPPORTED;
+    return (duty_pct < 40u || duty_pct > 100u) ? TI_ERR_INVALID_ARG : TI_ERR_UNSUPPORTED;
 }
 int32_t SetAmdFanAuto(uint32_t) { return TI_ERR_UNSUPPORTED; }
+int32_t SetAmdFanAutoAdl2(uint32_t) { return TI_ERR_UNSUPPORTED; }
 int32_t SetIntelFanDuty(uint32_t, uint32_t, uint32_t duty_pct) {
-    return (duty_pct < 35u || duty_pct > 100u) ? TI_ERR_INVALID_ARG : TI_ERR_UNSUPPORTED;
+    return (duty_pct < 40u || duty_pct > 100u) ? TI_ERR_INVALID_ARG : TI_ERR_UNSUPPORTED;
 }
 int32_t SetIntelFanAuto(uint32_t, uint32_t) { return TI_ERR_UNSUPPORTED; }
 

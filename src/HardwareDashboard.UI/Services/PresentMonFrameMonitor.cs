@@ -118,7 +118,7 @@ public sealed class PresentMonFrameMonitor : IDisposable
         // frames as a fallback avoids a blank HUD in titles that do not expose
         // display changes through the compositor. Do not exclude dropped frames:
         // filtering them can leave a real, low-FPS game with no CSV rows at all.
-        startInfo.ArgumentList.Add("--no_track_gpu");
+        // Omit --no_track_gpu so GPUBusy / MsGPUActive columns are populated for HUD diagnostic mode.
         startInfo.ArgumentList.Add("--no_track_input");
         startInfo.ArgumentList.Add("--set_circular_buffer_size");
         startInfo.ArgumentList.Add("32768");

@@ -70,6 +70,25 @@ extern "C" {
 #define TI_HUD_MOD_GPU   2u
 #define TI_HUD_MOD_MEM   3u
 
+/* Process snapshot sort modes for ti_read_top_processes_ex */
+#define TI_PROC_SORT_WORKING_SET   0
+#define TI_PROC_SORT_PRIVATE_BYTES 1
+#define TI_PROC_SORT_CPU_TIME      2
+#define TI_PROC_SORT_IO_BYTES      3
+
+/* GPU throttle/limit & topology bits stored in ti_gpu_sample_t::throttle_flags (ABI v3-compatible). */
+#define TI_GPU_THROTTLE_IDLE        (1u << 0)
+#define TI_GPU_THROTTLE_POWER_CAP   (1u << 1)
+#define TI_GPU_THROTTLE_THERMAL     (1u << 2)
+#define TI_GPU_THROTTLE_SW_THERMAL  (1u << 3)
+#define TI_GPU_THROTTLE_HW_SLOWDOWN (1u << 4)
+#define TI_GPU_THROTTLE_VRAM_HIGH   (1u << 5)
+#define TI_GPU_THROTTLE_SYNC_BOOST  (1u << 6)
+#define TI_GPU_FLAG_DISCRETE        (1u << 31)
+/* Bits 24..27 carry detected controllable/enumerated fan count (0..15) for multi-fan GPUs (e.g. Intel Arc). */
+#define TI_GPU_FAN_COUNT_SHIFT      24u
+#define TI_GPU_FAN_COUNT_MASK       (0x0Fu << TI_GPU_FAN_COUNT_SHIFT)
+
 #pragma pack(push, 8)
 
 typedef struct ti_system_sample_t {
@@ -162,7 +181,7 @@ typedef struct ti_gpu_sample_t {
     double fan_duty_pct;
     double voltage_v;
     uint32_t has_fan_control;
-    uint32_t reserved0;
+    uint32_t throttle_flags;   /* TI_GPU_THROTTLE_* + bits 24..27 fan count + bit 31 discrete */
     char name[64];
     char backend[24];
 } ti_gpu_sample_t;
@@ -249,6 +268,7 @@ static_assert(sizeof(ti_shm_snapshot_t) == 984, "ti_shm_snapshot_t ABI size mism
 TI_API uint32_t ti_get_abi_version(void);
 TI_API int32_t ti_read_system(ti_system_sample_t* out_sample);
 TI_API int32_t ti_read_top_processes(ti_process_entry_t* out_list, int32_t capacity, int32_t* out_count);
+TI_API int32_t ti_read_top_processes_ex(ti_process_entry_t* out_list, int32_t capacity, int32_t sort_mode, int32_t* out_count);
 TI_API int32_t ti_read_battery(ti_battery_info_t* out_battery);
 TI_API int32_t ti_read_smbios(ti_smbios_info_t* out_info, ti_dimm_info_t* out_dimms, int32_t dimm_cap, int32_t* out_dimm_count);
 TI_API int32_t ti_read_disks_smart(ti_disk_smart_t* out_disks, int32_t capacity, int32_t* out_count);
@@ -257,6 +277,7 @@ TI_API int32_t ti_set_nvidia_fan_duty(uint32_t bus_number, uint32_t cooler_id, u
 TI_API int32_t ti_set_nvidia_fan_auto(uint32_t bus_number, uint32_t cooler_id);
 TI_API int32_t ti_set_amd_fan_duty(uint32_t unique_id, uint32_t duty_pct);
 TI_API int32_t ti_set_amd_fan_auto(uint32_t unique_id);
+TI_API int32_t ti_set_amd_fan_auto_adl2(uint32_t bus_number);
 TI_API int32_t ti_set_intel_fan_duty(uint32_t bus_number, uint32_t fan_index, uint32_t duty_pct);
 TI_API int32_t ti_set_intel_fan_auto(uint32_t bus_number, uint32_t fan_index);
 TI_API int32_t ti_get_power_scheme_mode(int32_t* out_mode);

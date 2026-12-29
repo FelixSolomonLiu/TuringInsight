@@ -70,14 +70,19 @@ internal sealed class LinuxGpuTelemetryProbe : IGpuTelemetryProbe, IDisposable
             var cardSupp = ReadCardHwmonSupplemental(devDir, driver, memBusyPercent);
             if (vendorHex == "0x10de" && _nvmlProbe is not null)
             {
-                var nvml = _nvmlProbe.Capture();
-                if (nvml.NvmlTotalMemoryBytes is > 0) totalVram = nvml.NvmlTotalMemoryBytes.Value;
-                if (nvml.NvmlUsedMemoryBytes is not null) usedVram = nvml.NvmlUsedMemoryBytes;
-                if (nvml.NvmlGpuUtilizationPercent is not null && busyPercent is null) busyPercent = nvml.NvmlGpuUtilizationPercent;
-                if (!string.IsNullOrWhiteSpace(nvml.AdapterName)) displayName = nvml.AdapterName;
-                if (nvml.TemperatureCelsius.HasValue || nvml.PowerWatts.HasValue || nvml.GraphicsClockMegahertz.HasValue || nvml.FanPercent.HasValue || nvml.NvmlGpuUtilizationPercent.HasValue)
+                // Only apply the aggregated NVML capture to the first NVIDIA card so multi-GPU rigs do not inflate VRAM N×.
+                var nvidiaAlreadyApplied = adapters.Any(static a => string.Equals(a.Manufacturer, "NVIDIA", StringComparison.OrdinalIgnoreCase));
+                if (!nvidiaAlreadyApplied)
                 {
-                    supplemental = nvml;
+                    var nvml = _nvmlProbe.Capture();
+                    if (nvml.NvmlTotalMemoryBytes is > 0) totalVram = nvml.NvmlTotalMemoryBytes.Value;
+                    if (nvml.NvmlUsedMemoryBytes is not null) usedVram = nvml.NvmlUsedMemoryBytes;
+                    if (nvml.NvmlGpuUtilizationPercent is not null && busyPercent is null) busyPercent = nvml.NvmlGpuUtilizationPercent;
+                    if (!string.IsNullOrWhiteSpace(nvml.AdapterName)) displayName = nvml.AdapterName;
+                    if (nvml.TemperatureCelsius.HasValue || nvml.PowerWatts.HasValue || nvml.GraphicsClockMegahertz.HasValue || nvml.FanPercent.HasValue || nvml.NvmlGpuUtilizationPercent.HasValue)
+                    {
+                        supplemental = nvml;
+                    }
                 }
             }
             else if (vendorHex == "0x8086")

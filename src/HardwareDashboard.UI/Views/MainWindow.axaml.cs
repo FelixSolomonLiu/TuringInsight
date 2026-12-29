@@ -79,6 +79,7 @@ public partial class MainWindow : Window
 
     public void ShowFromTray()
     {
+        _themeViewModel?.SetTrayColdSleep(false);
         _themeViewModel?.SyncFromNativeRing();
         if (_loadedPage is null && _themeViewModel is not null)
         {
@@ -101,6 +102,7 @@ public partial class MainWindow : Window
         PageContentHost.Content = null;
         SettingsContentHost.Content = null;
         _loadedPage = null;
+        _themeViewModel?.SetTrayColdSleep(true);
         GC.Collect(1, GCCollectionMode.Optimized, blocking: false);
         if (OperatingSystem.IsWindows())
         {

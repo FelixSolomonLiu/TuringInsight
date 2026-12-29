@@ -7,6 +7,7 @@
 #include <cstring>
 #include <limits>
 #include <mutex>
+#include <unordered_map>
 #include <vector>
 
 #include <winsock2.h>
@@ -27,16 +28,16 @@ struct PrevCpu {
     uint64_t user = 0;
 };
 
-struct PrevNet {
-    bool valid = false;
+struct NetCounter {
     uint64_t rx = 0;
     uint64_t tx = 0;
-    std::chrono::steady_clock::time_point at{};
 };
 
 std::mutex g_sysMutex;
 PrevCpu g_prevCpu;
-PrevNet g_prevNet;
+bool g_prevNetValid = false;
+std::chrono::steady_clock::time_point g_prevNetAt{};
+std::unordered_map<uint64_t, NetCounter> g_prevNetByLuid;
 
 uint64_t FileTimeToU64(const FILETIME& ft) {
     return (static_cast<uint64_t>(ft.dwHighDateTime) << 32) | static_cast<uint64_t>(ft.dwLowDateTime);
@@ -90,7 +91,7 @@ bool QueryProcessesBuffer(std::vector<uint8_t>& buffer) {
         NTSTATUS st = fn(SystemProcessInformation, buffer.data(), static_cast<ULONG>(buffer.size()), &needed);
         if (st == 0) return true;
         if (static_cast<uint32_t>(st) == 0xC0000004u) { // STATUS_INFO_LENGTH_MISMATCH
-            const size_t next = static_cast<size_t>(needed) + 64 * 1024;
+            const size_t next = std::max(buffer.size() * 2, static_cast<size_t>(needed) + 64 * 1024);
             buffer.resize(std::min<size_t>(next, 64u * 1024u * 1024u));
             continue;
         }
@@ -161,35 +162,45 @@ int32_t ReadSystem(ti_system_sample_t* out_sample) {
         out_sample->handle_count = stats.handle_count;
     }
 
-    // 5. Active non-loopback network throughput via GetIfTable2
+    // 5. Active non-loopback network throughput via per-InterfaceLuid delta
+    // (eliminates GB/s spikes when VPN/Wi-Fi connects or zero drops when one NIC disconnects).
     PMIB_IF_TABLE2 table = nullptr;
     if (GetIfTable2(&table) == NO_ERROR && table != nullptr) {
-        uint64_t totalRx = 0, totalTx = 0;
+        std::unordered_map<uint64_t, NetCounter> currentNet;
+        currentNet.reserve(table->NumEntries);
         for (ULONG i = 0; i < table->NumEntries; ++i) {
             const auto& row = table->Table[i];
             if (row.Type == IF_TYPE_SOFTWARE_LOOPBACK) continue;
             if (row.OperStatus != IfOperStatusUp) continue;
             if (row.InterfaceAndOperStatusFlags.FilterInterface) continue;
-            totalRx += row.InOctets;
-            totalTx += row.OutOctets;
+            currentNet[row.InterfaceLuid.Value] = { row.InOctets, row.OutOctets };
         }
         FreeMibTable(table);
 
         const auto now = std::chrono::steady_clock::now();
-        if (g_prevNet.valid) {
-            const double dt = std::chrono::duration<double>(now - g_prevNet.at).count();
-            if (dt > 0.05 && totalRx >= g_prevNet.rx && totalTx >= g_prevNet.tx) {
-                out_sample->net_rx_bytes_per_sec = static_cast<double>(totalRx - g_prevNet.rx) / dt;
-                out_sample->net_tx_bytes_per_sec = static_cast<double>(totalTx - g_prevNet.tx) / dt;
+        if (g_prevNetValid) {
+            const double dt = std::chrono::duration<double>(now - g_prevNetAt).count();
+            if (dt > 0.05) {
+                uint64_t dRx = 0, dTx = 0;
+                for (const auto& [luid, cur] : currentNet) {
+                    const auto it = g_prevNetByLuid.find(luid);
+                    if (it == g_prevNetByLuid.end()) continue; // Ignore brand-new NIC's lifetime counter
+                    if (cur.rx >= it->second.rx) dRx += (cur.rx - it->second.rx);
+                    if (cur.tx >= it->second.tx) dTx += (cur.tx - it->second.tx);
+                }
+                out_sample->net_rx_bytes_per_sec = static_cast<double>(dRx) / dt;
+                out_sample->net_tx_bytes_per_sec = static_cast<double>(dTx) / dt;
             }
         }
-        g_prevNet = { true, totalRx, totalTx, now };
+        g_prevNetByLuid = std::move(currentNet);
+        g_prevNetAt = now;
+        g_prevNetValid = true;
     }
 
     return TI_OK;
 }
 
-int32_t ReadTopProcesses(ti_process_entry_t* out_list, int32_t capacity, int32_t* out_count) {
+int32_t ReadTopProcessesEx(ti_process_entry_t* out_list, int32_t capacity, int32_t sort_mode, int32_t* out_count) {
     if (!out_list || !out_count || capacity <= 0) return TI_ERR_INVALID_ARG;
     *out_count = 0;
 
@@ -228,20 +239,33 @@ int32_t ReadTopProcesses(ti_process_entry_t* out_list, int32_t capacity, int32_t
         offset += spi->NextEntryOffset;
     }
 
+    auto metricOf = [sort_mode](const ti_process_entry_t& e) -> uint64_t {
+        switch (sort_mode) {
+            case TI_PROC_SORT_PRIVATE_BYTES: return e.private_bytes;
+            case TI_PROC_SORT_CPU_TIME:      return e.cpu_time_100ns;
+            case TI_PROC_SORT_IO_BYTES:      return e.io_read_bytes + e.io_write_bytes;
+            default:                         return e.working_set_bytes;
+        }
+    };
+
+    const size_t limit = std::min<size_t>(entries.size(), static_cast<size_t>(capacity));
     std::partial_sort(
         entries.begin(),
-        entries.begin() + std::min<size_t>(entries.size(), static_cast<size_t>(capacity)),
+        entries.begin() + static_cast<std::ptrdiff_t>(limit),
         entries.end(),
-        [](const ti_process_entry_t& a, const ti_process_entry_t& b) {
-            return a.working_set_bytes > b.working_set_bytes;
+        [&metricOf](const ti_process_entry_t& a, const ti_process_entry_t& b) {
+            return metricOf(a) > metricOf(b);
         });
 
-    const int32_t count = static_cast<int32_t>(std::min<size_t>(entries.size(), static_cast<size_t>(capacity)));
-    for (int32_t i = 0; i < count; ++i) {
-        out_list[i] = entries[static_cast<size_t>(i)];
+    for (size_t i = 0; i < limit; ++i) {
+        out_list[i] = entries[i];
     }
-    *out_count = count;
+    *out_count = static_cast<int32_t>(limit);
     return TI_OK;
+}
+
+int32_t ReadTopProcesses(ti_process_entry_t* out_list, int32_t capacity, int32_t* out_count) {
+    return ReadTopProcessesEx(out_list, capacity, TI_PROC_SORT_WORKING_SET, out_count);
 }
 
 } // namespace ti_internal

@@ -25,7 +25,8 @@ $configureArgs = @('-S', $nativeDir, '-B', $buildDir)
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $generator = $null
 if (Test-Path -LiteralPath $vswhere -PathType Leaf) {
-    $vsMajor = (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationVersion 2>$null | Select-Object -First 1)
+    $vcComponent = if ($Architecture -eq 'ARM64') { 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' } else { 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' }
+    $vsMajor = (& $vswhere -latest -products * -requires $vcComponent -property installationVersion 2>$null | Select-Object -First 1)
     if ($vsMajor -match '^(?<major>\d+)\.') {
         $generator = switch ([int]$Matches.major) {
             18 { 'Visual Studio 18 2026' }

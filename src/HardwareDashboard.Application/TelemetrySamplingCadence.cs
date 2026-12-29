@@ -12,6 +12,8 @@ public static class TelemetrySamplingCadence
 {
     public static TimeSpan MinimumRealHardwareCollectionInterval { get; } = TimeSpan.FromSeconds(1);
 
+    public static TimeSpan MinimumStorageHealthCollectionInterval { get; } = TimeSpan.FromSeconds(15);
+
     public static TimeSpan GetMinimumCollectionInterval(string providerId, TimeSpan requestedInterval)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
@@ -21,6 +23,11 @@ public static class TelemetrySamplingCadence
                 nameof(requestedInterval),
                 requestedInterval,
                 "Requested sampling interval must be positive.");
+        }
+
+        if (providerId == RuntimeStorageHealthTelemetryProvider.ProviderId)
+        {
+            return Max(requestedInterval, MinimumStorageHealthCollectionInterval);
         }
 
         return IsRealHardwareProvider(providerId)

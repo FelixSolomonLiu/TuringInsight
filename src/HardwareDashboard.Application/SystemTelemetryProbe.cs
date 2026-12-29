@@ -213,13 +213,8 @@ internal sealed class SystemTelemetryProbe : ISystemTelemetryProbe
         uint? processCount = null;
         uint? threadCount = null;
         uint? handleCount = null;
-        if (Native.TuringNativeInterop.TryReadSystem(out var nativeSys) && nativeSys.ProcessCount > 0)
-        {
-            processCount = nativeSys.ProcessCount;
-            threadCount = nativeSys.ThreadCount > 0 ? nativeSys.ThreadCount : null;
-            handleCount = nativeSys.HandleCount > 0 ? nativeSys.HandleCount : null;
-        }
 
+        // Use O(1) GetPerformanceInfo instead of redundantly invoking NtQuerySystemInformation + GetIfTable2.
         var performance = new WindowsNativeMethods.PerformanceInformation
         {
             Size = (uint)Marshal.SizeOf<WindowsNativeMethods.PerformanceInformation>(),

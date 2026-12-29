@@ -47,9 +47,10 @@ ArchitecturesAllowed=x64compatible
 MinVersion=10.0.17763
 Compression=lzma2
 SolidCompression=yes
-CloseApplications=no
+CloseApplications=yes
+CloseApplicationsFilter=TuringInsight.exe,TuringInsight.Agent.exe,turing_daemon.exe,turing_hud.exe
 RestartApplications=no
-AppMutex=Local\TuringInsight.UI.v1
+AppMutex=Local\TuringInsight.UI.v1,Local\TuringInsight.Daemon.v1
 
 [Languages]
 Name: "chinesesimplified"; MessagesFile: "Languages\ChineseSimplified.isl"
@@ -69,3 +70,10 @@ Name: "{autodesktop}\图灵洞见 TuringInsight"; Filename: "{app}\TuringInsight
 
 [Run]
 Filename: "{app}\TuringInsight.exe"; Description: "{cm:LaunchProgram,图灵洞见 TuringInsight}"; Flags: postinstall nowait skipifsilent unchecked
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\Tools"
+
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "TuringInsight"; Flags: uninsdeletevalue dontcreatekey
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "TuringInsightDaemon"; Flags: uninsdeletevalue dontcreatekey

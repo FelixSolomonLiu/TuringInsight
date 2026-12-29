@@ -11,7 +11,7 @@ public sealed class IntelIgclFanControlBackend : IFanControlBackend
 {
     private readonly object _sync = new();
     private readonly HashSet<string> _manual = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, uint> _buses = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (uint Bus, uint FanIndex)> _buses = new(StringComparer.Ordinal);
 
     public IntelIgclFanControlBackend()
     {
@@ -51,13 +51,6 @@ public sealed class IntelIgclFanControlBackend : IFanControlBackend
                 continue;
             }
 
-            var id = $"igcl/{gpu.BusNumber}/0";
-            bool isManual;
-            lock (_sync)
-            {
-                _buses[id] = gpu.BusNumber;
-                isManual = _manual.Contains(id);
-            }
             var name = gpu.GetName();
             if (string.IsNullOrWhiteSpace(name))
             {
@@ -67,29 +60,42 @@ public sealed class IntelIgclFanControlBackend : IFanControlBackend
             double? temp = double.IsFinite(gpu.TempC) && gpu.TempC > 0d ? gpu.TempC : null;
             double? rpm = hasRpm ? gpu.FanRpm : null;
             double? duty = hasDuty ? gpu.FanDutyPct : null;
+            var fanCount = (int)((gpu.ThrottleFlags & Native.TiNativeConstants.GpuFanCountMask) >> Native.TiNativeConstants.GpuFanCountShift);
+            fanCount = Math.Clamp(fanCount == 0 ? 1 : fanCount, 1, 8);
 
-            list.Add(new FanChannel(
-                Id: id,
-                Name: "Intel GPU FAN",
-                Device: name,
-                Backend: "Intel IGCL",
-                Temperature: temp,
-                Rpm: rpm,
-                Duty: duty,
-                Minimum: 40,
-                Maximum: 100,
-                HasWriteInterface: writable,
-                Verified: false,
-                Reason: rpm == 0
-                    ? "当前处于 0 RPM 智能停转状态，可点击验证执行安全唤醒测试。"
-                    : writable
-                        ? "已检测到官方 Intel IGCL 风扇调速接口；需通过升速与恢复验证后解锁。"
-                        : "检测到 Intel IGCL 显卡风扇读数，当前固件保持只读自动控制。",
-                Mode: isManual ? "Manual" : "Automatic",
-                Owned: isManual,
-                Tier: writable ? FanControlTier.PwmControl : FanControlTier.ReadOnly,
-                BlockedReasonCode: rpm == 0 ? "ZERO_RPM_STOP" : writable ? "UNVERIFIED" : "READ_ONLY_FIRMWARE",
-                ValidationProfile: rpm == 0 ? "ZeroRpmGpu" : "Standard"));
+            for (uint f = 0; f < (uint)fanCount; f++)
+            {
+                var id = $"igcl/{gpu.BusNumber}/{f}";
+                bool isManual;
+                lock (_sync)
+                {
+                    _buses[id] = (gpu.BusNumber, f);
+                    isManual = _manual.Contains(id);
+                }
+
+                list.Add(new FanChannel(
+                    Id: id,
+                    Name: fanCount > 1 ? $"Intel GPU FAN {f + 1}" : "Intel GPU FAN",
+                    Device: name,
+                    Backend: "Intel IGCL",
+                    Temperature: temp,
+                    Rpm: rpm,
+                    Duty: duty,
+                    Minimum: 40,
+                    Maximum: 100,
+                    HasWriteInterface: writable,
+                    Verified: false,
+                    Reason: rpm == 0
+                        ? "当前处于 0 RPM 智能停转状态，可点击验证执行安全唤醒测试。"
+                        : writable
+                            ? "已检测到官方 Intel IGCL 风扇调速接口；需通过升速与恢复验证后解锁。"
+                            : "检测到 Intel IGCL 显卡风扇读数，当前固件保持只读自动控制。",
+                    Mode: isManual ? "Manual" : "Automatic",
+                    Owned: isManual,
+                    Tier: writable ? FanControlTier.PwmControl : FanControlTier.ReadOnly,
+                    BlockedReasonCode: rpm == 0 ? "ZERO_RPM_STOP" : writable ? "UNVERIFIED" : "READ_ONLY_FIRMWARE",
+                    ValidationProfile: rpm == 0 ? "ZeroRpmGpu" : "Standard"));
+            }
         }
 
         return list.ToArray();
@@ -97,10 +103,10 @@ public sealed class IntelIgclFanControlBackend : IFanControlBackend
 
     public void SetDuty(string channelId, double duty)
     {
-        uint bus;
+        (uint Bus, uint FanIndex) target;
         lock (_sync)
         {
-            if (!_buses.TryGetValue(channelId, out bus))
+            if (!_buses.TryGetValue(channelId, out target))
             {
                 throw new IOException("Intel IGCL 风扇通道不可用。");
             }
@@ -111,7 +117,7 @@ public sealed class IntelIgclFanControlBackend : IFanControlBackend
             throw new ArgumentOutOfRangeException(nameof(duty));
         }
 
-        if (!Native.TuringNativeInterop.TrySetIntelFanDuty(bus, 0u, (uint)Math.Round(duty)))
+        if (!Native.TuringNativeInterop.TrySetIntelFanDuty(target.Bus, target.FanIndex, (uint)Math.Round(duty)))
         {
             throw new IOException("Intel IGCL 设置风扇固定占空比失败。");
         }
@@ -121,26 +127,28 @@ public sealed class IntelIgclFanControlBackend : IFanControlBackend
 
     public void Restore(string channelId)
     {
-        uint bus;
+        (uint Bus, uint FanIndex) target;
         lock (_sync)
         {
-            if (!_buses.TryGetValue(channelId, out bus))
+            if (!_buses.TryGetValue(channelId, out target))
             {
                 return;
             }
         }
 
-        if (!Native.TuringNativeInterop.TrySetIntelFanAuto(bus, 0u))
+        if (!Native.TuringNativeInterop.TrySetIntelFanAuto(target.Bus, target.FanIndex))
         {
             throw new IOException("Intel IGCL 恢复固件自动风扇模式失败。");
         }
 
-        _manual.Remove(channelId);
+        lock (_sync) _manual.Remove(channelId);
     }
 
     public void Dispose()
     {
-        foreach (var id in _manual.ToArray())
+        string[] active;
+        lock (_sync) active = _manual.ToArray();
+        foreach (var id in active)
         {
             try { Restore(id); } catch { }
         }

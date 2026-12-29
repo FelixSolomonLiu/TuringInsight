@@ -141,9 +141,10 @@ public sealed class FanControlSession(
 
                 var isZeroRpmGpu = channel.ValidationProfile == "ZeroRpmGpu" && channel.Rpm == 0;
                 var isSlowRamp = channel.ValidationProfile == "SlowRamp";
+                var hasTachFeedback = channel.Rpm is > 0;
                 if (!channel.HasWriteInterface || channel.Mode != "Automatic" ||
                     channel.Temperature is not (> 0 and < 75) ||
-                    (!isZeroRpmGpu && (channel.Duty is not >= 0 || channel.Rpm is not > 0)))
+                    (!isZeroRpmGpu && (!hasTachFeedback && channel.Duty is not >= 0)))
                 {
                     throw new InvalidOperationException("验证需要固件自动模式、有效温度/RPM，且温度低于 75°C；其他控制软件接管时不可验证。");
                 }
@@ -168,7 +169,9 @@ public sealed class FanControlSession(
                         : isSlowRamp
                             ? observed.Rpm is not null && observed.Rpm >= channel.Rpm * 1.04 && observed.Rpm - channel.Rpm >= 40
                             : observed.Rpm is not null && observed.Rpm >= channel.Rpm * 1.05 && observed.Rpm - channel.Rpm >= 80;
-                    if (observed.Mode != "Manual" || observed.Duty is null || Math.Abs(observed.Duty.Value - testDuty) > 5 ||
+                    // Tachometer-only GPU backends (e.g. AMD ADLX / ADL2 RPM mode) report RPM without duty %.
+                    var dutyMatches = observed.Duty is null ? rpmPassed : Math.Abs(observed.Duty.Value - testDuty) <= 5;
+                    if (observed.Mode != "Manual" || !dutyMatches ||
                         !rpmPassed || observed.Temperature is not (> 0 and < 80))
                     {
                         throw new InvalidOperationException(isZeroRpmGpu
@@ -183,7 +186,8 @@ public sealed class FanControlSession(
                     backend.SetDuty(channel.Id, floor);
                     await (delay ?? Task.Delay)(TimeSpan.FromSeconds(3), cancellationToken);
                     var atFloor = backend.Read().Single(c => c.Id == channel.Id);
-                    if (atFloor.Rpm is not > 0 || atFloor.Duty is null || Math.Abs(atFloor.Duty.Value - floor) > 5 ||
+                    var floorDutyMatches = atFloor.Duty is null ? (atFloor.Rpm is > 0) : Math.Abs(atFloor.Duty.Value - floor) <= 5;
+                    if (atFloor.Rpm is not > 0 || !floorDutyMatches ||
                         atFloor.Temperature is not (> 0 and < 80))
                     {
                         throw new InvalidOperationException("最低允许输出未取得稳定转速反馈，通道保持待验证。");
@@ -298,7 +302,7 @@ public sealed class FanControlSession(
                 var current = latest.FirstOrDefault(c => c.Id == id)
                     ?? throw new InvalidOperationException("风扇通道已消失");
                 FanControlPolicy.ValidateTarget(current with { Verified = true }, state.Target);
-                if (current.Mode != "Manual" || current.Duty is null || Math.Abs(current.Duty.Value - state.Target) > 5)
+                if (current.Mode != "Manual" || (current.Duty is { } currentDuty && Math.Abs(currentDuty - state.Target) > 5))
                     throw new InvalidOperationException("控制模式或输出已被外部修改");
 
                 if (state.Curve is not null)

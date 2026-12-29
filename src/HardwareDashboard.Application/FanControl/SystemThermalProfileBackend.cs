@@ -22,6 +22,7 @@ public sealed class SystemThermalProfileBackend : IFanControlBackend
     private readonly bool _usesDefaultRunner;
     private string? _originalLinuxProfile;
     private string? _originalWindowsGuid;
+    private bool _windowsSchemesCached;
     private bool _owned;
     private readonly Dictionary<string, string> _windowsSchemeGuids = new(StringComparer.OrdinalIgnoreCase);
 
@@ -69,7 +70,9 @@ public sealed class SystemThermalProfileBackend : IFanControlBackend
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
             var modes = MapLinuxChoices(choices);
-            var writable = CanWriteFile(_linuxProfilePath);
+            var directWritable = CanWriteFile(_linuxProfilePath);
+            var needsPolkit = !directWritable && Linux.LinuxSysfsPermissionHelper.CanElevateViaPolkit(_linuxProfilePath);
+            var writable = (directWritable || needsPolkit) && modes.Length >= 2;
             Diagnostic = $"ACPI platform_profile current={currentRaw} choices=[{string.Join(",", choices)}]";
             return
             [
@@ -83,16 +86,18 @@ public sealed class SystemThermalProfileBackend : IFanControlBackend
                     Duty: null,
                     Minimum: 0,
                     Maximum: 100,
-                    HasWriteInterface: writable && modes.Length >= 2,
-                    Verified: writable && modes.Length >= 2,
-                    Reason: writable
+                    HasWriteInterface: writable,
+                    Verified: writable,
+                    Reason: directWritable
                         ? $"当前固件档位：{NormalizeModeName(currentRaw)}（支持 {string.Join(" / ", modes)}）。"
-                        : $"检测到固件档位 {NormalizeModeName(currentRaw)}，当前只读（需 Polkit pkexec 授权切换）。",
+                        : needsPolkit
+                            ? $"检测到固件档位 {NormalizeModeName(currentRaw)}（需 Polkit pkexec 授权切换）。"
+                            : $"检测到固件档位 {NormalizeModeName(currentRaw)}，硬件或固件保持只读。",
                     Mode: NormalizeModeName(currentRaw),
                     Owned: _owned,
-                    Tier: writable && modes.Length >= 2 ? FanControlTier.ThermalProfile : FanControlTier.ReadOnly,
+                    Tier: writable ? FanControlTier.ThermalProfile : FanControlTier.ReadOnly,
                     SupportedModes: modes,
-                    BlockedReasonCode: writable ? "PROFILE_MODE_ONLY" : "WMI_ACCESS_DENIED",
+                    BlockedReasonCode: directWritable ? "PROFILE_MODE_ONLY" : needsPolkit ? "POLKIT_AUTH_REQUIRED" : "READ_ONLY_FIRMWARE",
                     ValidationProfile: "ThermalProfile"),
             ];
         }
@@ -105,18 +110,13 @@ public sealed class SystemThermalProfileBackend : IFanControlBackend
 
     private FanChannel[] ReadWindows()
     {
-        _windowsSchemeGuids.Clear();
-        var (listCode, listOutput) = _runCommand("/list");
-        var (activeCode, activeOutput) = _runCommand("/getactivescheme");
-        if (listCode != 0 || activeCode != 0)
-        {
-            Diagnostic = "powercfg unavailable; OS thermal profile fallback disabled.";
-            return [];
-        }
-
-        string? activeGuid = ExtractGuid(activeOutput);
+        // Cache `powercfg /list` once per session and read active scheme via native PowerGetActiveScheme
+        // (eliminates 120–180 powercfg.exe subprocess spawns/minute during active fan-page polling).
+        string? activeGuid = null;
         string activeMode = "Balanced";
-        if (_usesDefaultRunner && Native.TuringNativeInterop.TryGetPowerSchemeMode(out var nativeActiveMode))
+        int nativeActiveMode = Native.TiNativeConstants.PowerBalanced;
+        var hasNativeActive = _usesDefaultRunner && Native.TuringNativeInterop.TryGetPowerSchemeMode(out nativeActiveMode);
+        if (hasNativeActive)
         {
             activeMode = nativeActiveMode switch
             {
@@ -125,17 +125,52 @@ public sealed class SystemThermalProfileBackend : IFanControlBackend
                 _ => "Balanced",
             };
         }
-        foreach (Match match in Regex.Matches(listOutput, @"([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})\s+\(([^)]+)\)"))
+
+        if (!_windowsSchemesCached || _windowsSchemeGuids.Count == 0 || !_usesDefaultRunner)
         {
-            var guid = match.Groups[1].Value;
-            var name = match.Groups[2].Value;
-            var canonical = ClassifyWindowsScheme(guid, name);
-            if (canonical is not null)
+            _windowsSchemeGuids.Clear();
+            var (listCode, listOutput) = _runCommand("/list");
+            if (listCode != 0)
             {
-                _windowsSchemeGuids.TryAdd(canonical, guid);
-                if (activeGuid is not null && guid.Equals(activeGuid, StringComparison.OrdinalIgnoreCase))
+                Diagnostic = "powercfg unavailable; OS thermal profile fallback disabled.";
+                return [];
+            }
+
+            if (!hasNativeActive)
+            {
+                var (activeCode, activeOutput) = _runCommand("/getactivescheme");
+                if (activeCode == 0) activeGuid = ExtractGuid(activeOutput);
+            }
+
+            foreach (Match match in Regex.Matches(listOutput, @"([0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})\s+\(([^)]+)\)"))
+            {
+                var guid = match.Groups[1].Value;
+                var name = match.Groups[2].Value;
+                var canonical = ClassifyWindowsScheme(guid, name);
+                if (canonical is not null)
                 {
-                    activeMode = canonical;
+                    _windowsSchemeGuids.TryAdd(canonical, guid);
+                    if (!hasNativeActive && activeGuid is not null && guid.Equals(activeGuid, StringComparison.OrdinalIgnoreCase))
+                    {
+                        activeMode = canonical;
+                    }
+                }
+            }
+            _windowsSchemesCached = true;
+        }
+        else if (!hasNativeActive)
+        {
+            var (activeCode, activeOutput) = _runCommand("/getactivescheme");
+            if (activeCode == 0)
+            {
+                activeGuid = ExtractGuid(activeOutput);
+                foreach (var kv in _windowsSchemeGuids)
+                {
+                    if (activeGuid is not null && kv.Value.Equals(activeGuid, StringComparison.OrdinalIgnoreCase))
+                    {
+                        activeMode = kv.Key;
+                        break;
+                    }
                 }
             }
         }

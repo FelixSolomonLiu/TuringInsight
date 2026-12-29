@@ -18,6 +18,7 @@ public sealed class NvidiaFanControlBackend : IFanControlBackend
     private readonly ReadBuffer _control;
     private readonly ReadBuffer _set;
     private readonly ReadThermal _thermal;
+    private readonly object _sync = new();
     private readonly List<(nint Handle, uint Bus, string Name)> _devices = [];
     private readonly Dictionary<string, (nint Handle, uint Cooler)> _channels = [];
     private readonly HashSet<string> _manual = [];
@@ -58,7 +59,7 @@ public sealed class NvidiaFanControlBackend : IFanControlBackend
     public FanChannel[] Read()
     {
         var result = new List<FanChannel>();
-        _channels.Clear();
+        var nextChannels = new Dictionary<string, (nint Handle, uint Cooler)>(StringComparer.Ordinal);
         foreach (var gpu in _devices)
         {
             using var status = new Buffer(1704); // NV_GPU_CLIENT_FAN_COOLERS_STATUS_V1: 40 + 32 * 52
@@ -85,7 +86,7 @@ public sealed class NvidiaFanControlBackend : IFanControlBackend
                 var minimum = Math.Max(40, status.Get(offset + 8));
                 var maximum = Math.Min(100, status.Get(offset + 12));
                 var writable = index >= 0 && minimum < maximum;
-                _channels[id] = (gpu.Handle, (uint)cooler);
+                nextChannels[id] = (gpu.Handle, (uint)cooler);
                 var rpmVal = status.Get(offset + 4);
                 var isZeroRpm = rpmVal == 0 && writable;
                 result.Add(new(id, $"GPU FAN {cooler}", gpu.Name, "NVAPI", temperature, rpmVal,
@@ -100,6 +101,11 @@ public sealed class NvidiaFanControlBackend : IFanControlBackend
                     ValidationProfile: isZeroRpm ? "ZeroRpmGpu" : "Standard"));
             }
         }
+        lock (_sync)
+        {
+            _channels.Clear();
+            foreach (var kv in nextChannels) _channels[kv.Key] = kv.Value;
+        }
         return result.ToArray();
     }
 
@@ -107,16 +113,20 @@ public sealed class NvidiaFanControlBackend : IFanControlBackend
     {
         if (!double.IsFinite(duty) || duty is < 40 or > 100) throw new ArgumentOutOfRangeException(nameof(duty));
         Write(channelId, (int)Math.Round(duty), 1);
-        _manual.Add(channelId);
+        lock (_sync) _manual.Add(channelId);
     }
     public void Restore(string channelId)
     {
         Write(channelId, 0, 0);
-        _manual.Remove(channelId);
+        lock (_sync) _manual.Remove(channelId);
     }
     private void Write(string id, int level, int mode)
     {
-        if (!_channels.TryGetValue(id, out var channel)) throw new InvalidOperationException("通道已变化，请重新检测。");
+        (nint Handle, uint Cooler) channel;
+        lock (_sync)
+        {
+            if (!_channels.TryGetValue(id, out channel)) throw new InvalidOperationException("通道已变化，请重新检测。");
+        }
         // Fast path via C++20 turing_native.dll NVAPI export when available.
         var parts = id.Split('/');
         if (parts.Length == 3 && uint.TryParse(parts[1], out var bus) && uint.TryParse(parts[2], out var cooler))
@@ -149,7 +159,9 @@ public sealed class NvidiaFanControlBackend : IFanControlBackend
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        foreach (var id in _manual.ToArray())
+        string[] active;
+        lock (_sync) active = _manual.ToArray();
+        foreach (var id in active)
         {
             try { Restore(id); } catch { }
         }

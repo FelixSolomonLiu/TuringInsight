@@ -137,6 +137,7 @@ public partial class MainViewModel
     private int _cpuTopScanGate;
     private int _diskTopScanGate;
     private readonly object _batterySync = new();
+    private int _batteryPollGate;
     private HardwareDashboard.Application.Native.TiBatteryInfo _latestBatteryInfo;
     private long _lastBatteryPollUtcTicks;
     private int _ipv4RefreshGate;
@@ -1083,26 +1084,41 @@ public partial class MainViewModel
     private void RecordQuickOverviewEnergySample(DateTimeOffset capturedAt, double? cpuWatts, double? gpuWatts)
     {
         _quickOverviewEnergySnapshot = _quickOverviewEnergyTracker.RecordSample(capturedAt, cpuWatts, gpuWatts);
-        if (capturedAt.UtcTicks - _lastBatteryPollUtcTicks >= TimeSpan.TicksPerSecond * 2)
+        if (capturedAt.UtcTicks - _lastBatteryPollUtcTicks >= TimeSpan.TicksPerSecond * 2 &&
+            Interlocked.Exchange(ref _batteryPollGate, 1) == 0)
         {
             _lastBatteryPollUtcTicks = capturedAt.UtcTicks;
-            if (HardwareDashboard.Application.Native.TuringNativeInterop.TryReadBattery(out var bat))
+            // Run native battery query off the UI thread so root\WMI health checks never stall Dispatcher.UIThread.
+            _ = Task.Run(() =>
             {
-                uint prevPresent;
-                lock (_batterySync)
+                try
                 {
-                    prevPresent = _latestBatteryInfo.Present;
-                    _latestBatteryInfo = bat;
+                    if (!HardwareDashboard.Application.Native.TuringNativeInterop.TryReadBattery(out var bat))
+                    {
+                        return;
+                    }
+                    uint prevPresent;
+                    lock (_batterySync)
+                    {
+                        prevPresent = _latestBatteryInfo.Present;
+                        _latestBatteryInfo = bat;
+                    }
+                    if (prevPresent != bat.Present || bat.Present == 1u)
+                    {
+                        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                        {
+                            if (IsDisposed) return;
+                            if (prevPresent != bat.Present) OnPropertyChanged(nameof(IsBatteryPresent));
+                            if (bat.Present == 1u) OnPropertyChanged(nameof(QuickOverviewBatteryBadgeText));
+                            OnPropertyChanged(nameof(QuickOverviewPowerEnergyTooltipText));
+                        });
+                    }
                 }
-                if (prevPresent != bat.Present)
+                finally
                 {
-                    OnPropertyChanged(nameof(IsBatteryPresent));
+                    Interlocked.Exchange(ref _batteryPollGate, 0);
                 }
-                if (bat.Present == 1u)
-                {
-                    OnPropertyChanged(nameof(QuickOverviewBatteryBadgeText));
-                }
-            }
+            });
         }
         NotifyQuickOverviewPowerEnergy();
     }

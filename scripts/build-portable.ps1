@@ -193,10 +193,12 @@ if ($RequireSignature -and [string]::IsNullOrWhiteSpace($SigningCertificateThumb
 }
 if (-not [string]::IsNullOrWhiteSpace($SigningCertificateThumbprint)) {
     $certificate = Get-ChildItem -Path "Cert:\CurrentUser\My\$SigningCertificateThumbprint" -ErrorAction Stop
-    foreach ($executable in Get-ChildItem -LiteralPath $payload -File -Filter '*.exe') {
-        $signature = Set-AuthenticodeSignature -FilePath $executable.FullName -Certificate $certificate
+    $signTargets = @()
+    $signTargets += Get-ChildItem -LiteralPath $payload -Recurse -File | Where-Object { $_.Extension -in '.exe', '.dll' -and ($_.Name -like 'Turing*' -or $_.Name -like 'turing_*' -or $_.Name -like 'PresentMon*') }
+    foreach ($target in $signTargets) {
+        $signature = Set-AuthenticodeSignature -FilePath $target.FullName -Certificate $certificate
         if ($signature.Status -ne 'Valid') {
-            throw "Authenticode signing failed for $($executable.Name): $($signature.Status)"
+            throw "Authenticode signing failed for $($target.Name): $($signature.Status)"
         }
     }
 }

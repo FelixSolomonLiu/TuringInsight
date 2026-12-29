@@ -16,11 +16,14 @@
 #ifdef _WIN32
   #include <windows.h>
   #include <powrprof.h>
+  #include <tlhelp32.h>
 #else
   #include <cerrno>
   #include <csignal>
+  #include <fcntl.h>
   #include <fstream>
   #include <poll.h>
+  #include <sys/file.h>
   #include <unistd.h>
 #endif
 
@@ -123,6 +126,41 @@ bool RestoreNvapiOnce(unsigned int busTarget, unsigned int coolerTarget) {
     return ok;
 }
 
+bool HasConflictingFanControllerWin32() {
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return false;
+    PROCESSENTRY32W pe{};
+    pe.dwSize = sizeof(pe);
+    bool conflict = false;
+    if (Process32FirstW(snap, &pe)) {
+        do {
+            if (_wcsicmp(pe.szExeFile, L"FanControl.exe") == 0 ||
+                _wcsicmp(pe.szExeFile, L"MSIAfterburner.exe") == 0 ||
+                _wcsicmp(pe.szExeFile, L"SIV.exe") == 0) {
+                conflict = true;
+                break;
+            }
+        } while (Process32NextW(snap, &pe));
+    }
+    CloseHandle(snap);
+    return conflict;
+}
+
+bool IsProfileChannel(const std::string& channel) {
+    return channel.rfind("os-power/", 0) == 0 ||
+           channel.rfind("os-acpi/", 0) == 0 ||
+           channel.rfind("oem/", 0) == 0;
+}
+
+std::wstring Utf8ToWideLocal(const std::string& s) {
+    if (s.empty()) return {};
+    const int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
+    if (n <= 1) return {};
+    std::wstring out(static_cast<size_t>(n - 1), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, out.data(), n);
+    return out;
+}
+
 bool RestoreWindowsChannel(const std::string& channel, const std::string& restoreArg) {
     // 1. NVIDIA NVAPI: nvapi/<bus>/<cooler>
     if (channel.rfind("nvapi/", 0) == 0) {
@@ -135,11 +173,10 @@ bool RestoreWindowsChannel(const std::string& channel, const std::string& restor
         return false;
     }
 
-    // 2. AMD ADLX / ADL2: adlx/<uid>, adl2/<bus>, or amd-adl/<bus>/0
-    if (channel.rfind("adlx/", 0) == 0 || channel.rfind("adl2/", 0) == 0 || channel.rfind("amd-adl/", 0) == 0) {
+    // 2a. AMD ADLX: adlx/<uid>/0 (never cross-fallback to ADL2 bus ID space)
+    if (channel.rfind("adlx/", 0) == 0) {
         unsigned int uid = 0;
-        const size_t prefixLen = channel.rfind("amd-adl/", 0) == 0 ? 8u : 5u;
-        if (std::sscanf(channel.c_str() + prefixLen, "%u", &uid) != 1) return false;
+        if (std::sscanf(channel.c_str() + 5, "%u", &uid) != 1) return false;
         HMODULE nat = LoadSiblingNativeDll();
         if (!nat) return false;
         using SetAmdAutoFn = int32_t(__cdecl*)(uint32_t);
@@ -148,6 +185,27 @@ bool RestoreWindowsChannel(const std::string& channel, const std::string& restor
         if (fn) {
             for (int attempt = 0; attempt < 3 && !ok; ++attempt) {
                 ok = (fn(uid) == TI_OK);
+                if (!ok) Sleep(350);
+            }
+        }
+        FreeLibrary(nat);
+        return ok;
+    }
+
+    // 2b. AMD ADL2: adl2/<bus> or amd-adl/<bus>/0 (explicitly route to ADL2 export)
+    if (channel.rfind("adl2/", 0) == 0 || channel.rfind("amd-adl/", 0) == 0) {
+        unsigned int bus = 0;
+        const size_t prefixLen = channel.rfind("amd-adl/", 0) == 0 ? 8u : 5u;
+        if (std::sscanf(channel.c_str() + prefixLen, "%u", &bus) != 1) return false;
+        HMODULE nat = LoadSiblingNativeDll();
+        if (!nat) return false;
+        using SetAmdAutoFn = int32_t(__cdecl*)(uint32_t);
+        auto fn = reinterpret_cast<SetAmdAutoFn>(GetProcAddress(nat, "ti_set_amd_fan_auto_adl2"));
+        if (!fn) fn = reinterpret_cast<SetAmdAutoFn>(GetProcAddress(nat, "ti_set_amd_fan_auto"));
+        bool ok = false;
+        if (fn) {
+            for (int attempt = 0; attempt < 3 && !ok; ++attempt) {
+                ok = (fn(bus) == TI_OK);
                 if (!ok) Sleep(350);
             }
         }
@@ -224,7 +282,12 @@ bool RestoreLinuxChannel(const std::string& channel, const std::string& restoreA
         const std::string chip = channel.substr(12, slash - 12);
         const std::string pwm = channel.substr(slash + 1);
         if (!IsDigitsSuffix(chip, "hwmon") || !IsDigitsSuffix(pwm, "pwm")) return false;
-        return WriteSysfsValue("/sys/class/hwmon/" + chip + "/" + pwm + "_enable", "2");
+        // Restore the exact original pwm*_enable mode (e.g. 5 for Nuvoton SmartFan IV), defaulting to 2 (auto).
+        std::string target = "2";
+        if (restoreArg.size() == 1 && restoreArg[0] >= '0' && restoreArg[0] <= '5') {
+            target = restoreArg;
+        }
+        return WriteSysfsValue("/sys/class/hwmon/" + chip + "/" + pwm + "_enable", target);
     }
 
     // 2. Linux ACPI platform_profile: os-acpi/linux*, os-power/linux*, or linux-acpi/*
@@ -268,6 +331,7 @@ int main(int argc, char** argv) {
     uint64_t ownerPid = 0;
     std::string channel;
     std::string restoreArg;
+    std::string lockName;
     for (int i = 1; i + 1 < argc; ++i) {
         if (std::strcmp(argv[i], "--owner") == 0) {
             if (!ParsePositiveOwnerPid(argv[++i], ownerPid)) {
@@ -277,6 +341,7 @@ int main(int argc, char** argv) {
         }
         else if (std::strcmp(argv[i], "--channel") == 0) channel = argv[++i];
         else if (std::strcmp(argv[i], "--restore-arg") == 0) restoreArg = argv[++i];
+        else if (std::strcmp(argv[i], "--lock-name") == 0) lockName = argv[++i];
     }
     if (ownerPid == 0 || channel.empty()) {
         std::puts("USAGE");
@@ -284,10 +349,50 @@ int main(int argc, char** argv) {
     }
 
 #ifdef _WIN32
+    HANDLE leaseMutex = nullptr;
+    if (!lockName.empty()) {
+        const std::wstring wlock = Utf8ToWideLocal(lockName);
+        if (!wlock.empty()) {
+            leaseMutex = CreateMutexW(nullptr, TRUE, wlock.c_str());
+            if (!leaseMutex || GetLastError() == ERROR_ALREADY_EXISTS) {
+                if (leaseMutex) CloseHandle(leaseMutex);
+                std::puts("BUSY");
+                std::fflush(stdout);
+                return 3;
+            }
+        }
+    }
+    if (!IsProfileChannel(channel) && HasConflictingFanControllerWin32()) {
+        if (leaseMutex) { ReleaseMutex(leaseMutex); CloseHandle(leaseMutex); }
+        std::puts("BUSY");
+        std::fflush(stdout);
+        return 3;
+    }
     HANDLE owner = OpenProcess(SYNCHRONIZE, FALSE, static_cast<DWORD>(ownerPid));
     if (!owner) {
+        if (leaseMutex) { ReleaseMutex(leaseMutex); CloseHandle(leaseMutex); }
         std::puts("NO_OWNER");
         return 4;
+    }
+#else
+    int lockFd = -1;
+    if (!lockName.empty()) {
+        std::string safe;
+        for (char ch : lockName) {
+            safe.push_back((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+                           (ch >= '0' && ch <= '9') || ch == '.' || ch == '-' || ch == '_' ? ch : '_');
+        }
+        const char* rt = std::getenv("XDG_RUNTIME_DIR");
+        const std::string path = (rt && rt[0])
+            ? std::string(rt) + "/" + safe + ".lock"
+            : "/tmp/" + safe + ".lock";
+        lockFd = open(path.c_str(), O_CREAT | O_RDWR, 0600);
+        if (lockFd < 0 || flock(lockFd, LOCK_EX | LOCK_NB) != 0) {
+            if (lockFd >= 0) close(lockFd);
+            std::puts("BUSY");
+            std::fflush(stdout);
+            return 3;
+        }
     }
 #endif
 
@@ -351,13 +456,20 @@ int main(int argc, char** argv) {
 #endif
 
     if (cleanlyRestored) {
+#ifdef _WIN32
+        if (leaseMutex) { ReleaseMutex(leaseMutex); CloseHandle(leaseMutex); }
+#else
+        if (lockFd >= 0) close(lockFd);
+#endif
         return 0;
     }
 
 #ifdef _WIN32
     bool recovered = RestoreWindowsChannel(channel, restoreArg);
+    if (leaseMutex) { ReleaseMutex(leaseMutex); CloseHandle(leaseMutex); }
 #else
     bool recovered = RestoreLinuxChannel(channel, restoreArg);
+    if (lockFd >= 0) close(lockFd);
 #endif
     return recovered ? 0 : 5;
 }

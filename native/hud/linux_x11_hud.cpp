@@ -354,6 +354,8 @@ int main(int argc, char** argv) {
     int winH = 34;
 
     bool hasArgb = false;
+    bool exposeDirty = false;
+    int tickCount = 0;
     Visual* visual = DefaultVisual(dpy, screen);
     int depth = DefaultDepth(dpy, screen);
     Colormap colormap = CopyFromParent;
@@ -382,6 +384,7 @@ int main(int argc, char** argv) {
         static_cast<unsigned int>(winW), static_cast<unsigned int>(winH), 0,
         depth, InputOutput, visual, attrMask, &attrs);
     XStoreName(dpy, win, "TuringInsight HUD");
+    XSelectInput(dpy, win, ExposureMask);
 
     int shapeEvt = 0, shapeErr = 0;
     if (XShapeQueryExtension(dpy, &shapeEvt, &shapeErr)) {
@@ -396,6 +399,14 @@ int main(int argc, char** argv) {
 
     while (g_running) {
         if (ownerPid > 0 && kill(ownerPid, 0) != 0 && errno != EPERM) break;
+
+        exposeDirty = false;
+        while (XPending(dpy) > 0) {
+            XEvent ev{};
+            XNextEvent(dpy, &ev);
+            if (ev.type == Expose) exposeDirty = true;
+        }
+        ++tickCount;
 
         ti_shm_snapshot_t snap{};
         bool hasData = ti_internal::ShmReadLatest(&snap) == TI_OK &&
@@ -433,7 +444,7 @@ int main(int argc, char** argv) {
             snap.target_height != lastSnap.target_height ||
             std::memcmp(snap.hud_order, lastSnap.hud_order, 4) != 0));
 
-        if (!hasData || changed) {
+        if (!hasData || changed || exposeDirty) {
             if (hasData) {
                 lastSnap = snap;
                 haveSnap = true;
@@ -522,8 +533,18 @@ int main(int argc, char** argv) {
             (void)hasArgb; (void)fontPt; (void)markup; (void)anchor; (void)screenW; (void)lastW; (void)lastH; (void)lastX; (void)lastY;
             XClearWindow(dpy, win);
             XSetForeground(dpy, gc, 0xF4F7FBul);
-            XDrawString(dpy, win, gc, 12, 21, plain.c_str(), static_cast<int>(plain.size()));
+            std::string ascii;
+            ascii.reserve(plain.size());
+            for (unsigned char ch : plain) {
+                ascii.push_back(ch == '\n' ? ' ' : (ch >= 0x20 && ch <= 0x7E ? static_cast<char>(ch) : ' '));
+            }
+            if (ascii.empty()) ascii = "TuringInsight HUD";
+            XDrawString(dpy, win, gc, 12, 21, ascii.c_str(), static_cast<int>(ascii.size()));
 #endif
+            XFlush(dpy);
+        }
+        if (mapped && (tickCount % 8 == 0)) {
+            XRaiseWindow(dpy, win);
             XFlush(dpy);
         }
 

@@ -17,6 +17,7 @@ public partial class MainViewModel
     private int _rootCauseSampleGate;
     private string? _cachedRootCauseTopProcName;
     private double? _cachedRootCauseTopProcPct;
+    private string? _cachedGpuThrottleTag;
 
     internal static string BuildThermalRootCauseSuffix(
         bool english,
@@ -90,11 +91,19 @@ public partial class MainViewModel
                         Volatile.Write(ref _cachedRootCauseTopProcName, null);
                         _cachedRootCauseTopProcPct = null;
                     }
+                    var gpus = HardwareDashboard.Application.Native.TuringNativeInterop.TryReadGpus(4);
+                    var primaryGpu = HardwareDashboard.Application.Native.TuringNativeInterop.SelectPrimaryGpu(gpus);
+                    Volatile.Write(
+                        ref _cachedGpuThrottleTag,
+                        primaryGpu is { } pg
+                            ? HardwareDashboard.Application.Native.TuringNativeInterop.FormatGpuThrottleSummary(pg.ThrottleFlags, IsEnglishLanguage)
+                            : null);
                 }
                 catch
                 {
                     Volatile.Write(ref _cachedRootCauseTopProcName, null);
                     _cachedRootCauseTopProcPct = null;
+                    Volatile.Write(ref _cachedGpuThrottleTag, null);
                 }
                 finally
                 {
@@ -112,7 +121,7 @@ public partial class MainViewModel
             : IsCurrentReading(_activeGpuFanRpmSensorId) ? GpuFanRpm
             : null;
 
-        return BuildThermalRootCauseSuffix(
+        var suffix = BuildThermalRootCauseSuffix(
             IsEnglishLanguage,
             cpuU,
             gpuU,
@@ -121,6 +130,12 @@ public partial class MainViewModel
             fan,
             Volatile.Read(ref _cachedRootCauseTopProcName),
             _cachedRootCauseTopProcPct);
+        var throttle = Volatile.Read(ref _cachedGpuThrottleTag);
+        if (!string.IsNullOrEmpty(throttle))
+        {
+            suffix += IsEnglishLanguage ? $" [Limit: {throttle}]" : $" [受限：{throttle}]";
+        }
+        return suffix;
     }
 
     private void EvaluateAlerts(HardwareSnapshot snapshot)

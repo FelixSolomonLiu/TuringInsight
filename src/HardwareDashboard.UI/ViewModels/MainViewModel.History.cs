@@ -15,6 +15,23 @@ public partial class MainViewModel
 
     public TelemetryCoreService TelemetryCore => _telemetryCore;
 
+    private volatile bool _isTrayColdSleep;
+    private volatile bool _isQuickOverviewOpen;
+
+    public void SetTrayColdSleep(bool coldSleep)
+    {
+        _isTrayColdSleep = coldSleep;
+        if (coldSleep)
+        {
+            while (_snapshotHistory.Count > 5)
+            {
+                _snapshotHistory.Dequeue();
+            }
+        }
+    }
+
+    public void SetQuickOverviewOpen(bool open) => _isQuickOverviewOpen = open;
+
     public void SyncFromNativeRing()
     {
         // Reserved hook for ring catch-up on restore; avoid allocating unused ring buffers.

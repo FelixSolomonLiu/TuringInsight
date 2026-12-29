@@ -193,16 +193,28 @@ int main(int argc, char** argv) {
             snap.hud_order[1] = TI_HUD_MOD_CPU;
             snap.hud_order[2] = TI_HUD_MOD_GPU;
             snap.hud_order[3] = TI_HUD_MOD_MEM;
+            snap.hud_state[0] = '\0';
             std::strncpy(snap.hud_state, "DAEMON", sizeof(snap.hud_state) - 1);
+            snap.cpu_temp_c = std::numeric_limits<float>::quiet_NaN();
+            snap.cpu_power_w = std::numeric_limits<float>::quiet_NaN();
+            snap.gpu.util_pct = std::numeric_limits<double>::quiet_NaN();
+            snap.gpu.temp_c = std::numeric_limits<double>::quiet_NaN();
+            snap.gpu.power_w = std::numeric_limits<double>::quiet_NaN();
 
             (void)readSys(&snap.sys);
             if (readBat) (void)readBat(&snap.battery);
             if (readGpus) {
                 ti_gpu_sample_t gpus[4]{};
                 int32_t c = 0;
-                if (readGpus(gpus, 4, &c) == TI_OK && c > 0) snap.gpu = gpus[0];
+                if (readGpus(gpus, 4, &c) == TI_OK && c > 0) {
+                    int best = 0;
+                    for (int i = 0; i < c; ++i) {
+                        if ((gpus[i].throttle_flags & TI_GPU_FLAG_DISCRETE) != 0u) { best = i; break; }
+                    }
+                    snap.gpu = gpus[best];
+                }
             }
-            if (readDisks && (seq % 10 == 1)) {
+            if (readDisks && (seq % 30 == 1)) {
                 ti_disk_smart_t disks[8]{};
                 int32_t dc = 0;
                 if (readDisks(disks, 8, &dc) == TI_OK && dc > 0) snap.top_disk = disks[0];

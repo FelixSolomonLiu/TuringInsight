@@ -12,6 +12,7 @@
 #include <cstring>
 #include <cwchar>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <windows.h>
@@ -342,8 +343,19 @@ void BuildRamRuns(std::vector<RunSegment>& out, uint32_t flags, bool includeLabe
     }
 }
 
+std::unordered_map<std::wstring, float> g_textWidthCache;
+IDWriteTextFormat* g_cachedFmtKey = nullptr;
+int g_lastDesiredW = 0;
+int g_lastDesiredH = 0;
+
 float MeasureText(const std::wstring& text, IDWriteTextFormat* fmt) {
     if (text.empty() || !fmt) return 0.0f;
+    if (fmt != g_cachedFmtKey || g_textWidthCache.size() > 256) {
+        g_textWidthCache.clear();
+        g_cachedFmtKey = fmt;
+    }
+    auto it = g_textWidthCache.find(text);
+    if (it != g_textWidthCache.end()) return it->second;
     IDWriteTextLayout* layout = nullptr;
     float width = 0.0f;
     if (SUCCEEDED(g_dwFactory->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), fmt, 1600.0f, 80.0f, &layout)) && layout) {
@@ -352,6 +364,7 @@ float MeasureText(const std::wstring& text, IDWriteTextFormat* fmt) {
         width = m.widthIncludingTrailingWhitespace;
         layout->Release();
     }
+    g_textWidthCache.emplace(text, width);
     return width;
 }
 
@@ -628,10 +641,11 @@ void DrawHud(HWND hwnd) {
         }
     }
 
-    UpdateBounds(hwnd, desiredW, desiredH);
-
-    const float w = static_cast<float>(desiredW);
-    const float h = static_cast<float>(desiredH);
+    g_lastDesiredW = desiredW;
+    g_lastDesiredH = desiredH;
+    // UpdateBounds (SetWindowPos) is intentionally executed from WM_TIMER, never re-entrantly inside WM_PAINT.
+    const float w = static_cast<float>(g_winW > 0 ? g_winW : desiredW);
+    const float h = static_cast<float>(g_winH > 0 ? g_winH : desiredH);
 
     g_rt->BeginDraw();
     g_rt->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
@@ -683,6 +697,10 @@ void DrawHud(HWND hwnd) {
         if (g_last.gpu_busy_ms > 0.0f && std::isfinite(g_last.gpu_busy_ms)) {
             extra += Fmt(L"   GPU Busy %.1fms", g_last.gpu_busy_ms);
         }
+        if ((g_last.gpu.throttle_flags & TI_GPU_THROTTLE_THERMAL) != 0u) extra += L"   [THM]";
+        else if ((g_last.gpu.throttle_flags & TI_GPU_THROTTLE_SW_THERMAL) != 0u) extra += L"   [SWT]";
+        if ((g_last.gpu.throttle_flags & TI_GPU_THROTTLE_POWER_CAP) != 0u) extra += L"   [PWR]";
+        if ((g_last.gpu.throttle_flags & TI_GPU_THROTTLE_VRAM_HIGH) != 0u) extra += L"   [VRAM]";
         g_rt->DrawText(extra.c_str(), static_cast<UINT32>(extra.size()), g_fontLabel, D2D1::RectF(padX, y, w - padX, y + rowH), g_br.text);
     }
 
@@ -724,7 +742,16 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     }
                 }
                 if (changed && (g_previewMode || snap.hud_visible)) {
+                    if (g_lastDesiredW > 0 && g_lastDesiredH > 0) {
+                        UpdateBounds(hwnd, g_lastDesiredW, g_lastDesiredH);
+                    }
                     InvalidateRect(hwnd, nullptr, FALSE);
+                } else if (g_previewMode || snap.hud_visible) {
+                    if (g_lastDesiredW > 0 && g_lastDesiredH > 0 &&
+                        (g_lastDesiredW != g_winW || g_lastDesiredH != g_winH)) {
+                        UpdateBounds(hwnd, g_lastDesiredW, g_lastDesiredH);
+                        InvalidateRect(hwnd, nullptr, FALSE);
+                    }
                 }
             }
             return 0;

@@ -4,6 +4,7 @@
 namespace ti_internal {
 int32_t ReadSystem(ti_system_sample_t* out_sample);
 int32_t ReadTopProcesses(ti_process_entry_t* out_list, int32_t capacity, int32_t* out_count);
+int32_t ReadTopProcessesEx(ti_process_entry_t* out_list, int32_t capacity, int32_t sort_mode, int32_t* out_count);
 int32_t ReadBattery(ti_battery_info_t* out_battery);
 int32_t ReadSmbios(ti_smbios_info_t* out_info, ti_dimm_info_t* out_dimms, int32_t dimm_cap, int32_t* out_dimm_count);
 int32_t ReadDisksSmart(ti_disk_smart_t* out_disks, int32_t capacity, int32_t* out_count);
@@ -12,6 +13,7 @@ int32_t SetNvidiaFanDuty(uint32_t bus_number, uint32_t cooler_id, uint32_t duty_
 int32_t SetNvidiaFanAuto(uint32_t bus_number, uint32_t cooler_id);
 int32_t SetAmdFanDuty(uint32_t unique_id, uint32_t duty_pct);
 int32_t SetAmdFanAuto(uint32_t unique_id);
+int32_t SetAmdFanAutoAdl2(uint32_t bus_number);
 int32_t SetIntelFanDuty(uint32_t bus_number, uint32_t fan_index, uint32_t duty_pct);
 int32_t SetIntelFanAuto(uint32_t bus_number, uint32_t fan_index);
 int32_t GetPowerSchemeMode(int32_t* out_mode);
@@ -38,6 +40,11 @@ TI_API int32_t ti_read_system(ti_system_sample_t* out_sample) {
 
 TI_API int32_t ti_read_top_processes(ti_process_entry_t* out_list, int32_t capacity, int32_t* out_count) {
     try { return ti_internal::ReadTopProcesses(out_list, capacity, out_count); }
+    catch (...) { return TI_ERR_INTERNAL; }
+}
+
+TI_API int32_t ti_read_top_processes_ex(ti_process_entry_t* out_list, int32_t capacity, int32_t sort_mode, int32_t* out_count) {
+    try { return ti_internal::ReadTopProcessesEx(out_list, capacity, sort_mode, out_count); }
     catch (...) { return TI_ERR_INTERNAL; }
 }
 
@@ -78,6 +85,11 @@ TI_API int32_t ti_set_amd_fan_duty(uint32_t unique_id, uint32_t duty_pct) {
 
 TI_API int32_t ti_set_amd_fan_auto(uint32_t unique_id) {
     try { return ti_internal::SetAmdFanAuto(unique_id); }
+    catch (...) { return TI_ERR_INTERNAL; }
+}
+
+TI_API int32_t ti_set_amd_fan_auto_adl2(uint32_t bus_number) {
+    try { return ti_internal::SetAmdFanAutoAdl2(bus_number); }
     catch (...) { return TI_ERR_INTERNAL; }
 }
 
