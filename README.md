@@ -12,7 +12,7 @@
 [![C++20 Native](https://img.shields.io/badge/C%2B%2B20-Native%20ABI%20v3-00599C?style=flat-square&labelColor=0A151B)](#-工作原理)
 [![License](https://img.shields.io/badge/GPL--3.0--or--later-FFB020?style=flat-square&labelColor=0A151B)](LICENSE)
 
-[下载](#-下载) · [核心升级](#-r211-全栈进化与性能里程碑) · [工作模式](#-工作模式与权限) · [工作原理](#-工作原理) · [快捷键](#-快捷键) · [构建](#-从源码构建) · [FAQ](#-常见问题)
+[下载](#-下载) · [核心升级](#-r212-全栈进化与性能里程碑) · [工作模式](#-工作模式与权限) · [工作原理](#-工作原理) · [快捷键](#-快捷键) · [构建](#-从源码构建) · [FAQ](#-常见问题)
 
 </div>
 
@@ -38,48 +38,48 @@
 
 ---
 
-## r211 全栈进化与性能里程碑
+## r212 全栈进化与性能里程碑
 
-当前版本 **`1.3.3+r211`** 已完成 **C++20 原生底层 ABI v3 + 全硬件控温守护 + 专业级原生游戏 HUD + 散热前后实测对比** 四阶段全量进化，并通过 Windows（x64 / ARM64）+ Linux（x64 / arm64）全平台构建交付：
+当前版本 **`1.3.3+r212`** 已完成 **C++20 原生底层 ABI v3 + 全硬件控温守护 + 专业级原生游戏 HUD + 全量审计与内存优化**，并通过 Windows（x64 / ARM64）+ Linux（x64 / arm64）全平台构建交付：
 
-- **C++20 原生核心引擎（`TI_ABI_VERSION 3` · 21 导出 · Ring v3）**：`turing_native.dll` / `libturing_native.so`（**85.5 KB**）全量覆盖 NT/IPHelper 系统与零句柄进程快照（含每进程 CPU + 磁盘读写字节计数）、笔记本/掌机电池充放电功率与健康度（`ti_read_battery`）、SMBIOS/DIMM、NVMe + SATA SMART IOCTL、NVIDIA NVML/NVAPI、**官方 AMD ADLX（遥测 + 手动风扇调速/自动恢复，保留 ADL2 回退）**、**官方 Intel Arc IGCL（遥测 + 固定占空比调速/自动恢复）**、Windows 电源档位、原生 WMI COM（**零 `System.Management` 依赖**）、Linux 对称原生探针（`/proc/net/dev`、`/proc/diskstats`、`/proc/<pid>/io`、`libnvidia-ml.so.1` 动态加载）与无锁 seqlock 共享内存 `Local\TuringInsight.Ring.v3`。
-- **双端纯 C++20 轻量守护与极速 `--json-once` CLI**：Windows `turing_daemon.exe`（**43.5 KB**，实测 **`PM ~17.3 MB`**）与 Linux `turing_daemon` 零 .NET CLR 常驻；新增 `turing_daemon --json-once` 命令行模式，可从共享内存 Ring v3 毫秒级导出单行脱敏 JSON 快照，方便 StreamDeck、桌面小组件与自动化脚本零开销接入。
-- **独立原生 Game HUD 专业升级（`turing_hud` · 50 KB）**：
-  - **Windows**（[win_d2d_hud.cpp](native/hud/win_d2d_hud.cpp)）：Direct2D + DirectWrite 渲染，实测 **`PM 5.4 MB` / `WS 14.3 MB` / 句柄 `149`**（较旧 Avalonia Overlay 降 **93%+**）。
-  - **Linux**（[linux_x11_hud.cpp](native/hud/linux_x11_hud.cpp)）：X11 + **Cairo + Pango** 抗锯齿圆角药丸、32-bit ARGB 半透明背景与 `XShape` 点击穿透。
+- **C++20 原生核心引擎（`TI_ABI_VERSION 3` · 24 导出 · Ring v3）**：`turing_native.dll` / `libturing_native.so`（**92.5 KB**）全量覆盖 NT/IPHelper 系统与零句柄进程排序快照（`ti_read_top_processes_ex`，支持工作集 / 私有内存 / CPU / 磁盘 I/O）、笔记本/掌机电池充放电功率与健康度（`ti_read_battery`）、SMBIOS/DIMM、NVMe + SATA SMART IOCTL、NVIDIA NVML/NVAPI（含限频原因 `throttle_flags`）、**官方 AMD ADLX（遥测 + 手动风扇调速/自动恢复，保留 ADL2 `ti_set_amd_fan_auto_adl2` 回退）**、**官方 Intel Arc IGCL（多风扇遥测 + 固定占空比调速/自动恢复）**、Windows 电源档位、原生 WMI COM（**零 `System.Management` 依赖**）、Linux 对称原生探针（`/proc/net/dev`、`/proc/diskstats`、`/proc/<pid>/statm`、`libnvidia-ml.so.1` 动态加载）与无锁 seqlock 共享内存 `Local\TuringInsight.Ring.v3`。
+- **双端纯 C++20 轻量守护与极速 `--json-once` CLI**：Windows `turing_daemon.exe`（**47.0 KB**，实测 **`PM 17.4 MB`**）与 Linux `turing_daemon` 零 .NET CLR 常驻，支持 UI 共享内存复用与 `TaskbarCreated` 托盘重建；`turing_daemon --json-once` 可毫秒级导出单行脱敏 JSON 快照（缺失字段真实返回 `null`）。
+- **独立原生 Game HUD 专业升级（`turing_hud` · 57.0 KB）**：
+  - **Windows**（[win_d2d_hud.cpp](native/hud/win_d2d_hud.cpp)）：Direct2D + DirectWrite 渲染（含 256 条文本宽度缓存与诊断限频标签），实测 **`PM 5.0–6.2 MB` / `WS 14.0–14.4 MB` / 句柄 `146–158`**（较旧 Avalonia Overlay 降 **93%+**）。
+  - **Linux**（[linux_x11_hud.cpp](native/hud/linux_x11_hud.cpp)）：X11 + **Cairo + Pango** 抗锯齿圆角药丸、32-bit ARGB 半透明背景、`Expose` / `XRaiseWindow` 维持与 `XShape` 点击穿透。
   - **新增电竞与直播特性**：**60 点 1px 实时帧时间微曲线**（卡顿尖峰自动按 `22ms / 34ms` 橙红着色，附 `16.7ms` 参考线）、**直播/录屏隐身（`WDA_EXCLUDEFROMCAPTURE` OBS 防捕获）**、**自定义模块显示顺序**（帧率 / CPU / GPU / 内存自由排列）、**PresentMode 与 GPU Busy 诊断展示**、**游戏内快捷键即时切换位置与布局**，以及可选外部 **RTSS SharedMemory v2** 零注入桥接。
 - **全硬件分层控温、水冷桥接与崩溃回滚**：
-  - 独立看门狗 `turing_fan_guard`（**35 KB**）支持 `--restore-arg` 原始基线令牌，主程序异常退出时自动回滚 NVAPI / ADLX / ADL2 / IGCL / Windows 电源计划 / Lenovo GameZone WMI / Linux hwmon / ACPI `platform_profile` / ASUS `asus-nb-wmi`。
-  - 扩展多品牌 OEM 识别（联想拯救者 / 华硕 ROG·天选 Windows+Linux / 戴尔外星人 / 惠普暗影精灵 / 微星）与可选外部 **`liquidctl` 一体式水冷只读桥接**（自动发现本机 `liquidctl status --json` 读取 NZXT / 海盗船 / 联力水冷液温与泵速，未安装时静默标记为可选增强）。
+  - 独立看门狗 `turing_fan_guard`（**38.0 KB**）支持 `--lock-name` 跨进程锁、ADLX/ADL2 分离回滚与 `--restore-arg` 原始 `pwm*_enable` 基线令牌，主程序异常退出时自动回滚 NVAPI / ADLX / ADL2 / IGCL / Windows 电源计划 / Lenovo GameZone WMI / Linux hwmon / ACPI `platform_profile` / ASUS `asus-nb-wmi`。
+  - 扩展多品牌 OEM 识别（联想拯救者精准匹配 / 华硕 ROG·天选 Windows+Linux / 戴尔外星人 / 惠普暗影精灵 / 微星）、Linux Polkit 提权检测与可选外部 **`liquidctl` 一体式水冷只读桥接**（自动发现本机 `liquidctl status --json` 读取 NZXT / 海盗船 / 联力水冷液温与泵速，未安装时静默标记为可选增强）。
 - **散热调校前后 3 分钟实测对比、根因告警与零句柄排行**：
   - **散热监控页新增「前后 3 分钟实测对比」**：一键录制调校前基线与调校后窗口，自动计算 CPU/GPU 均温、峰值温度、风扇均值与核心功耗变化量（`Δ°C / ΔRPM / ΔW`），并导出 Markdown + JSON 实测报告。
-  - **告警根因自动归因**：高温/高负载告警触发时自动附带实时负载、功耗、风扇转速与 Top CPU 进程归因摘要。
-  - **快捷总览零句柄全排行与电池胶囊**：单击 CPU / 内存 / **磁盘** 卡片即可展开对应实时 Top 进程（单次 `NtQuerySystemInformation` 扫描，零 `OpenProcess` 句柄开销，通过 250 轮自动化零句柄泄漏压测）；笔记本/掌机自动在顶部功耗胶囊展示电量、充放电瓦数、剩余续航与电池健康度（台式机自动隐藏）。
-  - **冷启动与内存实测**：主窗启动约 **6 秒** 全指标就绪（`PM ~140.9 MB`），`--minimized` 延迟建窗托盘模式 `PM ~63–75 MB`；全套 **538 项单元测试 + 118 项无头 UI 布局校验** 100% 零失败通过。
+  - **告警根因自动归因**：高温/高负载告警触发时自动附带实时负载、功耗、风扇转速、GPU 限频原因与 Top CPU 进程归因摘要。
+  - **快捷总览零句柄全排行与电池胶囊**：单击 CPU / 内存 / **磁盘** 卡片即可展开对应实时 Top 进程（单次 `NtQuerySystemInformation` 扫描，零 `OpenProcess` 句柄开销）；笔记本/掌机自动在顶部功耗胶囊展示电量、充放电瓦数、剩余续航与电池健康度（台式机自动隐藏）。
+  - **冷启动与内存实测**：主窗稳态 `PM 139.1–148.7 MB`（WS `79.4–98.6 MB`），托盘最小化（`--minimized`）延迟建窗 + 冷休眠 `PM 63.0–71.1 MB`；全套 **544 项单元测试 + 118 项无头 UI 布局校验** 100% 零失败通过，并通过 `scripts/verify-soak.ps1` 稳定性浸泡校验。
 
 ---
 
 ## 下载
 
-最新版本：[**`v1.3.3-r211`**](https://github.com/FelixSolomonLiu/TuringInsight/releases/tag/v1.3.3-r211)（全部发行包均附带 SHA-256 校验文件，自包含免装 .NET 运行时）。
+最新版本：[**`v1.3.3-r212`**](https://github.com/FelixSolomonLiu/TuringInsight/releases/tag/v1.3.3-r212)（全部发行包均附带 SHA-256 校验文件，自包含免装 .NET 运行时）。
 
 | Windows 10 / 11 (x64) | Windows 11 (ARM64) | Linux x64 | Linux arm64 |
 | :--- | :--- | :--- | :--- |
-| [安装向导 (.exe · 42.3 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r211/TuringInsight-1.3.3-win-x64-setup-r211.exe) | [绿色便携版 (.zip · 54.5 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r211/TuringInsight-1.3.3-win-arm64-portable-r211.zip) | [Debian / Ubuntu (.deb · 41.6 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r211/turing-insight_1.3.3-211_amd64.deb) | [Debian / Ubuntu (.deb · 39.0 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r211/turing-insight_1.3.3-211_arm64.deb) |
-| [绿色便携版 (.zip · 57.3 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r211/TuringInsight-1.3.3-win-x64-portable-r211.zip) | [ARM64 SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r211/TuringInsight-1.3.3-win-arm64-portable-r211-SHA256SUMS.txt) | [通用自包含 (.tar.gz · 51.7 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r211/TuringInsight-1.3.3-linux-x64-r211.tar.gz) | [通用自包含 (.tar.gz · 49.1 MB)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r211/TuringInsight-1.3.3-linux-arm64-r211.tar.gz) |
-| [Setup SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r211/TuringInsight-1.3.3-win-x64-setup-r211-SHA256SUMS.txt) · [ZIP SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r211/TuringInsight-1.3.3-win-x64-portable-r211-SHA256SUMS.txt) | — | [x64 SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r211/TuringInsight-linux-x64-SHA256SUMS.txt) | [arm64 SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r211/TuringInsight-linux-arm64-SHA256SUMS.txt) |
+| [安装向导 (.exe)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r212/TuringInsight-1.3.3-win-x64-setup-r212.exe) | [绿色便携版 (.zip)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r212/TuringInsight-1.3.3-win-arm64-portable-r212.zip) | [Debian / Ubuntu (.deb)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r212/turing-insight_1.3.3-212_amd64.deb) | [Debian / Ubuntu (.deb)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r212/turing-insight_1.3.3-212_arm64.deb) |
+| [绿色便携版 (.zip)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r212/TuringInsight-1.3.3-win-x64-portable-r212.zip) | [ARM64 SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r212/TuringInsight-1.3.3-win-arm64-portable-r212-SHA256SUMS.txt) | [通用自包含 (.tar.gz)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r212/TuringInsight-1.3.3-linux-x64-r212.tar.gz) | [通用自包含 (.tar.gz)](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r212/TuringInsight-1.3.3-linux-arm64-r212.tar.gz) |
+| [Setup SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r212/TuringInsight-1.3.3-win-x64-setup-r212-SHA256SUMS.txt) · [ZIP SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r212/TuringInsight-1.3.3-win-x64-portable-r212-SHA256SUMS.txt) | — | [x64 SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r212/TuringInsight-linux-x64-SHA256SUMS.txt) | [arm64 SHA-256](https://github.com/FelixSolomonLiu/TuringInsight/releases/download/v1.3.3-r212/TuringInsight-linux-arm64-SHA256SUMS.txt) |
 
 **Linux 安装提示**
 
 ```bash
 # Ubuntu / Debian（自动安装 Cairo / Pango 等 HUD 运行库依赖）
-sudo apt install ./turing-insight_1.3.3-211_amd64.deb
+sudo apt install ./turing-insight_1.3.3-212_amd64.deb
 
 # Wayland 桌面建议为系统快捷键绑定浮窗呼出：
 /usr/bin/turing-insight --toggle-quick-overview
 ```
 
-**Windows 轻量常驻与脚本直读提示**：除直接运行 `TuringInsight.exe`（支持 `--minimized` 延迟建窗）外，可在设置中勾选「开机使用轻量 C++ 守护」启动 `turing_daemon.exe`（约 `17.3 MB` 内存），或通过 `turing_daemon.exe --json-once` 毫秒级获取当前整机遥测 JSON。
+**Windows 轻量常驻与脚本直读提示**：除直接运行 `TuringInsight.exe`（支持 `--minimized` 延迟建窗）外，可在设置中勾选「开机使用轻量 C++ 守护」启动 `turing_daemon.exe`（约 `17.4 MB` 内存），或通过 `turing_daemon.exe --json-once` 毫秒级获取当前整机遥测 JSON。
 
 ---
 
@@ -110,7 +110,7 @@ sudo apt install ./turing-insight_1.3.3-211_amd64.deb
 | **主工作台** | 点击托盘左键 / 双击启动 | 总览、性能深剖（CPU/GPU/内存/存储网络）、散热与前后对比测评 + 风扇控制、12 类硬件清单、传感器目录、采集诊断、历史告警、设置与环境自检 |
 | **边缘快捷总览** | `Ctrl + Shift + Space` 或屏幕边缘悬停 | 可拖拽调宽并记忆（`440–1080px`）、顶部实时功耗/累计耗电/笔记本电池胶囊、可折叠趋势图、点击卡片原地切换 CPU/GPU/内存/**磁盘读写进程**/网络排行 |
 | **任务栏快览 & 原生游戏 HUD** | 右键托盘 / `Ctrl + Shift + O` | 紧凑状态卡片（含磁盘 I/O 与网络）和零注入透明 FPS / 60 点帧时间曲线悬浮条（支持 OBS 录屏隐身与模块重排） |
-| **纯 C++20 托盘守护 & JSON CLI** | `turing_daemon` / `--json-once` | 约 `17.3 MB` 内存常驻托盘与共享内存采集，支持 `--json-once` 毫秒级输出单行 JSON 快照 |
+| **纯 C++20 托盘守护 & JSON CLI** | `turing_daemon` / `--json-once` | 约 `17.4 MB` 内存常驻托盘与共享内存采集，支持 `--json-once` 毫秒级输出单行 JSON 快照 |
 
 ---
 
@@ -121,7 +121,7 @@ TuringInsight.UI (Avalonia 12 · 延迟建窗 · 纯安全托管宿主) ──�
                                                              ├── HardwareDashboard.Contracts (版本化 DTO)
                                                              │        │
                                                              └── HardwareDashboard.Application (采样 / SQLite / 根因告警 / 分层风扇 / liquidctl 桥接)
-                                                                      ├── C++20 native/ (turing_native.dll/.so · ABI v3 · 21 导出 · Ring v3)
+                                                                      ├── C++20 native/ (turing_native.dll/.so · ABI v3 · 24 导出 · Ring v3)
                                                                       │   ├── Windows: NT/IPHelper · SMBIOS · NVMe/SATA IOCTL · NVML/NVAPI · ADLX/ADL2 · IGCL · WMI COM · Battery/powrprof
                                                                       │   ├── Linux:   /proc (stat/net/disk/io) · /sys (hwmon/power_supply/drm/dmi) · NVML dlopen · platform_profile
                                                                       │   ├── turing_hud (Win SW Direct2D + WDA 防捕获 / Linux Cairo+Pango+ARGB · 60 点帧时间曲线)
@@ -182,7 +182,7 @@ TuringInsight.UI (Avalonia 12 · 延迟建窗 · 纯安全托管宿主) ──�
 # Windows: 编译 C++20 原生层（含 turing_native / turing_hud / turing_daemon / turing_fan_guard）并运行 CTest
 .\scripts\build-native.ps1 -Configuration Release -RunTests:$true
 
-# Windows: 构建与全部 538 项自动化测试 + 118 项 UI 布局校验
+# Windows: 构建与全部 544 项自动化测试 + 118 项 UI 布局校验
 dotnet restore HardwareDashboard.sln --configfile NuGet.config
 dotnet build HardwareDashboard.sln -c Release --no-restore
 dotnet test HardwareDashboard.sln -c Release --no-build --no-restore
